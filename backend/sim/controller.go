@@ -16,31 +16,39 @@ const (
 // Emitter sends simulation events to the frontend (abstracted for testing).
 type Emitter func(event string, data any)
 
-// Controller manages simulation lifecycle, topology checks, and throttled IPC emits.
+// Controller manages simulation lifecycle, electromechanical state, and throttled emits.
 type Controller struct {
-	mu           sync.Mutex
-	status       models.SimStatus
-	tick         uint64
-	simTime      float64
-	speed        float64
-	project      models.Project
-	inputs       map[string]bool
-	wireTypes    map[string]string
-	shortCircuit *models.ShortCircuitInfo
-	emitter      Emitter
-	lastEmit     time.Time
-	stopCh       chan struct{}
-	doneCh       chan struct{}
+	mu              sync.Mutex
+	status          models.SimStatus
+	tick            uint64
+	simTime         float64
+	speed           float64
+	project         models.Project
+	inputs          map[string]bool
+	electro         *ElectroState
+	wireTypes       map[string]string
+	componentStates map[string]bool
+	motorDirections map[string]int
+	timerProgress   map[string]float64
+	shortCircuit    *models.ShortCircuitInfo
+	emitter         Emitter
+	lastEmit        time.Time
+	stopCh          chan struct{}
+	doneCh          chan struct{}
 }
 
 // NewController creates a simulation controller in idle state at 1x speed.
 func NewController(emitter Emitter) *Controller {
 	return &Controller{
-		status:    models.SimIdle,
-		speed:     1.0,
-		inputs:    make(map[string]bool),
-		wireTypes: make(map[string]string),
-		emitter:   emitter,
+		status:          models.SimIdle,
+		speed:           1.0,
+		inputs:          make(map[string]bool),
+		electro:         NewElectroState(),
+		wireTypes:       make(map[string]string),
+		componentStates: make(map[string]bool),
+		motorDirections: make(map[string]int),
+		timerProgress:   make(map[string]float64),
+		emitter:         emitter,
 	}
 }
 
@@ -55,7 +63,7 @@ func (c *Controller) SetEmitter(emitter Emitter) {
 func (c *Controller) SetProject(p models.Project) models.TickSnapshot {
 	c.mu.Lock()
 	c.project = p
-	c.analyzeLocked()
+	c.analyzeLocked(0)
 	hasShort := c.shortCircuit != nil && c.shortCircuit.Active
 	if !hasShort && c.status == models.SimError {
 		c.status = models.SimIdle
@@ -78,7 +86,7 @@ func (c *Controller) SetProject(p models.Project) models.TickSnapshot {
 func (c *Controller) SetComponentInput(id string, active bool) models.TickSnapshot {
 	c.mu.Lock()
 	c.inputs[id] = active
-	c.analyzeLocked()
+	c.analyzeLocked(0)
 	shouldStop := false
 	if c.shortCircuit != nil && c.shortCircuit.Active && c.status == models.SimRunning {
 		c.status = models.SimError
@@ -104,7 +112,13 @@ func (c *Controller) Snapshot() models.TickSnapshot {
 // Start begins or resumes the simulation loop unless a short circuit is active.
 func (c *Controller) Start() models.TickSnapshot {
 	c.mu.Lock()
-	c.analyzeLocked()
+	if c.status == models.SimRunning {
+		snap := c.snapshotLocked()
+		c.mu.Unlock()
+		return snap
+	}
+	c.status = models.SimRunning
+	c.analyzeLocked(0)
 	if c.shortCircuit != nil && c.shortCircuit.Active {
 		c.status = models.SimError
 		snap := c.snapshotLocked()
@@ -112,12 +126,6 @@ func (c *Controller) Start() models.TickSnapshot {
 		c.mu.Unlock()
 		return snap
 	}
-	if c.status == models.SimRunning {
-		snap := c.snapshotLocked()
-		c.mu.Unlock()
-		return snap
-	}
-	c.status = models.SimRunning
 	stopCh := make(chan struct{})
 	doneCh := make(chan struct{})
 	c.stopCh = stopCh
@@ -147,23 +155,18 @@ func (c *Controller) Pause() models.TickSnapshot {
 func (c *Controller) Step() models.TickSnapshot {
 	c.stopLoop()
 	c.mu.Lock()
-	c.analyzeLocked()
-	if c.shortCircuit != nil && c.shortCircuit.Active {
-		c.status = models.SimError
-		snap := c.snapshotLocked()
-		c.emitLocked(snap, true)
-		c.mu.Unlock()
-		return snap
-	}
 	c.status = models.SimPaused
 	c.advanceTickLocked()
+	if c.shortCircuit != nil && c.shortCircuit.Active {
+		c.status = models.SimError
+	}
 	snap := c.snapshotLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
 	return snap
 }
 
-// Reset stops the simulation, clears interactive inputs, and zeroes tick and simTime.
+// Reset stops the simulation, clears interactive inputs, coils, and timers.
 func (c *Controller) Reset() models.TickSnapshot {
 	c.stopLoop()
 	c.mu.Lock()
@@ -171,7 +174,8 @@ func (c *Controller) Reset() models.TickSnapshot {
 	c.tick = 0
 	c.simTime = 0
 	c.inputs = make(map[string]bool)
-	c.analyzeLocked()
+	c.electro.Reset()
+	c.analyzeLocked(0)
 	snap := c.snapshotLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
@@ -189,18 +193,13 @@ func (c *Controller) SetSpeed(speed float64) models.TickSnapshot {
 }
 
 // Stop terminates any active background simulation loop.
-func (c *Controller) Stop() {
-	c.stopLoop()
-}
+func (c *Controller) Stop() { c.stopLoop() }
 
 func (c *Controller) stopLoop() {
 	c.mu.Lock()
-	stopCh := c.stopCh
-	doneCh := c.doneCh
-	c.stopCh = nil
-	c.doneCh = nil
+	stopCh, doneCh := c.stopCh, c.doneCh
+	c.stopCh, c.doneCh = nil, nil
 	c.mu.Unlock()
-
 	if stopCh != nil {
 		close(stopCh)
 		<-doneCh
@@ -232,7 +231,7 @@ func (c *Controller) runLoop(stopCh <-chan struct{}, doneCh chan<- struct{}) {
 				c.mu.Unlock()
 				return
 			}
-			c.analyzeLocked()
+			c.advanceTickLocked()
 			if c.shortCircuit != nil && c.shortCircuit.Active {
 				c.status = models.SimError
 				snap := c.snapshotLocked()
@@ -240,7 +239,6 @@ func (c *Controller) runLoop(stopCh <-chan struct{}, doneCh chan<- struct{}) {
 				c.mu.Unlock()
 				return
 			}
-			c.advanceTickLocked()
 			snap := c.snapshotLocked()
 			c.emitLocked(snap, false)
 			c.mu.Unlock()
@@ -248,27 +246,37 @@ func (c *Controller) runLoop(stopCh <-chan struct{}, doneCh chan<- struct{}) {
 	}
 }
 
-func (c *Controller) analyzeLocked() {
-	res := AnalyzeTopology(c.project, c.inputs)
-	c.wireTypes, c.shortCircuit = res.WireTypes, res.ShortCircuit
+func (c *Controller) analyzeLocked(dt float64) {
+	activeSim := c.status == models.SimRunning || c.status == models.SimPaused
+	res := c.electro.Step(c.project, c.inputs, dt, activeSim)
+	c.wireTypes = res.Topology.WireTypes
+	c.shortCircuit = res.Topology.ShortCircuit
+	c.componentStates = res.ComponentStates
+	c.motorDirections = res.MotorDirections
+	c.timerProgress = res.TimerProgress
 }
 
-func (c *Controller) advanceTickLocked() { c.tick++; c.simTime += baseDt }
+func (c *Controller) advanceTickLocked() {
+	c.tick++
+	c.simTime += baseDt
+	c.analyzeLocked(baseDt)
+}
 
 func (c *Controller) snapshotLocked() models.TickSnapshot {
-	wt := make(map[string]string, len(c.wireTypes))
-	for k, v := range c.wireTypes {
-		wt[k] = v
-	}
-	cs := make(map[string]bool, len(c.inputs))
-	for k, v := range c.inputs {
-		cs[k] = v
-	}
 	return models.TickSnapshot{
 		Status: c.status, Tick: c.tick, SimTime: c.simTime, Speed: c.speed,
-		PinStates: map[string]models.PinRuntimeState{}, WireTypes: wt,
-		ComponentStates: cs, MotorDirections: map[string]int{}, ShortCircuit: c.shortCircuit,
+		PinStates: map[string]models.PinRuntimeState{}, WireTypes: copyMap(c.wireTypes),
+		ComponentStates: copyMap(c.componentStates), MotorDirections: copyMap(c.motorDirections),
+		TimerProgress: copyMap(c.timerProgress), ShortCircuit: c.shortCircuit,
 	}
+}
+
+func copyMap[V any](src map[string]V) map[string]V {
+	dst := make(map[string]V, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
 }
 
 func (c *Controller) emitLocked(snap models.TickSnapshot, force bool) {

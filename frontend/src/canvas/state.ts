@@ -4,6 +4,7 @@ import type {
   Pin,
   Point,
   Project,
+  Rect,
   SymbolStandard,
   TickSnapshot,
   ToolMode,
@@ -18,16 +19,25 @@ export interface PinHit {
   worldY: number;
 }
 
+const COIL_MATCH_DEFAULTS: Record<string, string[]> = {
+  contact_no: ['contactor_coil'],
+  contact_nc: ['contactor_coil'],
+  timer_contact_no: ['timer_coil'],
+  timer_contact_nc: ['timer_coil'],
+};
+
 export class CanvasState {
   project: Project;
   tool: ToolMode = 'select';
   symbolStandard: SymbolStandard = 'ANSI';
-  selectedComponentId: string | null = null;
-  selectedWireId: string | null = null;
+  selectedComponentIds = new Set<string>();
+  selectedWireIds = new Set<string>();
+  marqueeRect: Rect | null = null;
   hoveredPin: PinHit | null = null;
   wireStart: Point | null = null;
   pressedComponentId: string | null = null;
   mouseWorld: Point = { x: 0, y: 0 };
+  clipboard: { components: Component[]; wires: Wire[] } | null = null;
   latestTick: TickSnapshot = {
     status: 'idle',
     tick: 0,
@@ -36,6 +46,8 @@ export class CanvasState {
     pinStates: {},
     wireTypes: {},
     componentStates: {},
+    motorDirections: {},
+    timerProgress: {},
     shortCircuit: null,
   };
 
@@ -50,8 +62,8 @@ export class CanvasState {
   setProject(project: Project): void {
     this.project = project;
     this.symbolStandard = project.meta.symbolStandard || 'ANSI';
-    this.selectedComponentId = null;
-    this.selectedWireId = null;
+    this.clearSelection();
+    this.marqueeRect = null;
     this.hoveredPin = null;
     this.wireStart = null;
     this.pressedComponentId = null;
@@ -62,16 +74,45 @@ export class CanvasState {
     this.nextId = this.project.components.length + this.project.wires.length + 1;
   }
 
+  clearSelection(): void {
+    this.selectedComponentIds.clear();
+    this.selectedWireIds.clear();
+  }
+
+  selectSingleComponent(id: string): void {
+    this.selectedComponentIds = new Set([id]);
+    this.selectedWireIds.clear();
+  }
+
+  selectSingleWire(id: string): void {
+    this.selectedComponentIds.clear();
+    this.selectedWireIds = new Set([id]);
+  }
+
+  selectInBox(rect: Rect): void {
+    const minX = Math.min(rect.x1, rect.x2);
+    const maxX = Math.max(rect.x1, rect.x2);
+    const minY = Math.min(rect.y1, rect.y2);
+    const maxY = Math.max(rect.y1, rect.y2);
+
+    this.clearSelection();
+    for (const c of this.project.components) {
+      if (c.x >= minX && c.x <= maxX && c.y >= minY && c.y <= maxY) {
+        this.selectedComponentIds.add(c.id);
+      }
+    }
+    for (const w of this.project.wires) {
+      const p1In = w.x1 >= minX && w.x1 <= maxX && w.y1 >= minY && w.y1 <= maxY;
+      const p2In = w.x2 >= minX && w.x2 <= maxX && w.y2 >= minY && w.y2 <= maxY;
+      if (p1In && p2In) {
+        this.selectedWireIds.add(w.id);
+      }
+    }
+  }
+
   addComponent(item: PaletteItem, x: number, y: number): Component {
     const id = `cmp_${Date.now().toString(36)}_${this.nextId++}`;
-    let label = item.defaultLabel;
-    if (!item.fixedLabel) {
-      const prefix = item.defaultLabel.replace(/[0-9]+$/, '');
-      const used = new Set(this.project.components.map((c) => c.label));
-      let n = 1;
-      while (used.has(`${prefix}${n}`)) n++;
-      label = `${prefix}${n}`;
-    }
+    const label = this.pickInitialLabel(item);
     const comp: Component = {
       id,
       type: item.type,
@@ -80,7 +121,7 @@ export class CanvasState {
       x,
       y,
       rotation: 0,
-      props: {},
+      props: { ...(item.defaultProps || {}) },
       pins: item.pins.map((p, idx) => ({
         id: p.id,
         name: p.name,
@@ -93,35 +134,92 @@ export class CanvasState {
       })),
     };
     this.project.components.push(comp);
-    this.selectedComponentId = comp.id;
-    this.selectedWireId = null;
+    this.selectSingleComponent(comp.id);
     return comp;
   }
 
+  private pickInitialLabel(item: PaletteItem): string {
+    if (item.fixedLabel) return item.defaultLabel;
+    const targetCoils = COIL_MATCH_DEFAULTS[item.type];
+    if (targetCoils) {
+      const existing = this.project.components.find((c) => targetCoils.includes(c.type));
+      return existing ? existing.label : item.defaultLabel;
+    }
+    const prefix = item.defaultLabel.replace(/[0-9]+$/, '');
+    const used = new Set(this.project.components.map((c) => c.label));
+    let n = 1;
+    while (used.has(`${prefix}${n}`)) n++;
+    return `${prefix}${n}`;
+  }
+
   rotateSelected(): boolean {
-    if (!this.selectedComponentId) return false;
-    const comp = this.project.components.find(
-      (c) => c.id === this.selectedComponentId
-    );
-    if (!comp) return false;
-    comp.rotation = (comp.rotation + 90) % 360;
+    if (this.selectedComponentIds.size === 0) return false;
+    for (const c of this.project.components) {
+      if (this.selectedComponentIds.has(c.id)) {
+        c.rotation = (c.rotation + 90) % 360;
+      }
+    }
     return true;
   }
 
   deleteSelected(): boolean {
-    if (this.selectedComponentId) {
-      const id = this.selectedComponentId;
-      this.project.components = this.project.components.filter((c) => c.id !== id);
-      this.selectedComponentId = null;
-      return true;
+    if (this.selectedComponentIds.size === 0 && this.selectedWireIds.size === 0) {
+      return false;
     }
-    if (this.selectedWireId) {
-      const wid = this.selectedWireId;
-      this.project.wires = this.project.wires.filter((w) => w.id !== wid);
-      this.selectedWireId = null;
-      return true;
+    this.project.components = this.project.components.filter(
+      (c) => !this.selectedComponentIds.has(c.id)
+    );
+    this.project.wires = this.project.wires.filter(
+      (w) => !this.selectedWireIds.has(w.id)
+    );
+    this.clearSelection();
+    return true;
+  }
+
+  copySelected(): void {
+    const comps = this.project.components
+      .filter((c) => this.selectedComponentIds.has(c.id))
+      .map((c) => structuredClone(c));
+    const wires = this.project.wires
+      .filter((w) => this.selectedWireIds.has(w.id))
+      .map((w) => structuredClone(w));
+    if (comps.length === 0 && wires.length === 0) return;
+    this.clipboard = { components: comps, wires };
+  }
+
+  pasteClipboard(): boolean {
+    if (!this.clipboard) return false;
+    const offset = 40;
+    this.clearSelection();
+
+    for (const src of this.clipboard.components) {
+      const clone = structuredClone(src);
+      clone.id = `cmp_${Date.now().toString(36)}_${this.nextId++}`;
+      clone.x += offset;
+      clone.y += offset;
+      clone.pins = clone.pins.map((p, idx) => ({ ...p, nodeId: `n_${clone.id}_${idx}` }));
+      this.project.components.push(clone);
+      this.selectedComponentIds.add(clone.id);
     }
-    return false;
+    for (const srcW of this.clipboard.wires) {
+      const wClone: Wire = {
+        id: `w_${Date.now().toString(36)}_${this.nextId++}`,
+        x1: srcW.x1 + offset,
+        y1: srcW.y1 + offset,
+        x2: srcW.x2 + offset,
+        y2: srcW.y2 + offset,
+      };
+      this.project.wires.push(wClone);
+      this.selectedWireIds.add(wClone.id);
+    }
+    // Shift clipboard baseline so repeated Ctrl+V cascades neatly
+    this.clipboard = {
+      components: this.clipboard.components.map((c) => ({ ...c, x: c.x + offset, y: c.y + offset })),
+      wires: this.clipboard.wires.map((w) => ({
+        ...w, x1: w.x1 + offset, y1: w.y1 + offset, x2: w.x2 + offset, y2: w.y2 + offset,
+      })),
+    };
+    return true;
   }
 
   addWireSegment(x1: number, y1: number, x2: number, y2: number): Wire | null {
@@ -132,17 +230,9 @@ export class CanvasState {
         (w.x1 === x2 && w.y1 === y2 && w.x2 === x1 && w.y2 === y1)
     );
     if (exists) return null;
-
-    const wire: Wire = {
-      id: `w_${Date.now().toString(36)}_${this.nextId++}`,
-      x1,
-      y1,
-      x2,
-      y2,
-    };
+    const wire: Wire = { id: `w_${Date.now().toString(36)}_${this.nextId++}`, x1, y1, x2, y2 };
     this.project.wires.push(wire);
-    this.selectedWireId = wire.id;
-    this.selectedComponentId = null;
+    this.selectSingleWire(wire.id);
     return wire;
   }
 

@@ -3,20 +3,35 @@ import { drawCommonSourceOrMotor } from './symbols_common';
 export function drawDinSymbol(
   ctx: CanvasRenderingContext2D,
   type: string,
-  pressed: boolean,
+  active: boolean,
   rotationDir: -1 | 0 | 1
 ): void {
   if (drawCommonSourceOrMotor(ctx, type, rotationDir)) return;
 
   switch (type) {
     case 'push_button':
-      drawDinNOButton(ctx, pressed);
+      drawDinNO(ctx, active, true, false);
       break;
     case 'push_button_nc':
-      drawDinNCButton(ctx, pressed);
+      drawDinNC(ctx, active, true, false);
+      break;
+    case 'contact_no':
+      drawDinNO(ctx, active, false, false);
+      break;
+    case 'contact_nc':
+      drawDinNC(ctx, active, false, false);
+      break;
+    case 'timer_contact_no':
+      drawDinNO(ctx, active, false, true);
+      break;
+    case 'timer_contact_nc':
+      drawDinNC(ctx, active, false, true);
       break;
     case 'contactor_coil':
-      drawDinCoil(ctx);
+      drawDinCoil(ctx, active, false);
+      break;
+    case 'timer_coil':
+      drawDinCoil(ctx, active, true);
       break;
     case 'resistor':
       drawDinResistor(ctx);
@@ -27,7 +42,12 @@ export function drawDinSymbol(
   }
 }
 
-function drawDinNOButton(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+function drawDinNO(
+  ctx: CanvasRenderingContext2D,
+  closed: boolean,
+  isButton: boolean,
+  timed: boolean
+): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
   ctx.lineTo(-14, 0);
@@ -36,9 +56,9 @@ function drawDinNOButton(ctx: CanvasRenderingContext2D, pressed: boolean): void 
   ctx.stroke();
 
   ctx.save();
-  if (pressed) ctx.strokeStyle = '#22c55e';
+  if (closed) ctx.strokeStyle = '#22c55e';
   ctx.beginPath();
-  if (pressed) {
+  if (closed) {
     ctx.moveTo(-14, 0);
     ctx.lineTo(14, 0);
   } else {
@@ -48,10 +68,16 @@ function drawDinNOButton(ctx: CanvasRenderingContext2D, pressed: boolean): void 
   ctx.stroke();
   ctx.restore();
 
-  drawActuatorPlunger(ctx, pressed ? -2 : -6);
+  if (isButton) drawActuatorPlunger(ctx, closed ? -2 : -6);
+  if (timed) drawTimingUmbrella(ctx);
 }
 
-function drawDinNCButton(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+function drawDinNC(
+  ctx: CanvasRenderingContext2D,
+  opened: boolean,
+  isButton: boolean,
+  timed: boolean
+): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
   ctx.lineTo(-14, 0);
@@ -62,9 +88,9 @@ function drawDinNCButton(ctx: CanvasRenderingContext2D, pressed: boolean): void 
   ctx.stroke();
 
   ctx.save();
-  if (pressed) ctx.strokeStyle = '#f59e0b';
+  if (opened) ctx.strokeStyle = '#f59e0b';
   ctx.beginPath();
-  if (pressed) {
+  if (opened) {
     ctx.moveTo(-14, 0);
     ctx.lineTo(11, -14);
   } else {
@@ -74,7 +100,8 @@ function drawDinNCButton(ctx: CanvasRenderingContext2D, pressed: boolean): void 
   ctx.stroke();
   ctx.restore();
 
-  drawActuatorPlunger(ctx, pressed ? -7 : -5);
+  if (isButton) drawActuatorPlunger(ctx, opened ? -7 : -5);
+  if (timed) drawTimingUmbrella(ctx);
 }
 
 function drawActuatorPlunger(ctx: CanvasRenderingContext2D, baseY: number): void {
@@ -86,7 +113,6 @@ function drawActuatorPlunger(ctx: CanvasRenderingContext2D, baseY: number): void
   ctx.stroke();
   ctx.restore();
 
-  // DIN rectangular push cap
   ctx.beginPath();
   ctx.moveTo(-8, -16);
   ctx.lineTo(-8, -22);
@@ -95,7 +121,19 @@ function drawActuatorPlunger(ctx: CanvasRenderingContext2D, baseY: number): void
   ctx.stroke();
 }
 
-function drawDinCoil(ctx: CanvasRenderingContext2D): void {
+function drawTimingUmbrella(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(0, -3);
+  ctx.lineTo(0, 12);
+  ctx.arc(0, 16, 7, Math.PI, 0, false);
+  ctx.stroke();
+}
+
+function drawDinCoil(
+  ctx: CanvasRenderingContext2D,
+  energized: boolean,
+  isTimer: boolean
+): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
   ctx.lineTo(-22, 0);
@@ -103,15 +141,32 @@ function drawDinCoil(ctx: CanvasRenderingContext2D): void {
   ctx.lineTo(40, 0);
   ctx.stroke();
 
+  ctx.save();
+  if (energized) {
+    ctx.fillStyle = '#14532d';
+    ctx.strokeStyle = '#22c55e';
+  }
   ctx.fillRect(-22, -14, 44, 28);
   ctx.strokeRect(-22, -14, 44, 28);
 
-  ctx.beginPath();
-  ctx.moveTo(-16, -14);
-  ctx.lineTo(-16, 14);
-  ctx.moveTo(16, -14);
-  ctx.lineTo(16, 14);
-  ctx.stroke();
+  if (isTimer) {
+    ctx.beginPath();
+    ctx.moveTo(-10, -14);
+    ctx.lineTo(-10, 14);
+    ctx.moveTo(-22, -14);
+    ctx.lineTo(-10, 14);
+    ctx.moveTo(-22, 14);
+    ctx.lineTo(-10, -14);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(-16, -14);
+    ctx.lineTo(-16, 14);
+    ctx.moveTo(16, -14);
+    ctx.lineTo(16, 14);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawDinResistor(ctx: CanvasRenderingContext2D): void {

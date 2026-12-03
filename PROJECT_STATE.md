@@ -1,7 +1,7 @@
 # ÇÜ-SİM — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 1.2 Revizyonu Tamamlandı (Üçlü Norm `ANSI / DIN / IEC`, Gerçek Basma Butonları, Yuvarlak Faz Kaynakları, 3 Faz Kaynak Düzeltmesi, Falstad GND, Motor Yön Göstergesi, Etiket Sayacı)  
-**Sonraki Aşama:** FAZ 2 — Ortak Co-Simulation Motoru ve Elektromekanik Modül
+**Güncel Durum:** FAZ 2 Başlangıç Tamamlandı (Sağ Tık Özellikler, Toplu Seçim/Taşıma/Kopyala-Yapıştır, Bobin–Kontak İsim Eşleştirme, TON Zaman Rölesi, Motor Pin Mesafesi)  
+**Sonraki Aşama:** FAZ 2 Devam — Sigortalar, Ters Zaman Rölesi (TOF), Termik Röle (`virtualHeat`) ve Tam Motor Sürme
 
 ---
 
@@ -32,6 +32,8 @@ Project_CU-SIM/
 │   └── sim/
 │       ├── controller.go
 │       ├── controller_test.go
+│       ├── electromech.go
+│       ├── electromech_test.go
 │       ├── topology.go
 │       └── topology_test.go
 ├── build/
@@ -63,6 +65,7 @@ Project_CU-SIM/
         └── ui/
             ├── launcher.ts
             ├── palette.ts
+            ├── properties.ts
             └── simbar.ts
 ```
 
@@ -89,17 +92,20 @@ Project_CU-SIM/
   "components": [
     {
       "id": "cmp_1",
-      "type": "resistor",
-      "domain": "electronics",
-      "label": "R1",
+      "type": "timer_coil",
+      "domain": "electromechanical",
+      "label": "T1",
       "x": 120,
       "y": 80,
-      "rotation": 90,
-      "props": {},
+      "rotation": 0,
+      "props": {
+        "delaySec": 3,
+        "coilVoltage": 220
+      },
       "pins": [
         {
           "id": "p1",
-          "name": "1",
+          "name": "A1",
           "relX": -40,
           "relY": 0,
           "nodeId": "n1",
@@ -125,9 +131,8 @@ Project_CU-SIM/
 
 ---
 
-## 3. FAZ 1.2 Tamamlanan Özellikler ve Düzeltmeler
-- **Üçlü Norm Desteği (`ANSI/NEMA` | `DIN` | `IEC`):** Üst araç çubuğundan anlık değiştirilebilen 3 ayrı sembol standardı; `symbols_ansi.ts`, `symbols_din.ts`, `symbols_iec.ts` ve `symbols_common.ts` dosyalarına modüler olarak bölündü.
-- **Gerçek Basma Butonları (Start NO / Stop NC):** ANSI/NEMA, DIN ve IEC standartlarına uygun basma pimi/yayı belirgin Start ve Stop buton sembolleri.
-- **Güç Kaynakları ve Toprak (`GND / PE`):** Tekli `L1`, `L2`, `L3`, `N` kaynakları daire (yuvarlak) sembole çevrildi; `3 Faz Kaynak Bloğu` yalnızca `L1 - L2 - L3` çıkışlı hale getirildi; `Toprak (GND / PE)` Falstad CircuitJS1 üç kademeli daralan toprak sembolüyle güncellendi.
-- **3 Fazlı Asenkron Motor Yön Göstergesi:** Motor dairesinin üstüne EKTS tarzı yön/durum dairesi eklendi (`TickSnapshot.motorDirections: -1 | 0 | 1` altyapısı hazır).
-- **Kablo Birleşimleri ve Etiket Sayacı:** Canvas `lineCap = "round"` / `lineJoin = "round"` ile pürüzsüz köşeler, T-eklerde ve pin temas noktalarında belirgin ek noktası (Junction Dot), `S1, S2, S3...` benzersiz artan etiket sayacı ve `L1/L2/L3/N/PE` için sabit kaynak adlandırması sağlandı.
+## 3. FAZ 2 Başlangıç Tamamlanan Özellikler
+- **AutoCAD Tarzı Fare Kontrolleri ve Sağ Tık Özellikler (`properties.ts`):** Orta tık (veya `Space + Sol Tık`) yalnızca Pan yapar; sağ tık eleman üzerinde **Özellikler (Edit)** penceresini açar (`L1/L2/L3/N/PE` sabit etiketli, diğer tüm elemanlar yeniden adlandırılabilir). Faz kaynakları için RMS Gerilim (`220 V`) ve Frekans (`50 Hz`), direnç için Ω/kΩ, bobin için çalışma gerilimi, zaman rölesi için gecikme süresi (`sn`), motor için nominal akım/güç düzenlenebilir.
+- **Toplu Seçim (Marquee) ve Toplu İşlemler:** Boş tuvalde sol tık sürükleyerek kesikli seçim dikdörtgeni ile çoklu eleman/kablo seçimi; toplu taşıma, `Delete` ile toplu silme ve `Ctrl+C` / `Ctrl+V` ile kopyala-yapıştır eklendi.
+- **3 Fazlı Asenkron Motor Pin Mesafesi:** Motor gövdesi `cx = 16` konumuna kaydırılarak sol bağlantı uçları (`U1/V1/W1`) ile yön göstergesi arasındaki boşluk artırıldı; faz sırasına göre (`L1-L2-L3` CW `+1`, ters sıra CCW `-1`) yön göstergesi aktif edildi.
+- **Elektromekanik Kontaklar ve İsim Bazlı Eşleştirme (`electromech.go`):** Kontaktör NO/NC kontakları, Düz Zaman Rölesi (`TON`) bobini ve zamanlı NO/NC kontakları 3 normda (`ANSI`, `DIN`, `IEC`) eklendi. Go backend sabit-nokta çözücüsü ile aynı `label` değerine sahip bobin–kontak eşleştirmesi (mühürleme devresi dahil) ve zaman rölesi sayacı canlı çalışmaktadır.

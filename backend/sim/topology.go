@@ -11,9 +11,10 @@ import (
 
 const eps = 1.0
 
-// TopologyResult holds per-wire net colors and short-circuit fault status.
+// TopologyResult holds per-wire net colors, pin net tags, and short-circuit status.
 type TopologyResult struct {
 	WireTypes    map[string]string
+	PinNetTags   map[string][]map[string]bool
 	ShortCircuit *models.ShortCircuitInfo
 }
 
@@ -51,10 +52,23 @@ type pinEntry struct {
 	tag string
 }
 
-// AnalyzeTopology computes electrical nets, wire IEC types, and short-circuit faults.
+// AnalyzeTopology computes electrical nets using interactive button inputs only.
 func AnalyzeTopology(p models.Project, inputs map[string]bool) TopologyResult {
+	closed := make(map[string]bool, len(p.Components))
+	for _, c := range p.Components {
+		pressed := inputs[c.ID]
+		if (c.Type == "push_button" && pressed) || (c.Type == "push_button_nc" && !pressed) {
+			closed[c.ID] = true
+		}
+	}
+	return AnalyzeTopologyWithContacts(p, closed)
+}
+
+// AnalyzeTopologyWithContacts computes nets given a map of closed 2-pin switches/contacts.
+func AnalyzeTopologyWithContacts(p models.Project, closedComps map[string]bool) TopologyResult {
 	res := TopologyResult{
-		WireTypes: make(map[string]string, len(p.Wires)),
+		WireTypes:  make(map[string]string, len(p.Wires)),
+		PinNetTags: make(map[string][]map[string]bool, len(p.Components)),
 	}
 	numWires := len(p.Wires)
 	var pins []pinEntry
@@ -110,14 +124,10 @@ func AnalyzeTopology(p models.Project, inputs map[string]bool) TopologyResult {
 		uf.union(groundIndices[0], groundIndices[i])
 	}
 
-	// Union closed interactive switches/buttons.
+	// Union closed switches, buttons, and relay/contactor contacts.
 	for _, c := range p.Components {
 		idxs := compPinIdx[c.ID]
-		if len(idxs) < 2 {
-			continue
-		}
-		pressed := inputs[c.ID]
-		if (c.Type == "push_button" && pressed) || (c.Type == "push_button_nc" && !pressed) {
+		if len(idxs) >= 2 && closedComps[c.ID] {
 			uf.union(idxs[0], idxs[1])
 		}
 	}
@@ -133,6 +143,15 @@ func AnalyzeTopology(p models.Project, inputs map[string]bool) TopologyResult {
 			netTags[root] = make(map[string]bool)
 		}
 		netTags[root][pe.tag] = true
+	}
+
+	for _, c := range p.Components {
+		idxs := compPinIdx[c.ID]
+		pinTagList := make([]map[string]bool, len(idxs))
+		for j, pIdx := range idxs {
+			pinTagList[j] = netTags[uf.find(pIdx)]
+		}
+		res.PinNetTags[c.ID] = pinTagList
 	}
 
 	shortRoots := make(map[int]bool)

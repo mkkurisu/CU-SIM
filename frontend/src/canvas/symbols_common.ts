@@ -102,15 +102,15 @@ function drawMotor3Ph(
 ): void {
   ctx.beginPath();
   ctx.moveTo(-40, -20);
-  ctx.lineTo(-18, -20);
+  ctx.lineTo(-10, -20);
   ctx.moveTo(-40, 0);
-  ctx.lineTo(-18, 0);
+  ctx.lineTo(-10, 0);
   ctx.moveTo(-40, 20);
-  ctx.lineTo(-18, 20);
+  ctx.lineTo(-10, 20);
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(8, 0, 24, 0, Math.PI * 2);
+  ctx.arc(16, 0, 24, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
@@ -118,9 +118,9 @@ function drawMotor3Ph(
   ctx.font = '700 13px "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('M 3~', 8, 1);
+  ctx.fillText('M 3~', 16, 1);
 
-  drawMotorDirIndicator(ctx, 8, -29, rotationDir);
+  drawMotorDirIndicator(ctx, 16, -32, rotationDir);
 }
 
 function drawMotorDirIndicator(

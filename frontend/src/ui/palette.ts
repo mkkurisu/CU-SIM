@@ -10,10 +10,10 @@ export function renderPalette(
     <div class="palette-list"></div>
     <div class="palette-hints">
       <div><strong>W / Kablo:</strong> Dik kablo çiz</div>
-      <div><strong>ESC:</strong> Seçim moduna dön</div>
-      <div><strong>Sağ/Orta Tık:</strong> Kaydır (Pan)</div>
-      <div><strong>Tekerlek:</strong> Yakınlaştır (Zoom)</div>
-      <div><strong>R / Del / 0:</strong> Döndür / Sil / Sıfırla</div>
+      <div><strong>Orta Tık / Space:</strong> Kaydır (Pan)</div>
+      <div><strong>Sağ Tık (Eleman):</strong> Özellikler</div>
+      <div><strong>Ctrl+C / V:</strong> Kopyala / Yapıştır</div>
+      <div><strong>R / Del / ESC:</strong> Döndür / Sil / Seçim</div>
     </div>
   `;
 

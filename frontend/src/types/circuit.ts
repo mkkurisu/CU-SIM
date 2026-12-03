@@ -13,6 +13,13 @@ export interface Point {
   y: number;
 }
 
+export interface Rect {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 export interface Pin {
   id: string;
   name: string;
@@ -95,6 +102,7 @@ export interface TickSnapshot {
   wireTypes: Record<string, string>;
   componentStates: Record<string, boolean>;
   motorDirections?: Record<string, -1 | 0 | 1>;
+  timerProgress?: Record<string, number>;
   shortCircuit: ShortCircuitInfo | null;
 }
 
@@ -105,5 +113,6 @@ export interface PaletteItem {
   subtitle: string;
   defaultLabel: string;
   fixedLabel?: boolean;
+  defaultProps?: Record<string, unknown>;
   pins: Array<{ id: string; name: string; relX: number; relY: number }>;
 }

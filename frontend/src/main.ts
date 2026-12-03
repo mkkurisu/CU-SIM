@@ -7,6 +7,7 @@ import { api } from './services/api';
 import type { ModuleId, Project, TickSnapshot } from './types/circuit';
 import { renderLauncher } from './ui/launcher';
 import { renderPalette } from './ui/palette';
+import { openPropertiesPopup } from './ui/properties';
 import { SimBar } from './ui/simbar';
 
 const appRoot = document.getElementById('app') as HTMLElement;
@@ -80,6 +81,13 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
     onToolChange: () => simbar.setTool(state.tool),
     onComponentInput: (id, active) => {
       void api.setComponentInput(id, active).then(applySnapshot);
+    },
+    onEditComponent: (comp, cx, cy) => {
+      openPropertiesPopup(comp, cx, cy, (updated) => {
+        comp.label = updated.label;
+        comp.props = updated.props;
+        syncToBackend();
+      });
     },
   });
 

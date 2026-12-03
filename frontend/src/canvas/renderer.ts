@@ -90,6 +90,7 @@ export class CanvasRenderer {
     this.drawJunctions(ctx);
     this.drawActiveWire(ctx);
     this.drawComponents(ctx);
+    this.drawMarquee(ctx);
 
     ctx.restore();
     this.drawHud(ctx);
@@ -132,7 +133,7 @@ export class CanvasRenderer {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const wire of this.state.project.wires) {
-      const selected = wire.id === this.state.selectedWireId;
+      const selected = this.state.selectedWireIds.has(wire.id);
       const netType = this.state.latestTick.wireTypes?.[wire.id] || 'NONE';
 
       if (selected) {
@@ -215,11 +216,12 @@ export class CanvasRenderer {
 
   private drawComponents(ctx: CanvasRenderingContext2D): void {
     for (const comp of this.state.project.components) {
-      const selected = comp.id === this.state.selectedComponentId;
-      const pressed =
+      const selected = this.state.selectedComponentIds.has(comp.id);
+      const active =
         Boolean(this.state.latestTick.componentStates?.[comp.id]) ||
         this.state.pressedComponentId === comp.id;
       const rotDir = (this.state.latestTick.motorDirections?.[comp.id] ?? 0) as -1 | 0 | 1;
+      const elapsed = this.state.latestTick.timerProgress?.[comp.id] ?? 0;
 
       if (selected) {
         const h = comp.type === 'src_3ph' ? 72 : 60;
@@ -236,8 +238,9 @@ export class CanvasRenderer {
         comp,
         selected,
         this.state.symbolStandard,
-        pressed,
-        rotDir
+        active,
+        rotDir,
+        elapsed
       );
 
       for (const pin of comp.pins) {
@@ -251,6 +254,23 @@ export class CanvasRenderer {
         ctx.fill();
       }
     }
+  }
+
+  private drawMarquee(ctx: CanvasRenderingContext2D): void {
+    const r = this.state.marqueeRect;
+    if (!r) return;
+    const x = Math.min(r.x1, r.x2);
+    const y = Math.min(r.y1, r.y2);
+    const w = Math.abs(r.x2 - r.x1);
+    const h = Math.abs(r.y2 - r.y1);
+    ctx.save();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.2 / this.viewport.zoom;
+    ctx.setLineDash([5 / this.viewport.zoom, 4 / this.viewport.zoom]);
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+    ctx.restore();
   }
 
   private drawHud(ctx: CanvasRenderingContext2D): void {

@@ -1,3 +1,4 @@
+import type { Component, Point } from '../types/circuit';
 import { PALETTE_ITEMS } from './symbols';
 import type { CanvasState } from './state';
 import type { Viewport } from './viewport';
@@ -7,6 +8,7 @@ export interface InteractionCallbacks {
   onChange: () => void;
   onToolChange: () => void;
   onComponentInput: (id: string, active: boolean) => void;
+  onEditComponent: (comp: Component, clientX: number, clientY: number) => void;
 }
 
 export class CanvasInteraction {
@@ -16,10 +18,15 @@ export class CanvasInteraction {
   private callbacks: InteractionCallbacks;
 
   private isPanning = false;
+  private spacePressed = false;
   private panLast = { x: 0, y: 0 };
-  private draggingComponentId: string | null = null;
-  private dragOffset = { x: 0, y: 0 };
-  private wireDragStart: { x: number; y: number } | null = null;
+  private dragStartWorld: Point | null = null;
+  private dragCompOrigin = new Map<string, Point>();
+  private dragWireOrigin = new Map<string, { x1: number; y1: number; x2: number; y2: number }>();
+  private marqueeStart: Point | null = null;
+  private wireDragStart: Point | null = null;
+
+  private ac = new AbortController();
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -35,25 +42,20 @@ export class CanvasInteraction {
   }
 
   destroy(): void {
-    this.canvas.removeEventListener('wheel', this.onWheel);
-    this.canvas.removeEventListener('mousedown', this.onMouseDown);
-    window.removeEventListener('mousemove', this.onMouseMove);
-    window.removeEventListener('mouseup', this.onMouseUp);
-    this.canvas.removeEventListener('contextmenu', this.onContextMenu);
-    this.canvas.removeEventListener('dragover', this.onDragOver);
-    this.canvas.removeEventListener('drop', this.onDrop);
-    window.removeEventListener('keydown', this.onKeyDown);
+    this.ac.abort();
   }
 
   private bindEvents(): void {
-    this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
-    this.canvas.addEventListener('mousedown', this.onMouseDown);
-    window.addEventListener('mousemove', this.onMouseMove);
-    window.addEventListener('mouseup', this.onMouseUp);
-    this.canvas.addEventListener('contextmenu', this.onContextMenu);
-    this.canvas.addEventListener('dragover', this.onDragOver);
-    this.canvas.addEventListener('drop', this.onDrop);
-    window.addEventListener('keydown', this.onKeyDown);
+    const sig = { signal: this.ac.signal };
+    this.canvas.addEventListener('wheel', this.onWheel, { passive: false, signal: this.ac.signal });
+    this.canvas.addEventListener('mousedown', this.onMouseDown, sig);
+    this.canvas.addEventListener('contextmenu', this.onContextMenu, sig);
+    this.canvas.addEventListener('dragover', this.onDragOver, sig);
+    this.canvas.addEventListener('drop', this.onDrop, sig);
+    window.addEventListener('mousemove', this.onMouseMove, sig);
+    window.addEventListener('mouseup', this.onMouseUp, sig);
+    window.addEventListener('keydown', this.onKeyDown, sig);
+    window.addEventListener('keyup', this.onKeyUp, sig);
   }
 
   private getCanvasCoords(e: MouseEvent): { sx: number; sy: number } {
@@ -75,36 +77,41 @@ export class CanvasInteraction {
 
   private onMouseDown = (e: MouseEvent): void => {
     const { sx, sy } = this.getCanvasCoords(e);
-    if (e.button === 1 || e.button === 2) {
-      if (this.state.wireStart) {
-        this.state.wireStart = null;
-        return;
-      }
+    const world = this.viewport.screenToWorld(sx, sy);
+
+    // Middle click -> Pan only
+    if (e.button === 1) {
+      e.preventDefault();
       this.isPanning = true;
       this.panLast = { x: e.clientX, y: e.clientY };
       return;
     }
+
+    // Right click -> Cancel active wire or open Properties Popup (never pan)
+    if (e.button === 2) {
+      if (this.state.wireStart) {
+        this.state.wireStart = null;
+        return;
+      }
+      const comp = this.state.findComponentAt(world.x, world.y);
+      if (comp) {
+        this.state.selectSingleComponent(comp.id);
+        this.callbacks.onEditComponent(comp, e.clientX, e.clientY);
+      }
+      return;
+    }
+
     if (e.button !== 0) return;
 
-    const world = this.viewport.screenToWorld(sx, sy);
-    const snapped = this.viewport.snapPoint(world.x, world.y);
+    if (this.spacePressed) {
+      this.isPanning = true;
+      this.panLast = { x: e.clientX, y: e.clientY };
+      return;
+    }
 
+    const snapped = this.viewport.snapPoint(world.x, world.y);
     if (this.state.tool === 'wire') {
-      if (!this.state.wireStart) {
-        this.state.wireStart = snapped;
-        this.wireDragStart = snapped;
-      } else {
-        const end = constrainOrthogonal(this.state.wireStart, snapped);
-        const created = this.state.addWireSegment(
-          this.state.wireStart.x,
-          this.state.wireStart.y,
-          end.x,
-          end.y
-        );
-        this.state.wireStart = end;
-        this.wireDragStart = null;
-        if (created) this.callbacks.onChange();
-      }
+      this.handleWireMouseDown(snapped);
       return;
     }
 
@@ -116,17 +123,56 @@ export class CanvasInteraction {
         this.callbacks.onComponentInput(comp.id, true);
         return;
       }
-      this.state.selectedComponentId = comp.id;
-      this.state.selectedWireId = null;
-      this.draggingComponentId = comp.id;
-      this.dragOffset = { x: world.x - comp.x, y: world.y - comp.y };
+      if (!this.state.selectedComponentIds.has(comp.id)) {
+        this.state.selectSingleComponent(comp.id);
+      }
+      this.startBulkDrag(world);
       return;
     }
 
     const wire = this.state.findWireAt(world.x, world.y);
-    this.state.selectedComponentId = null;
-    this.state.selectedWireId = wire ? wire.id : null;
+    if (wire) {
+      this.state.selectSingleWire(wire.id);
+      return;
+    }
+
+    // Empty canvas left-drag -> Box Select (Marquee)
+    this.state.clearSelection();
+    this.marqueeStart = world;
+    this.state.marqueeRect = { x1: world.x, y1: world.y, x2: world.x, y2: world.y };
   };
+
+  private handleWireMouseDown(snapped: Point): void {
+    if (!this.state.wireStart) {
+      this.state.wireStart = snapped;
+      this.wireDragStart = snapped;
+      return;
+    }
+    const end = constrainOrthogonal(this.state.wireStart, snapped);
+    const created = this.state.addWireSegment(
+      this.state.wireStart.x,
+      this.state.wireStart.y,
+      end.x,
+      end.y
+    );
+    this.state.wireStart = end;
+    this.wireDragStart = null;
+    if (created) this.callbacks.onChange();
+  }
+
+  private startBulkDrag(world: Point): void {
+    this.dragStartWorld = world;
+    this.dragCompOrigin.clear();
+    this.dragWireOrigin.clear();
+    for (const c of this.state.project.components) {
+      if (this.state.selectedComponentIds.has(c.id)) this.dragCompOrigin.set(c.id, { x: c.x, y: c.y });
+    }
+    for (const w of this.state.project.wires) {
+      if (this.state.selectedWireIds.has(w.id)) {
+        this.dragWireOrigin.set(w.id, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 });
+      }
+    }
+  }
 
   private onMouseMove = (e: MouseEvent): void => {
     if (this.isPanning) {
@@ -141,17 +187,21 @@ export class CanvasInteraction {
     this.state.mouseWorld = world;
     this.state.hoveredPin = this.state.findPinAt(world.x, world.y);
 
-    if (this.draggingComponentId) {
-      const comp = this.state.project.components.find(
-        (c) => c.id === this.draggingComponentId
-      );
-      if (comp) {
-        const snapped = this.viewport.snapPoint(
-          world.x - this.dragOffset.x,
-          world.y - this.dragOffset.y
-        );
-        comp.x = snapped.x;
-        comp.y = snapped.y;
+    if (this.marqueeStart) {
+      this.state.marqueeRect = { x1: this.marqueeStart.x, y1: this.marqueeStart.y, x2: world.x, y2: world.y };
+      return;
+    }
+
+    if (this.dragStartWorld) {
+      const dx = this.viewport.snap(world.x - this.dragStartWorld.x);
+      const dy = this.viewport.snap(world.y - this.dragStartWorld.y);
+      for (const c of this.state.project.components) {
+        const o = this.dragCompOrigin.get(c.id);
+        if (o) { c.x = o.x + dx; c.y = o.y + dy; }
+      }
+      for (const w of this.state.project.wires) {
+        const o = this.dragWireOrigin.get(w.id);
+        if (o) { w.x1 = o.x1 + dx; w.y1 = o.y1 + dy; w.x2 = o.x2 + dx; w.y2 = o.y2 + dy; }
       }
     }
   };
@@ -166,23 +216,24 @@ export class CanvasInteraction {
       this.state.pressedComponentId = null;
       this.callbacks.onComponentInput(id, false);
     }
-    if (this.draggingComponentId) {
-      this.draggingComponentId = null;
+    if (this.marqueeStart && this.state.marqueeRect) {
+      const r = this.state.marqueeRect;
+      if (Math.hypot(r.x2 - r.x1, r.y2 - r.y1) > 6) this.state.selectInBox(r);
+      this.marqueeStart = null;
+      this.state.marqueeRect = null;
+    }
+    if (this.dragStartWorld) {
+      this.dragStartWorld = null;
+      this.dragCompOrigin.clear();
+      this.dragWireOrigin.clear();
       this.callbacks.onChange();
     }
     if (this.state.tool === 'wire' && this.wireDragStart && this.state.wireStart) {
       const { sx, sy } = this.getCanvasCoords(e);
-      const snapped = this.viewport.snapPoint(
-        ...Object.values(this.viewport.screenToWorld(sx, sy)) as [number, number]
-      );
+      const snapped = this.viewport.snapPoint(...Object.values(this.viewport.screenToWorld(sx, sy)) as [number, number]);
       const end = constrainOrthogonal(this.wireDragStart, snapped);
       if (Math.hypot(end.x - this.wireDragStart.x, end.y - this.wireDragStart.y) >= 10) {
-        const created = this.state.addWireSegment(
-          this.wireDragStart.x,
-          this.wireDragStart.y,
-          end.x,
-          end.y
-        );
+        const created = this.state.addWireSegment(this.wireDragStart.x, this.wireDragStart.y, end.x, end.y);
         this.state.wireStart = null;
         if (created) this.callbacks.onChange();
       }
@@ -209,7 +260,17 @@ export class CanvasInteraction {
   };
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key === 'w' || e.key === 'W') {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+    if (e.code === 'Space') {
+      e.preventDefault();
+      this.spacePressed = true;
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')) {
+      this.state.copySelected();
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V')) {
+      if (this.state.pasteClipboard()) this.callbacks.onChange();
+    } else if (e.key === 'w' || e.key === 'W') {
       this.state.tool = this.state.tool === 'wire' ? 'select' : 'wire';
       this.state.wireStart = null;
       this.callbacks.onToolChange();
@@ -225,6 +286,12 @@ export class CanvasInteraction {
       const rect = this.canvas.getBoundingClientRect();
       this.viewport.reset(rect.width, rect.height);
       this.state.project.viewport = this.viewport.toState();
+    }
+  };
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    if (e.code === 'Space') {
+      this.spacePressed = false;
     }
   };
 }
