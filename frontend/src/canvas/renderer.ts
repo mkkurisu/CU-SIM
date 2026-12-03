@@ -1,6 +1,17 @@
 import { drawComponentSymbol } from './symbols';
 import type { CanvasState } from './state';
 import type { Viewport } from './viewport';
+import { constrainOrthogonal, findJunctionDots } from './wire_geometry';
+
+const NET_COLORS: Record<string, string> = {
+  SHORT: '#ef4444',
+  L1: '#A0522D',
+  L2: '#2C2F36',
+  L3: '#9E9E9E',
+  N: '#2196F3',
+  PE: '#FFD600',
+  NONE: '#cbd5e1',
+};
 
 export class CanvasRenderer {
   private canvas: HTMLCanvasElement;
@@ -28,6 +39,7 @@ export class CanvasRenderer {
     if (canvas.parentElement) {
       this.resizeObserver.observe(canvas.parentElement);
     }
+    window.addEventListener('resize', this.onWindowResize);
     this.resize();
   }
 
@@ -42,11 +54,16 @@ export class CanvasRenderer {
   destroy(): void {
     cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
+    window.removeEventListener('resize', this.onWindowResize);
   }
 
   getSize(): { width: number; height: number } {
     return { width: this.width, height: this.height };
   }
+
+  private onWindowResize = (): void => {
+    this.resize();
+  };
 
   private resize(): void {
     const parent = this.canvas.parentElement;
@@ -70,6 +87,7 @@ export class CanvasRenderer {
 
     this.drawGrid(ctx);
     this.drawWires(ctx);
+    this.drawJunctions(ctx);
     this.drawActiveWire(ctx);
     this.drawComponents(ctx);
 
@@ -100,7 +118,6 @@ export class CanvasRenderer {
     }
     ctx.stroke();
 
-    // Origin axes
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
     ctx.beginPath();
     ctx.moveTo(startX, 0);
@@ -112,37 +129,76 @@ export class CanvasRenderer {
 
   private drawWires(ctx: CanvasRenderingContext2D): void {
     for (const wire of this.state.project.wires) {
-      const pts = this.state.getWirePoints(wire);
-      if (pts.length < 2) continue;
       const selected = wire.id === this.state.selectedWireId;
+      const netType = this.state.latestTick.wireTypes?.[wire.id] || 'NONE';
 
-      ctx.strokeStyle = selected ? '#38bdf8' : '#22c55e';
-      ctx.lineWidth = selected ? 3 : 2;
-      ctx.beginPath();
-      ctx.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < pts.length; i++) {
-        ctx.lineTo(pts[i].x, pts[i].y);
+      if (selected) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(wire.x1, wire.y1);
+        ctx.lineTo(wire.x2, wire.y2);
+        ctx.stroke();
       }
+
+      if (netType === 'L2') {
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(wire.x1, wire.y1);
+        ctx.lineTo(wire.x2, wire.y2);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = NET_COLORS[netType] || NET_COLORS.NONE;
+      ctx.lineWidth = netType === 'SHORT' ? 3.5 : 2.5;
+      ctx.beginPath();
+      ctx.moveTo(wire.x1, wire.y1);
+      ctx.lineTo(wire.x2, wire.y2);
+      ctx.stroke();
+
+      if (netType === 'PE') {
+        ctx.save();
+        ctx.strokeStyle = '#00C853';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(wire.x1, wire.y1);
+        ctx.lineTo(wire.x2, wire.y2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  private drawJunctions(ctx: CanvasRenderingContext2D): void {
+    const dots = findJunctionDots(this.state.project.wires);
+    for (const dot of dots) {
+      const netType = this.state.latestTick.wireTypes?.[dot.wireId] || 'NONE';
+      ctx.beginPath();
+      ctx.arc(dot.x, dot.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = netType === 'L2' ? '#cbd5e1' : NET_COLORS[netType] || '#e2e8f0';
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1;
       ctx.stroke();
     }
   }
 
   private drawActiveWire(ctx: CanvasRenderingContext2D): void {
-    const from = this.state.wiringFrom;
-    if (!from) return;
-    const target = this.state.hoveredPin
-      ? { x: this.state.hoveredPin.worldX, y: this.state.hoveredPin.worldY }
-      : this.viewport.snapPoint(this.state.mouseWorld.x, this.state.mouseWorld.y);
+    if (!this.state.wireStart) return;
+    const snapped = this.viewport.snapPoint(
+      this.state.mouseWorld.x,
+      this.state.mouseWorld.y
+    );
+    const target = constrainOrthogonal(this.state.wireStart, snapped);
 
-    const midX = Math.round((from.worldX + target.x) / 2);
     ctx.save();
     ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     ctx.setLineDash([6, 4]);
     ctx.beginPath();
-    ctx.moveTo(from.worldX, from.worldY);
-    ctx.lineTo(midX, from.worldY);
-    ctx.lineTo(midX, target.y);
+    ctx.moveTo(this.state.wireStart.x, this.state.wireStart.y);
     ctx.lineTo(target.x, target.y);
     ctx.stroke();
     ctx.restore();
@@ -151,16 +207,21 @@ export class CanvasRenderer {
   private drawComponents(ctx: CanvasRenderingContext2D): void {
     for (const comp of this.state.project.components) {
       const selected = comp.id === this.state.selectedComponentId;
+      const pressed =
+        Boolean(this.state.latestTick.componentStates?.[comp.id]) ||
+        this.state.pressedComponentId === comp.id;
+
       if (selected) {
+        const h = comp.type === 'src_3ph' ? 104 : 60;
         ctx.save();
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([4, 3]);
-        ctx.strokeRect(comp.x - 46, comp.y - 30, 92, 60);
+        ctx.strokeRect(comp.x - 46, comp.y - h / 2, 92, h);
         ctx.restore();
       }
 
-      drawComponentSymbol(ctx, comp, selected);
+      drawComponentSymbol(ctx, comp, selected, this.state.symbolStandard, pressed);
 
       for (const pin of comp.pins) {
         const pos = this.state.getPinWorldPos(comp, pin);
@@ -168,7 +229,7 @@ export class CanvasRenderer {
           this.state.hoveredPin?.component.id === comp.id &&
           this.state.hoveredPin?.pin.id === pin.id;
         ctx.beginPath();
-        ctx.arc(pos.x, pos.y, hovered ? 5.5 : 3.5, 0, Math.PI * 2);
+        ctx.arc(pos.x, pos.y, hovered ? 5 : 3.2, 0, Math.PI * 2);
         ctx.fillStyle = hovered ? '#38bdf8' : '#f59e0b';
         ctx.fill();
       }
@@ -181,11 +242,12 @@ export class CanvasRenderer {
       this.state.mouseWorld.x,
       this.state.mouseWorld.y
     );
-    const text = `Zoom: ${zoomPct}% | X: ${snap.x} Y: ${snap.y}`;
+    const modeLabel = this.state.tool === 'wire' ? 'KABLO' : 'SEÇİM';
+    const text = `${modeLabel} | ${this.state.symbolStandard} | Zoom: ${zoomPct}% | X: ${snap.x} Y: ${snap.y}`;
     ctx.save();
     ctx.font = '12px Consolas, monospace';
     const w = ctx.measureText(text).width + 16;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
     ctx.fillRect(this.width - w - 12, this.height - 32, w, 22);
     ctx.fillStyle = '#94a3b8';
     ctx.fillText(text, this.width - w - 4, this.height - 17);

@@ -101,27 +101,12 @@ export namespace models {
 	        this.logic = source["logic"];
 	    }
 	}
-	export class Point {
-	    x: number;
-	    y: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new Point(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.x = source["x"];
-	        this.y = source["y"];
-	    }
-	}
 	export class Wire {
 	    id: string;
-	    fromComponent: string;
-	    fromPin: string;
-	    toComponent: string;
-	    toPin: string;
-	    waypoints: Point[];
+	    x1: number;
+	    y1: number;
+	    x2: number;
+	    y2: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Wire(source);
@@ -130,30 +115,11 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
-	        this.fromComponent = source["fromComponent"];
-	        this.fromPin = source["fromPin"];
-	        this.toComponent = source["toComponent"];
-	        this.toPin = source["toPin"];
-	        this.waypoints = this.convertValues(source["waypoints"], Point);
+	        this.x1 = source["x1"];
+	        this.y1 = source["y1"];
+	        this.x2 = source["x2"];
+	        this.y2 = source["y2"];
 	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
 	}
 	export class ViewportState {
 	    offsetX: number;
@@ -176,6 +142,7 @@ export namespace models {
 	export class ProjectMeta {
 	    name: string;
 	    module: string;
+	    symbolStandard: string;
 	    createdAt: string;
 	    updatedAt: string;
 	
@@ -187,6 +154,7 @@ export namespace models {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
 	        this.module = source["module"];
+	        this.symbolStandard = source["symbolStandard"];
 	        this.createdAt = source["createdAt"];
 	        this.updatedAt = source["updatedAt"];
 	    }
@@ -232,12 +200,31 @@ export namespace models {
 		}
 	}
 	
+	export class ShortCircuitInfo {
+	    active: boolean;
+	    message: string;
+	    wireIds: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ShortCircuitInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.active = source["active"];
+	        this.message = source["message"];
+	        this.wireIds = source["wireIds"];
+	    }
+	}
 	export class TickSnapshot {
 	    status: string;
 	    tick: number;
 	    simTime: number;
 	    speed: number;
 	    pinStates: Record<string, PinRuntimeState>;
+	    wireTypes: Record<string, string>;
+	    componentStates: Record<string, boolean>;
+	    shortCircuit?: ShortCircuitInfo;
 	
 	    static createFrom(source: any = {}) {
 	        return new TickSnapshot(source);
@@ -250,6 +237,9 @@ export namespace models {
 	        this.simTime = source["simTime"];
 	        this.speed = source["speed"];
 	        this.pinStates = this.convertValues(source["pinStates"], PinRuntimeState, true);
+	        this.wireTypes = source["wireTypes"];
+	        this.componentStates = source["componentStates"];
+	        this.shortCircuit = this.convertValues(source["shortCircuit"], ShortCircuitInfo);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

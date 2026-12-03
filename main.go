@@ -21,8 +21,6 @@ func main() {
 		Height:           600,
 		MinWidth:         1024,
 		MinHeight:        600,
-		MaxWidth:         1024,
-		MaxHeight:        600,
 		DisableResize:    false,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 15, G: 23, B: 42, A: 1},

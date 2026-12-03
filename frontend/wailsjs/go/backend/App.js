@@ -14,6 +14,10 @@ export function SaveProject(arg1) {
   return window['go']['backend']['App']['SaveProject'](arg1);
 }
 
+export function SetComponentInput(arg1, arg2) {
+  return window['go']['backend']['App']['SetComponentInput'](arg1, arg2);
+}
+
 export function SetLauncherMode() {
   return window['go']['backend']['App']['SetLauncherMode']();
 }

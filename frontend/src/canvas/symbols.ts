@@ -1,26 +1,82 @@
-import type { Component, PaletteItem } from '../types/circuit';
+import type { Component, PaletteItem, SymbolStandard } from '../types/circuit';
+import { drawAnsiSymbol } from './symbols_ansi';
+import { drawIecSymbol } from './symbols_iec';
 
 export const PALETTE_ITEMS: PaletteItem[] = [
   {
-    type: 'power_source',
+    type: 'src_l1',
     domain: 'electromechanical',
-    title: 'Güç Kaynağı (L/N)',
-    subtitle: '220V AC / 24V DC',
-    defaultLabel: 'V1',
+    title: 'Faz Kaynağı L1',
+    subtitle: '220V AC (Kahverengi)',
+    defaultLabel: 'L1',
+    pins: [{ id: 'p1', name: 'L1', relX: 20, relY: 0 }],
+  },
+  {
+    type: 'src_l2',
+    domain: 'electromechanical',
+    title: 'Faz Kaynağı L2',
+    subtitle: '220V AC (Siyah)',
+    defaultLabel: 'L2',
+    pins: [{ id: 'p1', name: 'L2', relX: 20, relY: 0 }],
+  },
+  {
+    type: 'src_l3',
+    domain: 'electromechanical',
+    title: 'Faz Kaynağı L3',
+    subtitle: '220V AC (Gri)',
+    defaultLabel: 'L3',
+    pins: [{ id: 'p1', name: 'L3', relX: 20, relY: 0 }],
+  },
+  {
+    type: 'src_n',
+    domain: 'electromechanical',
+    title: 'Nötr Kaynağı (N)',
+    subtitle: '0V Referans (Mavi)',
+    defaultLabel: 'N',
+    pins: [{ id: 'p1', name: 'N', relX: 20, relY: 0 }],
+  },
+  {
+    type: 'src_3ph',
+    domain: 'electromechanical',
+    title: '3 Faz Kaynak Bloğu',
+    subtitle: 'L1 - L2 - L3 - N - PE',
+    defaultLabel: 'Q1',
     pins: [
-      { id: 'p1', name: 'L+', relX: -40, relY: 0 },
-      { id: 'p2', name: 'N-', relX: 40, relY: 0 },
+      { id: 'p1', name: 'L1', relX: 40, relY: -40 },
+      { id: 'p2', name: 'L2', relX: 40, relY: -20 },
+      { id: 'p3', name: 'L3', relX: 40, relY: 0 },
+      { id: 'p4', name: 'N', relX: 40, relY: 20 },
+      { id: 'p5', name: 'PE', relX: 40, relY: 40 },
     ],
+  },
+  {
+    type: 'ground_pe',
+    domain: 'electromechanical',
+    title: 'Toprak (Ground / PE)',
+    subtitle: 'Ortak Toprak Düğümü',
+    defaultLabel: 'PE',
+    pins: [{ id: 'p1', name: 'PE', relX: 0, relY: -20 }],
   },
   {
     type: 'push_button',
     domain: 'electromechanical',
-    title: 'Start / Stop Buton',
-    subtitle: 'Anlık Kontak (NO)',
+    title: 'Start Butonu (NO)',
+    subtitle: 'Normalde Açık Kontak',
     defaultLabel: 'S1',
     pins: [
       { id: 'p1', name: '3', relX: -40, relY: 0 },
       { id: 'p2', name: '4', relX: 40, relY: 0 },
+    ],
+  },
+  {
+    type: 'push_button_nc',
+    domain: 'electromechanical',
+    title: 'Stop Butonu (NC)',
+    subtitle: 'Normalde Kapalı Kontak',
+    defaultLabel: 'S0',
+    pins: [
+      { id: 'p1', name: '1', relX: -40, relY: 0 },
+      { id: 'p2', name: '2', relX: 40, relY: 0 },
     ],
   },
   {
@@ -38,7 +94,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     type: 'resistor',
     domain: 'electronics',
     title: 'Direnç',
-    subtitle: '1 kΩ Pasif Eleman',
+    subtitle: '1 kΩ Yük Elemanı',
     defaultLabel: 'R1',
     pins: [
       { id: 'p1', name: '1', relX: -40, relY: 0 },
@@ -62,7 +118,9 @@ export const PALETTE_ITEMS: PaletteItem[] = [
 export function drawComponentSymbol(
   ctx: CanvasRenderingContext2D,
   comp: Component,
-  selected: boolean
+  selected: boolean,
+  standard: SymbolStandard,
+  pressed: boolean
 ): void {
   ctx.save();
   ctx.translate(comp.x, comp.y);
@@ -72,122 +130,41 @@ export function drawComponentSymbol(
   ctx.fillStyle = '#1e293b';
   ctx.lineWidth = 2;
 
-  switch (comp.type) {
-    case 'power_source':
-      drawPowerSource(ctx);
-      break;
-    case 'push_button':
-      drawPushButton(ctx);
-      break;
-    case 'contactor_coil':
-      drawContactorCoil(ctx);
-      break;
-    case 'resistor':
-      drawResistor(ctx);
-      break;
-    case 'motor_3ph':
-      drawMotor3Ph(ctx);
-      break;
-    default:
-      ctx.fillRect(-24, -18, 48, 36);
-      ctx.strokeRect(-24, -18, 48, 36);
-      break;
+  if (standard === 'IEC') {
+    drawIecSymbol(ctx, comp.type, pressed);
+  } else {
+    drawAnsiSymbol(ctx, comp.type, pressed);
   }
-
   ctx.restore();
 
-  // Draw component label unrotated above the component
+  drawSmartLabel(ctx, comp, selected);
+}
+
+function drawSmartLabel(
+  ctx: CanvasRenderingContext2D,
+  comp: Component,
+  selected: boolean
+): void {
+  const rot = ((comp.rotation % 360) + 360) % 360;
+  let dx = 0;
+  let dy = -30;
+  let align: CanvasTextAlign = 'center';
+
+  if (comp.type === 'src_3ph') {
+    dy = -58;
+  } else if (comp.type === 'ground_pe') {
+    dx = 0;
+    dy = rot === 180 ? -30 : 26;
+  } else if (rot === 90 || rot === 270) {
+    dx = 28;
+    dy = 4;
+    align = 'left';
+  }
+
   ctx.save();
   ctx.fillStyle = selected ? '#38bdf8' : '#cbd5e1';
   ctx.font = '600 12px "Segoe UI", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(comp.label, comp.x, comp.y - 32);
+  ctx.textAlign = align;
+  ctx.fillText(comp.label, comp.x + dx, comp.y + dy);
   ctx.restore();
-}
-
-function drawPowerSource(ctx: CanvasRenderingContext2D): void {
-  ctx.beginPath();
-  ctx.moveTo(-40, 0);
-  ctx.lineTo(-18, 0);
-  ctx.moveTo(18, 0);
-  ctx.lineTo(40, 0);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(0, 0, 18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(-8, 0);
-  ctx.quadraticCurveTo(-4, -7, 0, 0);
-  ctx.quadraticCurveTo(4, 7, 8, 0);
-  ctx.stroke();
-}
-
-function drawPushButton(ctx: CanvasRenderingContext2D): void {
-  ctx.beginPath();
-  ctx.moveTo(-40, 0);
-  ctx.lineTo(-14, 0);
-  ctx.moveTo(14, 0);
-  ctx.lineTo(40, 0);
-  ctx.moveTo(-14, -10);
-  ctx.lineTo(14, -10);
-  ctx.moveTo(0, -10);
-  ctx.lineTo(0, -20);
-  ctx.moveTo(-8, -20);
-  ctx.lineTo(8, -20);
-  ctx.stroke();
-}
-
-function drawContactorCoil(ctx: CanvasRenderingContext2D): void {
-  ctx.beginPath();
-  ctx.moveTo(-40, 0);
-  ctx.lineTo(-22, 0);
-  ctx.moveTo(22, 0);
-  ctx.lineTo(40, 0);
-  ctx.stroke();
-
-  ctx.fillRect(-22, -14, 44, 28);
-  ctx.strokeRect(-22, -14, 44, 28);
-
-  ctx.beginPath();
-  ctx.moveTo(-14, 14);
-  ctx.lineTo(14, -14);
-  ctx.stroke();
-}
-
-function drawResistor(ctx: CanvasRenderingContext2D): void {
-  ctx.beginPath();
-  ctx.moveTo(-40, 0);
-  ctx.lineTo(-20, 0);
-  ctx.lineTo(-15, -8);
-  ctx.lineTo(-5, 8);
-  ctx.lineTo(5, -8);
-  ctx.lineTo(15, 8);
-  ctx.lineTo(20, 0);
-  ctx.lineTo(40, 0);
-  ctx.stroke();
-}
-
-function drawMotor3Ph(ctx: CanvasRenderingContext2D): void {
-  ctx.beginPath();
-  ctx.moveTo(-40, -20);
-  ctx.lineTo(-18, -20);
-  ctx.moveTo(-40, 0);
-  ctx.lineTo(-18, 0);
-  ctx.moveTo(-40, 20);
-  ctx.lineTo(-18, 20);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(8, 0, 24, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '700 13px "Segoe UI", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('M 3~', 8, 1);
 }

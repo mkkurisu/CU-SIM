@@ -17,10 +17,11 @@ type Project struct {
 
 // ProjectMeta stores project metadata and target module identifier.
 type ProjectMeta struct {
-	Name      string `json:"name"`
-	Module    string `json:"module"`
-	CreatedAt string `json:"createdAt"`
-	UpdatedAt string `json:"updatedAt"`
+	Name           string `json:"name"`
+	Module         string `json:"module"`
+	SymbolStandard string `json:"symbolStandard"`
+	CreatedAt      string `json:"createdAt"`
+	UpdatedAt      string `json:"updatedAt"`
 }
 
 // ViewportState persists canvas pan, zoom, and grid snapping configuration.
@@ -56,14 +57,13 @@ type Pin struct {
 	LogicState bool    `json:"logicState"`
 }
 
-// Wire connects two component pins via optional orthogonal waypoints.
+// Wire represents a Falstad-style orthogonal conductor segment between two grid points.
 type Wire struct {
-	ID            string  `json:"id"`
-	FromComponent string  `json:"fromComponent"`
-	FromPin       string  `json:"fromPin"`
-	ToComponent   string  `json:"toComponent"`
-	ToPin         string  `json:"toPin"`
-	Waypoints     []Point `json:"waypoints"`
+	ID string  `json:"id"`
+	X1 float64 `json:"x1"`
+	Y1 float64 `json:"y1"`
+	X2 float64 `json:"x2"`
+	Y2 float64 `json:"y2"`
 }
 
 // Point is a 2D world coordinate.
@@ -83,10 +83,11 @@ func NewEmptyProject(module string) Project {
 	return Project{
 		SchemaVersion: SchemaVersion,
 		Meta: ProjectMeta{
-			Name:      "Yeni Proje",
-			Module:    module,
-			CreatedAt: now,
-			UpdatedAt: now,
+			Name:           "Yeni Proje",
+			Module:         module,
+			SymbolStandard: "ANSI",
+			CreatedAt:      now,
+			UpdatedAt:      now,
 		},
 		Viewport: ViewportState{
 			OffsetX:  0,

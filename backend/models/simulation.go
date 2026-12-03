@@ -7,6 +7,7 @@ const (
 	SimIdle    SimStatus = "idle"
 	SimRunning SimStatus = "running"
 	SimPaused  SimStatus = "paused"
+	SimError   SimStatus = "error"
 )
 
 // PinRuntimeState holds computed electrical/logical values for a pin at a tick.
@@ -16,11 +17,21 @@ type PinRuntimeState struct {
 	Logic   bool    `json:"logic"`
 }
 
+// ShortCircuitInfo describes an active short-circuit fault detected in the topology.
+type ShortCircuitInfo struct {
+	Active  bool     `json:"active"`
+	Message string   `json:"message"`
+	WireIDs []string `json:"wireIds"`
+}
+
 // TickSnapshot is emitted to the frontend at a throttled rate for 60 FPS rendering.
 type TickSnapshot struct {
-	Status    SimStatus                  `json:"status"`
-	Tick      uint64                     `json:"tick"`
-	SimTime   float64                    `json:"simTime"`
-	Speed     float64                    `json:"speed"`
-	PinStates map[string]PinRuntimeState `json:"pinStates"`
+	Status          SimStatus                  `json:"status"`
+	Tick            uint64                     `json:"tick"`
+	SimTime         float64                    `json:"simTime"`
+	Speed           float64                    `json:"speed"`
+	PinStates       map[string]PinRuntimeState `json:"pinStates"`
+	WireTypes       map[string]string          `json:"wireTypes"`
+	ComponentStates map[string]bool            `json:"componentStates"`
+	ShortCircuit    *ShortCircuitInfo          `json:"shortCircuit"`
 }

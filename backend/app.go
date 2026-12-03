@@ -57,14 +57,14 @@ func (a *App) OpenModule(module string) models.Project {
 	return a.currentProject
 }
 
-// SetLauncherMode locks the window back to 1024x600 for the Launcher screen.
+// SetLauncherMode returns the window to 1024x600 without blocking Windows maximize.
 func (a *App) SetLauncherMode() {
 	a.activeModule = "launcher"
 	a.sim.Reset()
 	if a.ctx != nil {
 		runtime.WindowUnmaximise(a.ctx)
+		runtime.WindowSetMaxSize(a.ctx, 0, 0)
 		runtime.WindowSetMinSize(a.ctx, 1024, 600)
-		runtime.WindowSetMaxSize(a.ctx, 1024, 600)
 		runtime.WindowSetSize(a.ctx, 1024, 600)
 		runtime.WindowCenter(a.ctx)
 	}
@@ -111,10 +111,15 @@ func (a *App) LoadProject() (*models.Project, error) {
 	return &loaded, nil
 }
 
-// SyncProject updates the backend project state from the frontend canvas.
-func (a *App) SyncProject(p models.Project) {
+// SyncProject updates the backend project state and returns the updated topology snapshot.
+func (a *App) SyncProject(p models.Project) models.TickSnapshot {
 	a.currentProject = p
-	a.sim.SetProject(p)
+	return a.sim.SetProject(p)
+}
+
+// SetComponentInput updates an interactive element's state during simulation.
+func (a *App) SetComponentInput(id string, active bool) models.TickSnapshot {
+	return a.sim.SetComponentInput(id, active)
 }
 
 // SimStart starts or resumes the simulation.

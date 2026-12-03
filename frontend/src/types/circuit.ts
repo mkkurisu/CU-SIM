@@ -5,6 +5,9 @@ export type ModuleId =
   | 'hybrid'
   | 'tutorial';
 
+export type SymbolStandard = 'ANSI' | 'IEC';
+export type ToolMode = 'select' | 'wire';
+
 export interface Point {
   x: number;
   y: number;
@@ -35,11 +38,10 @@ export interface Component {
 
 export interface Wire {
   id: string;
-  fromComponent: string;
-  fromPin: string;
-  toComponent: string;
-  toPin: string;
-  waypoints: Point[];
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
 }
 
 export interface ViewportState {
@@ -52,6 +54,7 @@ export interface ViewportState {
 export interface ProjectMeta {
   name: string;
   module: string;
+  symbolStandard?: SymbolStandard;
   createdAt: string;
   updatedAt: string;
 }
@@ -69,12 +72,18 @@ export interface Project {
   plcProgram: PLCProgram | null;
 }
 
-export type SimStatus = 'idle' | 'running' | 'paused';
+export type SimStatus = 'idle' | 'running' | 'paused' | 'error';
 
 export interface PinRuntimeState {
   voltage: number;
   current: number;
   logic: boolean;
+}
+
+export interface ShortCircuitInfo {
+  active: boolean;
+  message: string;
+  wireIds: string[];
 }
 
 export interface TickSnapshot {
@@ -83,6 +92,9 @@ export interface TickSnapshot {
   simTime: number;
   speed: number;
   pinStates: Record<string, PinRuntimeState>;
+  wireTypes: Record<string, string>;
+  componentStates: Record<string, boolean>;
+  shortCircuit: ShortCircuitInfo | null;
 }
 
 export interface PaletteItem {

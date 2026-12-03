@@ -17,6 +17,9 @@ func ValidateProject(p *models.Project) error {
 	if p.SchemaVersion == "" {
 		return errors.New("missing schemaVersion")
 	}
+	if p.Meta.SymbolStandard == "" {
+		p.Meta.SymbolStandard = "ANSI"
+	}
 	if p.Viewport.Zoom <= 0 {
 		p.Viewport.Zoom = 1.0
 	}
@@ -35,11 +38,6 @@ func ValidateProject(p *models.Project) error {
 		}
 		if p.Components[i].Pins == nil {
 			p.Components[i].Pins = []models.Pin{}
-		}
-	}
-	for i := range p.Wires {
-		if p.Wires[i].Waypoints == nil {
-			p.Wires[i].Waypoints = []models.Point{}
 		}
 	}
 	return nil

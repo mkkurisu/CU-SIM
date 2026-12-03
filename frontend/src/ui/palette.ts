@@ -6,11 +6,11 @@ export function renderPalette(
   onQuickAdd: (item: PaletteItem) => void
 ): void {
   container.innerHTML = `
-    <h3>Eleman Paleti (Faz 1)</h3>
+    <h3>Eleman Paleti</h3>
     <div class="palette-list"></div>
     <div class="palette-hints">
-      <div><strong>Sürükle-Bırak:</strong> Tuvale ekle</div>
-      <div><strong>Sol Tık (Pin):</strong> Kablo çek</div>
+      <div><strong>W / Kablo:</strong> Dik kablo çiz</div>
+      <div><strong>ESC:</strong> Seçim moduna dön</div>
       <div><strong>Sağ/Orta Tık:</strong> Kaydır (Pan)</div>
       <div><strong>Tekerlek:</strong> Yakınlaştır (Zoom)</div>
       <div><strong>R / Del / 0:</strong> Döndür / Sil / Sıfırla</div>

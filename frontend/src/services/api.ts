@@ -2,6 +2,7 @@ import {
   LoadProject,
   OpenModule,
   SaveProject,
+  SetComponentInput,
   SetLauncherMode,
   SimGetSnapshot,
   SimPause,
@@ -26,8 +27,11 @@ export const api = {
   loadProject: (): Promise<Project | null> =>
     LoadProject() as unknown as Promise<Project | null>,
 
-  syncProject: (project: Project): Promise<void> =>
-    SyncProject(project as never),
+  syncProject: (project: Project): Promise<TickSnapshot> =>
+    SyncProject(project as never) as unknown as Promise<TickSnapshot>,
+
+  setComponentInput: (id: string, active: boolean): Promise<TickSnapshot> =>
+    SetComponentInput(id, active) as unknown as Promise<TickSnapshot>,
 
   simStart: (): Promise<TickSnapshot> =>
     SimStart() as unknown as Promise<TickSnapshot>,

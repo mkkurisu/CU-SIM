@@ -1,6 +1,6 @@
 # ÇÜ-SİM — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 1 Tamamlandı (Çekirdek Mimari, 1024x600 Launcher ve Sonsuz 2D Canvas Motoru)  
+**Güncel Durum:** FAZ 1 Revizyonu Tamamlandı (Falstad Kablolama, Kısa Devre Algılama, ANSI/IEC Normları, Maximize Düzeltmesi)  
 **Sonraki Aşama:** FAZ 2 — Ortak Co-Simulation Motoru ve Elektromekanik Modül
 
 ---
@@ -31,7 +31,9 @@ Project_CU-SIM/
 │   │   └── storage_test.go
 │   └── sim/
 │       ├── controller.go
-│       └── controller_test.go
+│       ├── controller_test.go
+│       ├── topology.go
+│       └── topology_test.go
 ├── build/
 │   └── ... (Wails platform build varlıkları)
 └── frontend/
@@ -46,7 +48,10 @@ Project_CU-SIM/
         │   ├── renderer.ts
         │   ├── state.ts
         │   ├── symbols.ts
-        │   └── viewport.ts
+        │   ├── symbols_ansi.ts
+        │   ├── symbols_iec.ts
+        │   ├── viewport.ts
+        │   └── wire_geometry.ts
         ├── services/
         │   └── api.ts
         ├── styles/
@@ -69,6 +74,7 @@ Project_CU-SIM/
   "meta": {
     "name": "Yeni Proje",
     "module": "electromechanical | electronics | plc | hybrid | tutorial",
+    "symbolStandard": "ANSI | IEC",
     "createdAt": "2026-12-03T12:00:00Z",
     "updatedAt": "2026-12-03T12:00:00Z"
   },
@@ -105,11 +111,10 @@ Project_CU-SIM/
   "wires": [
     {
       "id": "w_1",
-      "fromComponent": "cmp_1",
-      "fromPin": "p1",
-      "toComponent": "cmp_2",
-      "toPin": "p1",
-      "waypoints": []
+      "x1": 20,
+      "y1": 100,
+      "x2": 140,
+      "y2": 100
     }
   ],
   "plcProgram": null
@@ -118,16 +123,10 @@ Project_CU-SIM/
 
 ---
 
-## 3. FAZ 1 Tamamlanan Özellikler
-- **Wails v2 + Vanilla TypeScript + Saf HTML5 2D Canvas** proje iskeleti kuruldu.
-- **1024x600 Launcher Ekranı:** 5 modül kartı (Elektromekanik Kumanda, Elektrik-Elektronik, Sanal PLC, Hibrit Proje, Eğitim & Müfredat); modül seçildiğinde pencere yeniden boyutlandırılabilir/tam ekran çalışma moduna geçiyor, Launcher'a dönüşte tekrar `1024x600` kilitleniyor.
-- **Sonsuz 2D Canvas Motoru:** İmleç odaklı akıcı Zoom (`0.25x–4.0x`), sağ/orta tık ile Pan, `20px` ızgaraya yapışma (grid snapping) ve 60 FPS `requestAnimationFrame` çizim döngüsü.
-- **Temel Etkileşimler:** Sol paletten sürükle-bırak (5 temel Faz 1 test elemanı), `R` ile 90° döndürme, `Delete` ile silme, pinler arası tıklayarak ortogonal kablo çekme, `0` ile görünüm sıfırlama.
-- **Go Simülasyon Kontrolcüsü & IPC Kısıtlama:** Başlat, Duraklat, Adım, Sıfırla ve `0.1x / 1x / 2x / 5x` hız seçimi; `sim:tick` olayları yüksek hızlarda dahi maksimum ~30 FPS (`33ms` aralık) ile sınırlandırılmıştır.
-- **JSON Kaydet/Yükle:** Wails yerel dosya diyalogları ile tüm modüller ve Faz 4 (`"plcProgram": null`) ile uyumlu JSON kaydetme/yükleme.
-- **Kod Kuralları:** Tüm `.go` ve `.ts` dosyaları 250 satır sınırının altında tutulmuştur.
-
----
-
-## 4. Bilinen Notlar / FAZ 2 Hazırlığı
-- Faz 1'deki elemanlar (Güç Kaynağı, Buton, Kontaktör Bobini, Direnç, 3~ Motor) görsel ve bağlantı doğrulaması içindir; elektriksel/mekanik çözümleme Faz 2'de `backend/sim/` altına eklenecek `Node/Pin` ve `SimulationTick` motoru ile aktif edilecektir.
+## 3. FAZ 1 ve Revizyon Tamamlanan Özellikler
+- **Falstad Tarzı Kablolama (`Wire` Aracı — `W`):** Grid noktalarından serbestçe dik/yatay segment çizimi, `ESC` ile seçim moduna dönüş; dik kesişen kablolar birleşmez, yalnızca uç-içe T-bağlantılarda ve çoklu eklerde **Ek Noktası (Junction Dot)** çizilir.
+- **Kısa Devre Algılama ve Canlı Buton Etkileşimi:** Go tarafındaki `topology.go` Union-Find analizi ile Faz–Nötr, Faz–Faz ve Faz–Toprak kısa devreleri tespit edilip simülasyon güvenli şekilde durdurulur (`error`), hat kırmızıya boyanır ve uyarı banner'ı gösterilir. Simülasyon çalışırken Start/Stop butonlarına basılı tutularak kontaklar canlı açılıp kapatılabilir.
+- **Çift Sembol Standardı (`ANSI/NEMA` | `IEC/DIN`):** Üst araç çubuğundan anlık değiştirilebilir norm seçici; dinamik dönüş açısına duyarlı etiket konumlandırma.
+- **IEC Kablo Renkleri ve Çoklu Kaynaklar:** `L1` (kahverengi), `L2` (siyah+kontur), `L3` (gri), `N` (mavi), `PE` (sarı-yeşil kesikli) renkleri; ayrı `L1/L2/L3/N` kaynakları, `3 Faz Kaynak Bloğu` ve ortak düğümlü `Ground / PE` elemanı.
+- **Tam Ekran / Maximize Düzeltmesi:** Launcher `MaxWidth/MaxHeight` kilidi kaldırıldı, `100vw x 100vh` esnek düzen ve `ResizeObserver + window.resize` DPR ölçekleme eklendi.
+- **GitHub Actions CI/CD:** `.github/workflows/build.yml` ile Windows çalıştırılabilir çıktısı (`CU-SIM-windows-amd64`) otomatik derlenip yüklenmektedir.

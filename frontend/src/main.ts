@@ -4,7 +4,7 @@ import { CanvasRenderer } from './canvas/renderer';
 import { CanvasState } from './canvas/state';
 import { Viewport } from './canvas/viewport';
 import { api } from './services/api';
-import type { ModuleId, Project } from './types/circuit';
+import type { ModuleId, Project, TickSnapshot } from './types/circuit';
 import { renderLauncher } from './ui/launcher';
 import { renderPalette } from './ui/palette';
 import { SimBar } from './ui/simbar';
@@ -36,6 +36,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       <div class="workspace-body">
         <aside class="palette" id="palette"></aside>
         <section class="canvas-host" id="canvas-host">
+          <div class="short-circuit-banner" id="short-banner" hidden></div>
           <canvas id="circuit-canvas"></canvas>
         </section>
       </div>
@@ -44,6 +45,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
 
   const simbarEl = document.getElementById('simbar') as HTMLElement;
   const paletteEl = document.getElementById('palette') as HTMLElement;
+  const shortBannerEl = document.getElementById('short-banner') as HTMLElement;
   const canvasEl = document.getElementById('circuit-canvas') as HTMLCanvasElement;
 
   const viewport = new Viewport();
@@ -51,34 +53,56 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
   const state = new CanvasState(initialProject);
   const renderer = new CanvasRenderer(canvasEl, viewport, state);
 
-  // Center origin on initial workspace open if offset is 0,0
   const size = renderer.getSize();
   if (viewport.offsetX === 0 && viewport.offsetY === 0) {
     viewport.reset(size.width, size.height);
     state.project.viewport = viewport.toState();
   }
 
-  const syncToBackend = () => {
-    void api.syncProject(state.project);
+  let simbar: SimBar;
+  const applySnapshot = (snap: TickSnapshot) => {
+    state.latestTick = snap;
+    simbar.updateSnapshot(snap);
+    if (snap.shortCircuit && snap.shortCircuit.active) {
+      shortBannerEl.textContent = `⚠ ${snap.shortCircuit.message}`;
+      shortBannerEl.hidden = false;
+    } else {
+      shortBannerEl.hidden = true;
+    }
   };
 
-  const interaction = new CanvasInteraction(
-    canvasEl,
-    viewport,
-    state,
-    syncToBackend
-  );
+  const syncToBackend = () => {
+    void api.syncProject(state.project).then(applySnapshot);
+  };
 
-  const simbar = new SimBar(simbarEl, moduleId, {
+  const interaction = new CanvasInteraction(canvasEl, viewport, state, {
+    onChange: syncToBackend,
+    onToolChange: () => simbar.setTool(state.tool),
+    onComponentInput: (id, active) => {
+      void api.setComponentInput(id, active).then(applySnapshot);
+    },
+  });
+
+  simbar = new SimBar(simbarEl, moduleId, {
     onBackToLauncher: async () => {
       await api.setLauncherMode();
       showLauncher();
     },
-    onStart: async () => simbar.updateSnapshot(await api.simStart()),
-    onPause: async () => simbar.updateSnapshot(await api.simPause()),
-    onStep: async () => simbar.updateSnapshot(await api.simStep()),
-    onReset: async () => simbar.updateSnapshot(await api.simReset()),
-    onSpeedChange: async (s) => simbar.updateSnapshot(await api.simSetSpeed(s)),
+    onToolSelect: (tool) => {
+      state.tool = tool;
+      state.wireStart = null;
+      simbar.setTool(tool);
+    },
+    onStandardChange: (std) => {
+      state.symbolStandard = std;
+      state.project.meta.symbolStandard = std;
+      syncToBackend();
+    },
+    onStart: async () => applySnapshot(await api.simStart()),
+    onPause: async () => applySnapshot(await api.simPause()),
+    onStep: async () => applySnapshot(await api.simStep()),
+    onReset: async () => applySnapshot(await api.simReset()),
+    onSpeedChange: async (s) => applySnapshot(await api.simSetSpeed(s)),
     onRotate: () => {
       if (state.rotateSelected()) syncToBackend();
     },
@@ -93,9 +117,12 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       if (!loaded) return;
       state.setProject(loaded);
       viewport.loadState(loaded.viewport);
-      simbar.updateSnapshot(await api.simGetSnapshot());
+      simbar.setStandard(state.symbolStandard);
+      applySnapshot(await api.simGetSnapshot());
     },
   });
+
+  simbar.setStandard(state.symbolStandard);
 
   renderPalette(paletteEl, (item) => {
     const hostSize = renderer.getSize();
@@ -105,13 +132,9 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
     syncToBackend();
   });
 
-  const unsubTick = api.onSimTick((snap) => {
-    state.latestTick = snap;
-    simbar.updateSnapshot(snap);
-  });
-
+  const unsubTick = api.onSimTick(applySnapshot);
   renderer.start();
-  void api.simGetSnapshot().then((s) => simbar.updateSnapshot(s));
+  void api.simGetSnapshot().then(applySnapshot);
 
   activeCleanup = () => {
     unsubTick();

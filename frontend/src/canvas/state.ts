@@ -4,9 +4,12 @@ import type {
   Pin,
   Point,
   Project,
+  SymbolStandard,
   TickSnapshot,
+  ToolMode,
   Wire,
 } from '../types/circuit';
+import { distToWire } from './wire_geometry';
 
 export interface PinHit {
   component: Component;
@@ -17,10 +20,13 @@ export interface PinHit {
 
 export class CanvasState {
   project: Project;
+  tool: ToolMode = 'select';
+  symbolStandard: SymbolStandard = 'ANSI';
   selectedComponentId: string | null = null;
   selectedWireId: string | null = null;
   hoveredPin: PinHit | null = null;
-  wiringFrom: PinHit | null = null;
+  wireStart: Point | null = null;
+  pressedComponentId: string | null = null;
   mouseWorld: Point = { x: 0, y: 0 };
   latestTick: TickSnapshot = {
     status: 'idle',
@@ -28,21 +34,27 @@ export class CanvasState {
     simTime: 0,
     speed: 1,
     pinStates: {},
+    wireTypes: {},
+    componentStates: {},
+    shortCircuit: null,
   };
 
   private nextId = 1;
 
   constructor(project: Project) {
     this.project = project;
+    this.symbolStandard = project.meta.symbolStandard || 'ANSI';
     this.syncIdCounter();
   }
 
   setProject(project: Project): void {
     this.project = project;
+    this.symbolStandard = project.meta.symbolStandard || 'ANSI';
     this.selectedComponentId = null;
     this.selectedWireId = null;
     this.hoveredPin = null;
-    this.wiringFrom = null;
+    this.wireStart = null;
+    this.pressedComponentId = null;
     this.syncIdCounter();
   }
 
@@ -95,9 +107,6 @@ export class CanvasState {
     if (this.selectedComponentId) {
       const id = this.selectedComponentId;
       this.project.components = this.project.components.filter((c) => c.id !== id);
-      this.project.wires = this.project.wires.filter(
-        (w) => w.fromComponent !== id && w.toComponent !== id
-      );
       this.selectedComponentId = null;
       return true;
     }
@@ -110,33 +119,21 @@ export class CanvasState {
     return false;
   }
 
-  addWire(from: PinHit, to: PinHit): Wire | null {
-    if (
-      from.component.id === to.component.id &&
-      from.pin.id === to.pin.id
-    ) {
-      return null;
-    }
+  addWireSegment(x1: number, y1: number, x2: number, y2: number): Wire | null {
+    if (Math.hypot(x2 - x1, y2 - y1) < 1) return null;
     const exists = this.project.wires.some(
       (w) =>
-        (w.fromComponent === from.component.id &&
-          w.fromPin === from.pin.id &&
-          w.toComponent === to.component.id &&
-          w.toPin === to.pin.id) ||
-        (w.fromComponent === to.component.id &&
-          w.fromPin === to.pin.id &&
-          w.toComponent === from.component.id &&
-          w.toPin === from.pin.id)
+        (w.x1 === x1 && w.y1 === y1 && w.x2 === x2 && w.y2 === y2) ||
+        (w.x1 === x2 && w.y1 === y2 && w.x2 === x1 && w.y2 === y1)
     );
     if (exists) return null;
 
     const wire: Wire = {
       id: `w_${Date.now().toString(36)}_${this.nextId++}`,
-      fromComponent: from.component.id,
-      fromPin: from.pin.id,
-      toComponent: to.component.id,
-      toPin: to.pin.id,
-      waypoints: [],
+      x1,
+      y1,
+      x2,
+      y2,
     };
     this.project.wires.push(wire);
     this.selectedWireId = wire.id;
@@ -159,8 +156,7 @@ export class CanvasState {
       const comp = this.project.components[i];
       for (const pin of comp.pins) {
         const pos = this.getPinWorldPos(comp, pin);
-        const dist = Math.hypot(wx - pos.x, wy - pos.y);
-        if (dist <= radius) {
+        if (Math.hypot(wx - pos.x, wy - pos.y) <= radius) {
           return { component: comp, pin, worldX: pos.x, worldY: pos.y };
         }
       }
@@ -171,7 +167,8 @@ export class CanvasState {
   findComponentAt(wx: number, wy: number): Component | null {
     for (let i = this.project.components.length - 1; i >= 0; i--) {
       const comp = this.project.components[i];
-      if (Math.abs(wx - comp.x) <= 44 && Math.abs(wy - comp.y) <= 28) {
+      const halfH = comp.type === 'src_3ph' ? 50 : 28;
+      if (Math.abs(wx - comp.x) <= 44 && Math.abs(wy - comp.y) <= halfH) {
         return comp;
       }
     }
@@ -181,37 +178,8 @@ export class CanvasState {
   findWireAt(wx: number, wy: number, tolerance = 8): Wire | null {
     for (let i = this.project.wires.length - 1; i >= 0; i--) {
       const wire = this.project.wires[i];
-      const pts = this.getWirePoints(wire);
-      if (pts.length < 2) continue;
-      for (let j = 0; j < pts.length - 1; j++) {
-        if (distToSegment(wx, wy, pts[j], pts[j + 1]) <= tolerance) {
-          return wire;
-        }
-      }
+      if (distToWire(wx, wy, wire) <= tolerance) return wire;
     }
     return null;
   }
-
-  getWirePoints(wire: Wire): Point[] {
-    const c1 = this.project.components.find((c) => c.id === wire.fromComponent);
-    const c2 = this.project.components.find((c) => c.id === wire.toComponent);
-    if (!c1 || !c2) return [];
-    const p1 = c1.pins.find((p) => p.id === wire.fromPin);
-    const p2 = c2.pins.find((p) => p.id === wire.toPin);
-    if (!p1 || !p2) return [];
-
-    const a = this.getPinWorldPos(c1, p1);
-    const b = this.getPinWorldPos(c2, p2);
-    const midX = Math.round((a.x + b.x) / 2);
-    return [a, { x: midX, y: a.y }, { x: midX, y: b.y }, b];
-  }
-}
-
-function distToSegment(px: number, py: number, a: Point, b: Point): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return Math.hypot(px - a.x, py - a.y);
-  const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / lenSq));
-  return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
 }

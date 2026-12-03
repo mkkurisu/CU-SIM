@@ -8,6 +8,8 @@ export function OpenModule(arg1:string):Promise<models.Project>;
 
 export function SaveProject(arg1:models.Project):Promise<string>;
 
+export function SetComponentInput(arg1:string,arg2:boolean):Promise<models.TickSnapshot>;
+
 export function SetLauncherMode():Promise<void>;
 
 export function SimGetSnapshot():Promise<models.TickSnapshot>;
@@ -22,4 +24,4 @@ export function SimStart():Promise<models.TickSnapshot>;
 
 export function SimStep():Promise<models.TickSnapshot>;
 
-export function SyncProject(arg1:models.Project):Promise<void>;
+export function SyncProject(arg1:models.Project):Promise<models.TickSnapshot>;
