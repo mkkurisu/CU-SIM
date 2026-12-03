@@ -29,7 +29,10 @@ export function pointStrictlyInsideSegment(px: number, py: number, w: Wire): boo
   return !atStart && !atEnd;
 }
 
-export function findJunctionDots(wires: Wire[]): JunctionDot[] {
+export function findJunctionDots(
+  wires: Wire[],
+  pinPoints: Point[] = []
+): JunctionDot[] {
   const dots = new Map<string, JunctionDot>();
   const endpointCounts = new Map<string, { x: number; y: number; count: number; wireId: string }>();
 
@@ -57,6 +60,13 @@ export function findJunctionDots(wires: Wire[]): JunctionDot[] {
         if (other.id !== w.id && pointStrictlyInsideSegment(pt.x, pt.y, other)) {
           addDot(pt.x, pt.y, w.id);
         }
+      }
+    }
+
+    // Pin touching wire segment (endpoint or interior) forms a visible node junction.
+    for (const pin of pinPoints) {
+      if (pointOnSegment(pin.x, pin.y, w)) {
+        addDot(pin.x, pin.y, w.id);
       }
     }
   }

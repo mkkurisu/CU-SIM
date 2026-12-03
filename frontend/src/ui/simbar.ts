@@ -42,8 +42,9 @@ export class SimBar {
         <button class="btn btn-active" id="btn-tool-select" title="ESC">↖ Seçim</button>
         <button class="btn" id="btn-tool-wire" title="W">╱ Kablo (W)</button>
         <select class="sim-select" id="sel-standard" title="Sembol Standardı">
-          <option value="ANSI" selected>ANSI/NEMA</option>
-          <option value="IEC">IEC/DIN</option>
+          <option value="ANSI" selected>Amerikan (ANSI/NEMA)</option>
+          <option value="DIN">Alman (DIN)</option>
+          <option value="IEC">Uluslararası (IEC)</option>
         </select>
       </div>
 

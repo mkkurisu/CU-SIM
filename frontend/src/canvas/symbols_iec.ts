@@ -1,21 +1,19 @@
-import {
-  draw3PhSource,
-  drawGroundPE,
-  drawMotor3Ph,
-  drawSingleTerminal,
-} from './symbols_ansi';
+import { drawCommonSourceOrMotor } from './symbols_common';
 
 export function drawIecSymbol(
   ctx: CanvasRenderingContext2D,
   type: string,
-  pressed: boolean
+  pressed: boolean,
+  rotationDir: -1 | 0 | 1
 ): void {
+  if (drawCommonSourceOrMotor(ctx, type, rotationDir)) return;
+
   switch (type) {
     case 'push_button':
-      drawIecNO(ctx, pressed);
+      drawIecNOButton(ctx, pressed);
       break;
     case 'push_button_nc':
-      drawIecNC(ctx, pressed);
+      drawIecNCButton(ctx, pressed);
       break;
     case 'contactor_coil':
       drawIecCoil(ctx);
@@ -23,68 +21,82 @@ export function drawIecSymbol(
     case 'resistor':
       drawIecResistor(ctx);
       break;
-    case 'motor_3ph':
-      drawMotor3Ph(ctx);
-      break;
-    case 'ground_pe':
-      drawGroundPE(ctx);
-      break;
-    case 'src_l1':
-      drawSingleTerminal(ctx, 'L1', '#A0522D');
-      break;
-    case 'src_l2':
-      drawSingleTerminal(ctx, 'L2', '#94a3b8');
-      break;
-    case 'src_l3':
-      drawSingleTerminal(ctx, 'L3', '#9E9E9E');
-      break;
-    case 'src_n':
-      drawSingleTerminal(ctx, 'N', '#2196F3');
-      break;
-    case 'src_3ph':
-      draw3PhSource(ctx);
-      break;
     default:
       ctx.fillRect(-24, -18, 48, 36);
       ctx.strokeRect(-24, -18, 48, 36);
   }
 }
 
-function drawIecNO(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+function drawIecNOButton(ctx: CanvasRenderingContext2D, pressed: boolean): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
   ctx.lineTo(40, 0);
+  ctx.stroke();
+
+  ctx.save();
+  if (pressed) ctx.strokeStyle = '#22c55e';
+  ctx.beginPath();
   if (pressed) {
     ctx.moveTo(-14, 0);
     ctx.lineTo(14, 0);
   } else {
     ctx.moveTo(-14, 0);
-    ctx.lineTo(12, -12);
+    ctx.lineTo(12, -11);
   }
-  ctx.moveTo(0, -6);
-  ctx.lineTo(0, -18);
-  ctx.moveTo(-7, -18);
-  ctx.lineTo(7, -18);
   ctx.stroke();
+  ctx.restore();
+
+  drawIecPushHead(ctx, pressed ? -1 : -6);
 }
 
-function drawIecNC(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+function drawIecNCButton(ctx: CanvasRenderingContext2D, pressed: boolean): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
   ctx.lineTo(40, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(14, -10);
+  ctx.lineTo(14, -9);
+  ctx.stroke();
+
+  ctx.save();
+  if (pressed) ctx.strokeStyle = '#f59e0b';
+  ctx.beginPath();
   if (pressed) {
     ctx.moveTo(-14, 0);
     ctx.lineTo(10, -14);
   } else {
     ctx.moveTo(-14, 0);
-    ctx.lineTo(16, -8);
+    ctx.lineTo(17, -7);
   }
+  ctx.stroke();
+  ctx.restore();
+
+  drawIecPushHead(ctx, pressed ? -7 : -4);
+}
+
+// IEC 60617 manual pushbutton actuator with dashed link and return spring.
+function drawIecPushHead(ctx: CanvasRenderingContext2D, bladeY: number): void {
+  ctx.save();
+  ctx.setLineDash([2.5, 2.5]);
+  ctx.beginPath();
+  ctx.moveTo(0, bladeY);
+  ctx.lineTo(0, -19);
+  ctx.stroke();
+  ctx.restore();
+
+  // Return spring zig-zag along link
+  ctx.beginPath();
+  ctx.moveTo(-3, -13);
+  ctx.lineTo(3, -15);
+  ctx.lineTo(-3, -17);
+  // IEC pushbutton cap (flat top with open side wings)
+  ctx.moveTo(-7, -18);
+  ctx.lineTo(-7, -23);
+  ctx.lineTo(7, -23);
+  ctx.lineTo(7, -18);
   ctx.stroke();
 }
 

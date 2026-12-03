@@ -224,6 +224,7 @@ export namespace models {
 	    pinStates: Record<string, PinRuntimeState>;
 	    wireTypes: Record<string, string>;
 	    componentStates: Record<string, boolean>;
+	    motorDirections: Record<string, number>;
 	    shortCircuit?: ShortCircuitInfo;
 	
 	    static createFrom(source: any = {}) {
@@ -239,6 +240,7 @@ export namespace models {
 	        this.pinStates = this.convertValues(source["pinStates"], PinRuntimeState, true);
 	        this.wireTypes = source["wireTypes"];
 	        this.componentStates = source["componentStates"];
+	        this.motorDirections = source["motorDirections"];
 	        this.shortCircuit = this.convertValues(source["shortCircuit"], ShortCircuitInfo);
 	    }
 	

@@ -253,10 +253,7 @@ func (c *Controller) analyzeLocked() {
 	c.wireTypes, c.shortCircuit = res.WireTypes, res.ShortCircuit
 }
 
-func (c *Controller) advanceTickLocked() {
-	c.tick++
-	c.simTime += baseDt
-}
+func (c *Controller) advanceTickLocked() { c.tick++; c.simTime += baseDt }
 
 func (c *Controller) snapshotLocked() models.TickSnapshot {
 	wt := make(map[string]string, len(c.wireTypes))
@@ -269,8 +266,8 @@ func (c *Controller) snapshotLocked() models.TickSnapshot {
 	}
 	return models.TickSnapshot{
 		Status: c.status, Tick: c.tick, SimTime: c.simTime, Speed: c.speed,
-		PinStates: map[string]models.PinRuntimeState{},
-		WireTypes: wt, ComponentStates: cs, ShortCircuit: c.shortCircuit,
+		PinStates: map[string]models.PinRuntimeState{}, WireTypes: wt,
+		ComponentStates: cs, MotorDirections: map[string]int{}, ShortCircuit: c.shortCircuit,
 	}
 }
 
@@ -278,23 +275,19 @@ func (c *Controller) emitLocked(snap models.TickSnapshot, force bool) {
 	if c.emitter == nil {
 		return
 	}
-	now := time.Now()
-	if !force && !c.lastEmit.IsZero() && now.Sub(c.lastEmit) < minEmitInterval {
-		return
+	if now := time.Now(); force || c.lastEmit.IsZero() || now.Sub(c.lastEmit) >= minEmitInterval {
+		c.lastEmit = now
+		c.emitter("sim:tick", snap)
 	}
-	c.lastEmit = now
-	c.emitter("sim:tick", snap)
 }
 
 func normalizeSpeed(speed float64) float64 {
-	switch {
-	case speed <= 0.15:
+	if speed <= 0.15 {
 		return 0.1
-	case speed <= 1.5:
+	} else if speed <= 1.5 {
 		return 1.0
-	case speed <= 3.5:
+	} else if speed <= 3.5 {
 		return 2.0
-	default:
-		return 5.0
 	}
+	return 5.0
 }

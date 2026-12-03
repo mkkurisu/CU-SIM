@@ -128,6 +128,9 @@ export class CanvasRenderer {
   }
 
   private drawWires(ctx: CanvasRenderingContext2D): void {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     for (const wire of this.state.project.wires) {
       const selected = wire.id === this.state.selectedWireId;
       const netType = this.state.latestTick.wireTypes?.[wire.id] || 'NONE';
@@ -169,10 +172,14 @@ export class CanvasRenderer {
         ctx.restore();
       }
     }
+    ctx.restore();
   }
 
   private drawJunctions(ctx: CanvasRenderingContext2D): void {
-    const dots = findJunctionDots(this.state.project.wires);
+    const pinPoints = this.state.project.components.flatMap((c) =>
+      c.pins.map((p) => this.state.getPinWorldPos(c, p))
+    );
+    const dots = findJunctionDots(this.state.project.wires, pinPoints);
     for (const dot of dots) {
       const netType = this.state.latestTick.wireTypes?.[dot.wireId] || 'NONE';
       ctx.beginPath();
@@ -194,6 +201,8 @@ export class CanvasRenderer {
     const target = constrainOrthogonal(this.state.wireStart, snapped);
 
     ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2.5;
     ctx.setLineDash([6, 4]);
@@ -210,9 +219,10 @@ export class CanvasRenderer {
       const pressed =
         Boolean(this.state.latestTick.componentStates?.[comp.id]) ||
         this.state.pressedComponentId === comp.id;
+      const rotDir = (this.state.latestTick.motorDirections?.[comp.id] ?? 0) as -1 | 0 | 1;
 
       if (selected) {
-        const h = comp.type === 'src_3ph' ? 104 : 60;
+        const h = comp.type === 'src_3ph' ? 72 : 60;
         ctx.save();
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
         ctx.lineWidth = 1.5;
@@ -221,7 +231,14 @@ export class CanvasRenderer {
         ctx.restore();
       }
 
-      drawComponentSymbol(ctx, comp, selected, this.state.symbolStandard, pressed);
+      drawComponentSymbol(
+        ctx,
+        comp,
+        selected,
+        this.state.symbolStandard,
+        pressed,
+        rotDir
+      );
 
       for (const pin of comp.pins) {
         const pos = this.state.getPinWorldPos(comp, pin);

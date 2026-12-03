@@ -1,6 +1,6 @@
 # ÇÜ-SİM — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 1 Revizyonu Tamamlandı (Falstad Kablolama, Kısa Devre Algılama, ANSI/IEC Normları, Maximize Düzeltmesi)  
+**Güncel Durum:** FAZ 1.2 Revizyonu Tamamlandı (Üçlü Norm `ANSI / DIN / IEC`, Gerçek Basma Butonları, Yuvarlak Faz Kaynakları, 3 Faz Kaynak Düzeltmesi, Falstad GND, Motor Yön Göstergesi, Etiket Sayacı)  
 **Sonraki Aşama:** FAZ 2 — Ortak Co-Simulation Motoru ve Elektromekanik Modül
 
 ---
@@ -49,6 +49,8 @@ Project_CU-SIM/
         │   ├── state.ts
         │   ├── symbols.ts
         │   ├── symbols_ansi.ts
+        │   ├── symbols_common.ts
+        │   ├── symbols_din.ts
         │   ├── symbols_iec.ts
         │   ├── viewport.ts
         │   └── wire_geometry.ts
@@ -74,7 +76,7 @@ Project_CU-SIM/
   "meta": {
     "name": "Yeni Proje",
     "module": "electromechanical | electronics | plc | hybrid | tutorial",
-    "symbolStandard": "ANSI | IEC",
+    "symbolStandard": "ANSI | DIN | IEC",
     "createdAt": "2026-12-03T12:00:00Z",
     "updatedAt": "2026-12-03T12:00:00Z"
   },
@@ -123,10 +125,9 @@ Project_CU-SIM/
 
 ---
 
-## 3. FAZ 1 ve Revizyon Tamamlanan Özellikler
-- **Falstad Tarzı Kablolama (`Wire` Aracı — `W`):** Grid noktalarından serbestçe dik/yatay segment çizimi, `ESC` ile seçim moduna dönüş; dik kesişen kablolar birleşmez, yalnızca uç-içe T-bağlantılarda ve çoklu eklerde **Ek Noktası (Junction Dot)** çizilir.
-- **Kısa Devre Algılama ve Canlı Buton Etkileşimi:** Go tarafındaki `topology.go` Union-Find analizi ile Faz–Nötr, Faz–Faz ve Faz–Toprak kısa devreleri tespit edilip simülasyon güvenli şekilde durdurulur (`error`), hat kırmızıya boyanır ve uyarı banner'ı gösterilir. Simülasyon çalışırken Start/Stop butonlarına basılı tutularak kontaklar canlı açılıp kapatılabilir.
-- **Çift Sembol Standardı (`ANSI/NEMA` | `IEC/DIN`):** Üst araç çubuğundan anlık değiştirilebilir norm seçici; dinamik dönüş açısına duyarlı etiket konumlandırma.
-- **IEC Kablo Renkleri ve Çoklu Kaynaklar:** `L1` (kahverengi), `L2` (siyah+kontur), `L3` (gri), `N` (mavi), `PE` (sarı-yeşil kesikli) renkleri; ayrı `L1/L2/L3/N` kaynakları, `3 Faz Kaynak Bloğu` ve ortak düğümlü `Ground / PE` elemanı.
-- **Tam Ekran / Maximize Düzeltmesi:** Launcher `MaxWidth/MaxHeight` kilidi kaldırıldı, `100vw x 100vh` esnek düzen ve `ResizeObserver + window.resize` DPR ölçekleme eklendi.
-- **GitHub Actions CI/CD:** `.github/workflows/build.yml` ile Windows çalıştırılabilir çıktısı (`CU-SIM-windows-amd64`) otomatik derlenip yüklenmektedir.
+## 3. FAZ 1.2 Tamamlanan Özellikler ve Düzeltmeler
+- **Üçlü Norm Desteği (`ANSI/NEMA` | `DIN` | `IEC`):** Üst araç çubuğundan anlık değiştirilebilen 3 ayrı sembol standardı; `symbols_ansi.ts`, `symbols_din.ts`, `symbols_iec.ts` ve `symbols_common.ts` dosyalarına modüler olarak bölündü.
+- **Gerçek Basma Butonları (Start NO / Stop NC):** ANSI/NEMA, DIN ve IEC standartlarına uygun basma pimi/yayı belirgin Start ve Stop buton sembolleri.
+- **Güç Kaynakları ve Toprak (`GND / PE`):** Tekli `L1`, `L2`, `L3`, `N` kaynakları daire (yuvarlak) sembole çevrildi; `3 Faz Kaynak Bloğu` yalnızca `L1 - L2 - L3` çıkışlı hale getirildi; `Toprak (GND / PE)` Falstad CircuitJS1 üç kademeli daralan toprak sembolüyle güncellendi.
+- **3 Fazlı Asenkron Motor Yön Göstergesi:** Motor dairesinin üstüne EKTS tarzı yön/durum dairesi eklendi (`TickSnapshot.motorDirections: -1 | 0 | 1` altyapısı hazır).
+- **Kablo Birleşimleri ve Etiket Sayacı:** Canvas `lineCap = "round"` / `lineJoin = "round"` ile pürüzsüz köşeler, T-eklerde ve pin temas noktalarında belirgin ek noktası (Junction Dot), `S1, S2, S3...` benzersiz artan etiket sayacı ve `L1/L2/L3/N/PE` için sabit kaynak adlandırması sağlandı.

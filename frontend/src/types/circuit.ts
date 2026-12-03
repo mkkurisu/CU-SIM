@@ -5,7 +5,7 @@ export type ModuleId =
   | 'hybrid'
   | 'tutorial';
 
-export type SymbolStandard = 'ANSI' | 'IEC';
+export type SymbolStandard = 'ANSI' | 'DIN' | 'IEC';
 export type ToolMode = 'select' | 'wire';
 
 export interface Point {
@@ -94,6 +94,7 @@ export interface TickSnapshot {
   pinStates: Record<string, PinRuntimeState>;
   wireTypes: Record<string, string>;
   componentStates: Record<string, boolean>;
+  motorDirections?: Record<string, -1 | 0 | 1>;
   shortCircuit: ShortCircuitInfo | null;
 }
 
@@ -103,5 +104,6 @@ export interface PaletteItem {
   title: string;
   subtitle: string;
   defaultLabel: string;
+  fixedLabel?: boolean;
   pins: Array<{ id: string; name: string; relX: number; relY: number }>;
 }

@@ -64,14 +64,19 @@ export class CanvasState {
 
   addComponent(item: PaletteItem, x: number, y: number): Component {
     const id = `cmp_${Date.now().toString(36)}_${this.nextId++}`;
-    const count =
-      this.project.components.filter((c) => c.type === item.type).length + 1;
-    const prefix = item.defaultLabel.replace(/[0-9]+$/, '');
+    let label = item.defaultLabel;
+    if (!item.fixedLabel) {
+      const prefix = item.defaultLabel.replace(/[0-9]+$/, '');
+      const used = new Set(this.project.components.map((c) => c.label));
+      let n = 1;
+      while (used.has(`${prefix}${n}`)) n++;
+      label = `${prefix}${n}`;
+    }
     const comp: Component = {
       id,
       type: item.type,
       domain: item.domain,
-      label: `${prefix}${count}`,
+      label,
       x,
       y,
       rotation: 0,
@@ -167,7 +172,7 @@ export class CanvasState {
   findComponentAt(wx: number, wy: number): Component | null {
     for (let i = this.project.components.length - 1; i >= 0; i--) {
       const comp = this.project.components[i];
-      const halfH = comp.type === 'src_3ph' ? 50 : 28;
+      const halfH = comp.type === 'src_3ph' ? 34 : 28;
       if (Math.abs(wx - comp.x) <= 44 && Math.abs(wy - comp.y) <= halfH) {
         return comp;
       }

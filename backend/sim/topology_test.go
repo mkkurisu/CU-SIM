@@ -101,3 +101,31 @@ func TestButtonPressBridgesContacts(t *testing.T) {
 		t.Fatalf("expected short circuit when NO button shorts L1 to N")
 	}
 }
+
+func TestThreePhaseSourceAndPinOnWireInterior(t *testing.T) {
+	p := models.NewEmptyProject("electromechanical")
+	p.Components = []models.Component{
+		makeComp("q1", "src_3ph", 0, 0, []models.Pin{
+			{ID: "p1", Name: "L1", RelX: 40, RelY: -20},
+			{ID: "p2", Name: "L2", RelX: 40, RelY: 0},
+			{ID: "p3", Name: "L3", RelX: 40, RelY: 20},
+		}),
+		makeComp("pe1", "ground_pe", 120, 40, []models.Pin{
+			{ID: "p1", Name: "PE", RelX: 0, RelY: -20},
+		}),
+	}
+	// w1 runs along L1 (y=-20), w2 connects L2 pin to L1 wire -> L1-L2 short circuit;
+	// w3 runs along L3 (y=20) and passes right through PE pin at (120, 20) -> L3-PE short!
+	p.Wires = []models.Wire{
+		{ID: "w1", X1: 40, Y1: -20, X2: 140, Y2: -20},
+		{ID: "w3", X1: 40, Y1: 20, X2: 200, Y2: 20},
+	}
+
+	res := AnalyzeTopology(p, nil)
+	if res.WireTypes["w1"] != "L1" {
+		t.Fatalf("expected w1=L1, got %q", res.WireTypes["w1"])
+	}
+	if res.ShortCircuit == nil || !res.ShortCircuit.Active || res.WireTypes["w3"] != "SHORT" {
+		t.Fatalf("expected L3-PE short when PE pin touches interior of w3, got %+v (%+v)", res.ShortCircuit, res.WireTypes)
+	}
+}
