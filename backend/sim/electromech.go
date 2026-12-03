@@ -71,27 +71,64 @@ func (e *ElectroState) Step(
 		}
 	}
 
+	topo, closed, shorted := e.solveCoilsAndTopology(p, inputs)
+	if shorted {
+		return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{})
+	}
+
+	if probeFault := validateScopeProbes(p, topo); probeFault != nil {
+		topo.ShortCircuit = probeFault
+		return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{})
+	}
+
+	needReEval := false
+	if dt > 0 && advanceTimerEntries(p, e.Timers, e.poweredTimerMap(p, topo), dt) {
+		needReEval = true
+	}
+
+	mDirs, mSpeeds, mCurrents := e.Motors.Step(p, topo, dt, true)
+	branchCur := ComputeBranchCurrents(p, topo, closed, mCurrents)
+	if e.Protection.evaluate(p, topo, branchCur, dt) {
+		needReEval = true
+	}
+	if needReEval {
+		topo, _, shorted = e.solveCoilsAndTopology(p, inputs)
+		if !shorted {
+			mDirs, mSpeeds, mCurrents = e.Motors.Step(p, topo, 0, true)
+		}
+	}
+	if e.Protection.CriticalFault != "" {
+		topo.ShortCircuit = &models.ShortCircuitInfo{Active: true, Message: e.Protection.CriticalFault}
+	}
+
+	return e.buildResult(p, inputs, topo, mDirs, mSpeeds, mCurrents)
+}
+
+func (e *ElectroState) solveCoilsAndTopology(
+	p models.Project,
+	inputs map[string]bool,
+) (TopologyResult, map[string][][2]int, bool) {
 	var topo TopologyResult
-	nextTimers := make(map[string]bool)
+	var closed map[string][][2]int
 	for iter := 0; iter < 8; iter++ {
-		closed := e.buildClosedPairs(p, inputs, true)
+		closed = e.buildClosedPairs(p, inputs, true)
 		topo = AnalyzeTopologyWithContacts(p, closed)
 		if topo.ShortCircuit != nil && topo.ShortCircuit.Active {
-			if e.Protection.evaluate(p, topo, nil, 0) {
+			if e.Protection.evaluate(p, topo, BranchCurrentResult{}, 0) {
 				closed = e.buildClosedPairs(p, inputs, true)
 				topo = AnalyzeTopologyWithContacts(p, closed)
 				if e.Protection.CriticalFault != "" {
 					topo.ShortCircuit = &models.ShortCircuitInfo{Active: true, Message: e.Protection.CriticalFault}
-					return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{})
+					return topo, closed, true
 				}
 			}
 			if topo.ShortCircuit != nil && topo.ShortCircuit.Active {
-				return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{})
+				return topo, closed, true
 			}
 		}
 
 		nextCoils := make(map[string]bool)
-		nextTimers = make(map[string]bool)
+		nextTimers := make(map[string]bool)
 		for _, c := range p.Components {
 			if c.Type != "contactor_coil" && c.Type != "timer_coil" && c.Type != "timer_tof_coil" {
 				continue
@@ -111,31 +148,17 @@ func (e *ElectroState) Step(
 			break
 		}
 	}
+	return topo, closed, false
+}
 
-	if probeFault := validateScopeProbes(p, topo); probeFault != nil {
-		topo.ShortCircuit = probeFault
-		return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{})
+func (e *ElectroState) poweredTimerMap(p models.Project, topo TopologyResult) map[string]bool {
+	nextTimers := make(map[string]bool)
+	for _, c := range p.Components {
+		if (c.Type == "timer_coil" || c.Type == "timer_tof_coil") && isTwoPinPowered(topo.PinNetTags[c.ID]) {
+			nextTimers[c.Label] = true
+		}
 	}
-
-	needReEval := false
-	if dt > 0 && advanceTimerEntries(p, e.Timers, nextTimers, dt) {
-		needReEval = true
-	}
-
-	mDirs, mSpeeds, mCurrents := e.Motors.Step(p, topo, dt, true)
-	if e.Protection.evaluate(p, topo, mCurrents, dt) {
-		needReEval = true
-	}
-	if needReEval {
-		closed := e.buildClosedPairs(p, inputs, true)
-		topo = AnalyzeTopologyWithContacts(p, closed)
-		mDirs, mSpeeds, mCurrents = e.Motors.Step(p, topo, 0, true)
-	}
-	if e.Protection.CriticalFault != "" {
-		topo.ShortCircuit = &models.ShortCircuitInfo{Active: true, Message: e.Protection.CriticalFault}
-	}
-
-	return e.buildResult(p, inputs, topo, mDirs, mSpeeds, mCurrents)
+	return nextTimers
 }
 
 func (e *ElectroState) buildResult(
@@ -203,10 +226,13 @@ func (e *ElectroState) buildClosedPairs(p models.Project, inputs map[string]bool
 			if !e.Protection.Tripped[c.ID] {
 				closed[c.ID] = [][2]int{{0, 1}}
 			}
-		case "fuse_3ph", "thermal_relay":
+		case "fuse_3ph":
 			if !e.Protection.Tripped[c.ID] {
 				closed[c.ID] = [][2]int{{0, 1}, {2, 3}, {4, 5}}
 			}
+		case "thermal_relay":
+			// Real thermal overload relays never break the 3-phase main power path; only 95-96 / 97-98 control contacts trip.
+			closed[c.ID] = [][2]int{{0, 1}, {2, 3}, {4, 5}}
 		}
 	}
 	return closed

@@ -474,6 +474,12 @@ body,
   flex-direction: column;
 }
 
+.simbar-group[hidden],
+.scope-resizer[hidden],
+.scope-canvas-wrap[hidden] {
+  display: none !important;
+}
+
 .scope-resizer {
   height: 5px;
   cursor: ns-resize;

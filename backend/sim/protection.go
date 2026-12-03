@@ -2,6 +2,7 @@ package sim
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/mkkurisu/cu-sim/backend/models"
 )
@@ -47,13 +48,12 @@ func (ps *ProtectionState) ResetDevice(p models.Project, id string) {
 func (ps *ProtectionState) evaluate(
 	p models.Project,
 	topo TopologyResult,
-	motorCurrents map[string]float64,
+	branchCur BranchCurrentResult,
 	dt float64,
 ) bool {
 	changed := false
-	rootCurrent := buildRootLoadCurrents(p, topo, motorCurrents)
 
-	// Check single & 3-pole fuses (IEC/EN 60898-1 curves B/L vs C/G and Icn limit)
+	// Check single & 3-pole fuses (IEC/EN 60898-1 curves B/L vs C/G and Icn limit) using branch currents
 	for _, c := range p.Components {
 		if (c.Type != "fuse" && c.Type != "fuse_3ph") || ps.Tripped[c.ID] {
 			continue
@@ -87,7 +87,7 @@ func (ps *ProtectionState) evaluate(
 			continue
 		}
 
-		cur := maxPinRootCurrent(roots, rootCurrent)
+		cur := maxSliceFloat(branchCur.PoleCurrents[c.ID])
 		magMult := 3.2
 		isSlowCurve := curve == "C" || curve == "G"
 		if isSlowCurve {
@@ -106,7 +106,13 @@ func (ps *ProtectionState) evaluate(
 			if cur > rated*1.13 {
 				ratio := cur / rated
 				if isSlowCurve {
-					fHeat += (4.5*(ratio-1.13) + 0.5*(ratio*ratio-1.28)) * dt
+					// Tolerates brief motor inrush (even 6.5s high-kW ramp) while tripping reliably on sustained >1.13x In overload.
+					excess := ratio - 1.13
+					rate := 5.0 + 7.0*math.Sqrt(excess)
+					if rate > 14.0 {
+						rate = 14.0
+					}
+					fHeat += rate * dt
 				} else {
 					fHeat += (ratio*ratio - 1.0) * 20.0 * dt
 				}
@@ -125,21 +131,21 @@ func (ps *ProtectionState) evaluate(
 		}
 	}
 
-	// Update thermal relay virtualHeat calibrated to IEC 60947-4-1 Trip Class 10.
+	// Update thermal relay virtualHeat calibrated to IEC 60947-4-1 Trip Class 10 and kW-scaled ramps.
 	for _, c := range p.Components {
 		if c.Type != "thermal_relay" {
 			continue
 		}
 		inRated := propFloat(c, "nominalCurrent", 4.5)
-		roots := topo.PinRoots[c.ID]
-		cur := maxPinRootCurrent(roots, rootCurrent)
-		phaseLoss := hasThermalPhaseLoss(roots, rootCurrent)
+		poleCurs := branchCur.PoleCurrents[c.ID]
+		cur := maxSliceFloat(poleCurs)
+		phaseLoss := hasThermalPhaseLoss(poleCurs)
 		heat := ps.ThermalHeat[c.ID]
 
 		if dt > 0 && !ps.Tripped[c.ID] {
 			if cur > inRated*1.05 {
 				ratio := cur / inRated
-				rate := 1.8*(ratio-1.05) + 0.22*(ratio*ratio-1.1025)
+				rate := 2.2*(ratio-1.05) + 0.18*(ratio*ratio-1.1025)
 				if phaseLoss {
 					rate *= 3.5
 				}
@@ -162,46 +168,25 @@ func (ps *ProtectionState) evaluate(
 	return changed
 }
 
-func hasThermalPhaseLoss(roots []int, rootCurrent map[int]float64) bool {
-	if len(roots) < 6 {
+func hasThermalPhaseLoss(poleCurs []float64) bool {
+	if len(poleCurs) < 3 {
 		return false
 	}
 	activePoles := 0
-	for _, idx := range []int{0, 2, 4} {
-		if rootCurrent[roots[idx]] > 0.05 {
+	for i := 0; i < 3; i++ {
+		if poleCurs[i] > 0.05 {
 			activePoles++
 		}
 	}
 	return activePoles > 0 && activePoles < 3
 }
 
-func buildRootLoadCurrents(
-	p models.Project,
-	topo TopologyResult,
-	motorCurrents map[string]float64,
-) map[int]float64 {
-	rootCur := make(map[int]float64)
-	for _, c := range p.Components {
-		roots := topo.PinRoots[c.ID]
-		switch c.Type {
-		case "motor_3ph":
-			if cur := motorCurrents[c.ID]; cur > 0 {
-				tags := topo.PinNetTags[c.ID]
-				for i, r := range roots {
-					if i < len(tags) && isPhaseTag(singleTag(tags[i])) {
-						rootCur[r] += cur
-					}
-				}
-			}
-		case "resistor":
-			if isTwoPinPowered(topo.PinNetTags[c.ID]) {
-				ohms := propFloat(c, "ohms", 1000.0)
-				cur := 220.0 / ohms
-				for _, r := range roots {
-					rootCur[r] += cur
-				}
-			}
+func maxSliceFloat(vals []float64) float64 {
+	m := 0.0
+	for _, v := range vals {
+		if v > m {
+			m = v
 		}
 	}
-	return rootCur
+	return m
 }

@@ -133,7 +133,8 @@ export function drawThermalRelay(
   tripped: boolean,
   rot: number,
   standard: SymbolStandard,
-  isLight: boolean
+  isLight: boolean,
+  timeMs = 0
 ): void {
   // Dashed boundary frame around all 3 thermal elements
   ctx.save();
@@ -143,6 +144,7 @@ export function drawThermalRelay(
   ctx.strokeRect(-26, -52, 52, 104);
   ctx.restore();
 
+  // Real thermal overload relays do NOT open the 3-phase main power path: keep heater symbols intact.
   for (const y of [-40, 0, 40]) {
     ctx.beginPath();
     ctx.moveTo(-40, y);
@@ -151,14 +153,8 @@ export function drawThermalRelay(
     ctx.lineTo(40, y);
     ctx.stroke();
 
-    ctx.save();
-    if (tripped) ctx.strokeStyle = '#ef4444';
     ctx.beginPath();
-    if (tripped) {
-      ctx.moveTo(-14, y);
-      ctx.lineTo(8, y - 9);
-    } else if (standard === 'ANSI') {
-      // ANSI inverted-S thermal heater element
+    if (standard === 'ANSI') {
       ctx.moveTo(-14, y);
       ctx.bezierCurveTo(-9, y + 10, -2, y + 10, 0, y);
       ctx.bezierCurveTo(2, y - 10, 9, y - 10, 14, y);
@@ -171,18 +167,20 @@ export function drawThermalRelay(
       ctx.lineTo(14, y);
     }
     ctx.stroke();
-    ctx.restore();
   }
 
-  // Heat gauge bar cleanly below dashed boundary (y=58) with °C mark at bottom-left
-  const pct = Math.min(100, Math.max(0, heatPct)) / 100;
+  // Heat gauge bar cleanly below dashed boundary (y=58) with °C mark at bottom-left; pulses red when tripped.
+  const pct = tripped ? 1 : Math.min(100, Math.max(0, heatPct)) / 100;
+  const blinkBright = Math.floor(timeMs / 280) % 2 === 0;
   ctx.save();
   ctx.fillStyle = '#0f172a';
   ctx.strokeStyle = tripped ? '#ef4444' : '#64748b';
   ctx.fillRect(-20, 58, 40, 8);
   ctx.strokeRect(-20, 58, 40, 8);
   if (pct > 0) {
-    ctx.fillStyle = tripped ? '#ef4444' : pct > 0.7 ? '#f59e0b' : '#22c55e';
+    ctx.fillStyle = tripped
+      ? blinkBright ? '#ef4444' : '#991b1b'
+      : pct > 0.7 ? '#f59e0b' : '#22c55e';
     ctx.fillRect(-19, 59, 38 * pct, 6);
   }
   ctx.restore();
@@ -197,10 +195,6 @@ export function drawThermalRelay(
     tripped ? '#ef4444' : isLight ? '#334155' : '#cbd5e1',
     'right'
   );
-
-  if (tripped) {
-    drawUprightText(ctx, 'TRIP', 0, 77, rot, '700 10px Consolas, monospace', '#ef4444');
-  }
 }
 
 export function drawTextNote(

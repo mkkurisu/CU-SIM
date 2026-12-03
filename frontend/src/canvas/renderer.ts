@@ -1,18 +1,16 @@
-import { drawCurrentDots, drawGrid, drawHud, drawMarqueeRect } from './renderer_effects';
+import { computeCircuitBounds, drawExportGrid, type WorldBounds } from './export_bounds';
+import {
+  drawActiveWire,
+  drawCurrentDots,
+  drawGrid,
+  drawHud,
+  drawJunctions,
+  drawMarqueeRect,
+  drawWires,
+} from './renderer_effects';
 import { getCompBounds, type CanvasState } from './state';
 import { drawComponentSymbol, type LinkedTimerInfo } from './symbols';
 import type { Viewport } from './viewport';
-import { constrainOrthogonal, findJunctionDots } from './wire_geometry';
-
-const NET_COLORS: Record<string, string> = {
-  SHORT: '#ef4444',
-  L1: '#A0522D',
-  L2: '#2C2F36',
-  L3: '#9E9E9E',
-  N: '#2196F3',
-  PE: '#FFD600',
-  NONE: '#cbd5e1',
-};
 
 export class CanvasRenderer {
   private canvas: HTMLCanvasElement;
@@ -25,6 +23,8 @@ export class CanvasRenderer {
   private height = 0;
   private motorAngles = new Map<string, number>();
   private lastFrameMs = 0;
+  private visualSimTime = 0;
+  private prevVisualSimTime = 0;
 
   constructor(canvas: HTMLCanvasElement, viewport: Viewport, state: CanvasState) {
     const ctx = canvas.getContext('2d');
@@ -73,124 +73,93 @@ export class CanvasRenderer {
   }
 
   captureExportImage(format: 'png' | 'jpg'): { dataUrl: string; width: number; height: number } {
-    const dpr = 2;
     const w = Math.max(1, this.width);
     const h = Math.max(1, this.height);
+    const bounds = computeCircuitBounds(
+      this.state.project,
+      (c, p) => this.state.getPinWorldPos(c, p),
+      this.viewport.screenToWorld(0, 0),
+      this.viewport.screenToWorld(w, h)
+    );
+    const worldW = Math.max(120, bounds.maxX - bounds.minX);
+    const worldH = Math.max(120, bounds.maxY - bounds.minY);
+    const scale = Math.max(1.5, Math.min(3, 4096 / Math.max(worldW, worldH)));
+    const pixelW = Math.max(320, Math.round(worldW * scale));
+    const pixelH = Math.max(240, Math.round(worldH * scale));
+
     const off = document.createElement('canvas');
-    off.width = w * dpr;
-    off.height = h * dpr;
+    off.width = pixelW;
+    off.height = pixelH;
     const offCtx = off.getContext('2d');
     if (!offCtx) throw new Error('Offscreen 2D context unavailable');
     const isLight = this.state.settings.theme === 'light';
-    offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     offCtx.fillStyle = isLight ? '#f8fafc' : '#0b1120';
-    offCtx.fillRect(0, 0, w, h);
-    this.renderScene(offCtx, isLight, performance.now(), false);
+    offCtx.fillRect(0, 0, pixelW, pixelH);
+
+    offCtx.save();
+    offCtx.setTransform(scale, 0, 0, scale, -bounds.minX * scale, -bounds.minY * scale);
+    this.renderWorld(offCtx, isLight, performance.now(), false, bounds, scale);
+    offCtx.restore();
+
     const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
-    return {
-      dataUrl: off.toDataURL(mime, 0.95),
-      width: off.width,
-      height: off.height,
-    };
+    return { dataUrl: off.toDataURL(mime, 0.96), width: pixelW, height: pixelH };
   }
 
   private render(timeMs: number): void {
     const ctx = this.ctx;
     const isLight = this.state.settings.theme === 'light';
     ctx.clearRect(0, 0, this.width, this.height);
-    this.renderScene(ctx, isLight, timeMs, true);
-    drawHud(ctx, this.width, this.height, this.viewport, this.state, isLight);
-  }
-
-  private renderScene(
-    ctx: CanvasRenderingContext2D,
-    isLight: boolean,
-    timeMs: number,
-    interactiveUi: boolean
-  ): void {
     ctx.save();
     ctx.translate(this.viewport.offsetX, this.viewport.offsetY);
     ctx.scale(this.viewport.zoom, this.viewport.zoom);
+    this.renderWorld(ctx, isLight, timeMs, true, null, this.viewport.zoom);
+    ctx.restore();
+    drawHud(ctx, this.width, this.height, this.viewport, this.state, isLight);
+  }
 
-    drawGrid(ctx, this.viewport, this.width, this.height, isLight);
-    this.drawWires(ctx, isLight, interactiveUi);
-    this.drawJunctions(ctx, isLight);
+  private renderWorld(
+    ctx: CanvasRenderingContext2D,
+    isLight: boolean,
+    timeMs: number,
+    interactiveUi: boolean,
+    exportBounds: WorldBounds | null,
+    scale: number
+  ): void {
+    const dtSec = interactiveUi && this.lastFrameMs > 0 ? Math.min(0.05, (timeMs - this.lastFrameMs) / 1000) : 0;
+    if (interactiveUi) this.lastFrameMs = timeMs;
+    const snap = this.state.latestTick;
+    if (interactiveUi) {
+      if (snap.status === 'idle' || snap.simTime < this.visualSimTime - 0.5) {
+        this.visualSimTime = snap.simTime;
+        this.prevVisualSimTime = snap.simTime;
+      } else if (snap.status === 'running') {
+        const spd = snap.speed || 1;
+        this.visualSimTime += dtSec * spd;
+        const maxDrift = 0.08 * spd;
+        if (Math.abs(this.visualSimTime - snap.simTime) > maxDrift) {
+          this.visualSimTime = snap.simTime;
+        }
+      } else {
+        this.visualSimTime = snap.simTime;
+      }
+    }
+    const simDelta = Math.max(0, this.visualSimTime - this.prevVisualSimTime);
+    if (interactiveUi) this.prevVisualSimTime = this.visualSimTime;
 
-    if (this.state.settings.showCurrentFlow && this.state.latestTick.status === 'running') {
-      drawCurrentDots(ctx, this.state.project.wires, this.state.latestTick.activeWires, isLight, timeMs);
+    if (exportBounds) drawExportGrid(ctx, exportBounds, this.viewport.gridSize, scale, isLight);
+    else drawGrid(ctx, this.viewport, this.width, this.height, isLight);
+
+    drawWires(ctx, this.state, isLight, interactiveUi);
+    drawJunctions(ctx, this.state, isLight);
+
+    const showFlow = this.state.settings.showCurrentFlow && (snap.status === 'running' || (snap.status === 'paused' && snap.tick > 0));
+    if (showFlow) {
+      drawCurrentDots(ctx, this.state.project.wires, snap.activeWires, isLight, this.visualSimTime);
     }
 
-    if (interactiveUi) this.drawActiveWire(ctx);
-    this.drawComponents(ctx, isLight, timeMs, interactiveUi);
+    if (interactiveUi) drawActiveWire(ctx, this.state, this.viewport);
+    this.drawComponents(ctx, isLight, timeMs, interactiveUi, simDelta);
     if (interactiveUi) drawMarqueeRect(ctx, this.state.marqueeRect, this.viewport.zoom);
-
-    ctx.restore();
-  }
-
-  private strokeSeg(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, color: string, width: number): void {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-  }
-
-  private drawWires(ctx: CanvasRenderingContext2D, isLight: boolean, showSelection: boolean): void {
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    const idleCol = isLight ? '#475569' : NET_COLORS.NONE;
-    for (const w of this.state.project.wires) {
-      const netType = this.state.latestTick.wireTypes?.[w.id] || 'NONE';
-      if (showSelection && this.state.selectedWireIds.has(w.id)) {
-        this.strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, 'rgba(56, 189, 248, 0.45)', 7);
-      }
-      if (netType === 'L2' && !isLight) {
-        this.strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, '#94a3b8', 4.5);
-      }
-      const col = netType === 'NONE' ? idleCol : NET_COLORS[netType] || idleCol;
-      this.strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, col, netType === 'SHORT' ? 3.5 : 2.5);
-      if (netType === 'PE') {
-        ctx.save();
-        ctx.setLineDash([8, 8]);
-        this.strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, '#00C853', 2.5);
-        ctx.restore();
-      }
-    }
-    ctx.restore();
-  }
-
-  private drawJunctions(ctx: CanvasRenderingContext2D, isLight: boolean): void {
-    const pinPoints = this.state.project.components.flatMap((c) => c.pins.map((p) => this.state.getPinWorldPos(c, p)));
-    const dots = findJunctionDots(this.state.project.wires, pinPoints);
-    for (const dot of dots) {
-      const netType = this.state.latestTick.wireTypes?.[dot.wireId] || 'NONE';
-      ctx.beginPath();
-      ctx.arc(dot.x, dot.y, 4.5, 0, Math.PI * 2);
-      ctx.fillStyle =
-        netType === 'L2'
-          ? isLight ? '#1e293b' : '#cbd5e1'
-          : netType === 'NONE'
-          ? isLight ? '#475569' : '#e2e8f0'
-          : NET_COLORS[netType] || '#e2e8f0';
-      ctx.fill();
-      ctx.strokeStyle = isLight ? '#ffffff' : '#0f172a';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-  }
-
-  private drawActiveWire(ctx: CanvasRenderingContext2D): void {
-    if (!this.state.wireStart) return;
-    const snapped = this.viewport.snapPoint(this.state.mouseWorld.x, this.state.mouseWorld.y);
-    const target = constrainOrthogonal(this.state.wireStart, snapped);
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.setLineDash([6, 4]);
-    this.strokeSeg(ctx, this.state.wireStart.x, this.state.wireStart.y, target.x, target.y, '#38bdf8', 2.5);
-    ctx.restore();
   }
 
   private findLinkedTimer(label: string, type: string): LinkedTimerInfo | null {
@@ -229,12 +198,11 @@ export class CanvasRenderer {
     ctx: CanvasRenderingContext2D,
     isLight: boolean,
     timeMs: number,
-    interactiveUi: boolean
+    interactiveUi: boolean,
+    simDelta: number
   ): void {
-    const dtSec = this.lastFrameMs > 0 ? Math.min(0.05, (timeMs - this.lastFrameMs) / 1000) : 0;
-    this.lastFrameMs = timeMs;
-    const isRunning = this.state.latestTick.status === 'running';
-    const simActive = isRunning || this.state.latestTick.status === 'paused';
+    const status = this.state.latestTick.status;
+    const simActive = status === 'running' || status === 'paused';
 
     for (const comp of this.state.project.components) {
       const selected = interactiveUi && this.state.selectedComponentIds.has(comp.id);
@@ -248,8 +216,8 @@ export class CanvasRenderer {
       const delay = typeof rawDelay === 'number' && Number.isFinite(rawDelay) && rawDelay > 0 ? rawDelay : 3;
 
       let orbitAngle = this.motorAngles.get(comp.id) ?? -Math.PI / 2;
-      if (comp.type === 'motor_3ph' && isRunning && rotationDir !== 0) {
-        orbitAngle += rotationDir * Math.max(0.15, speedRatio) * 5.2 * dtSec;
+      if (comp.type === 'motor_3ph' && simActive && rotationDir !== 0 && simDelta > 0) {
+        orbitAngle += rotationDir * Math.max(0.15, speedRatio) * 5.2 * simDelta;
         this.motorAngles.set(comp.id, orbitAngle);
       }
 
@@ -280,6 +248,7 @@ export class CanvasRenderer {
           thermalHeat: this.state.latestTick.thermalHeat?.[comp.id] ?? 0,
           tripped: Boolean(this.state.latestTick.trippedDevices?.[comp.id]),
           isLight,
+          timeMs,
         },
       });
 

@@ -30,8 +30,10 @@ func WrapJPEGAsPDF(jpegData []byte, imgW, imgH int) ([]byte, error) {
 	if len(jpegData) == 0 || imgW <= 0 || imgH <= 0 {
 		return nil, errors.New("invalid JPEG image dimensions or payload")
 	}
-	const pageW = 841.89
-	const pageH = 595.28
+	pageW, pageH := 841.89, 595.28
+	if imgH > imgW {
+		pageW, pageH = 595.28, 841.89
+	}
 	const margin = 24.0
 
 	maxW := pageW - 2*margin

@@ -90,7 +90,7 @@ func (m *MotorEngine) Step(
 			vFactor *= zMotor / (zMotor + maxR)
 		}
 
-		rampSec := math.Min(5.0, math.Max(0.8, 0.8+powerKw*0.25))
+		rampSec := motorRampDuration(powerKw)
 
 		if len(phases) == 3 {
 			dir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
@@ -130,6 +130,12 @@ func motorInrushMultiplier(powerKw float64) float64 {
 	// Scales linearly with kW from 5.0x (small motors) to 8.0x (heavy motors).
 	m := 5.0 + math.Max(0, powerKw-0.37)*0.205
 	return math.Min(8.0, math.Max(5.0, m))
+}
+
+func motorRampDuration(powerKw float64) float64 {
+	// Scales acceleration ramp time linearly with kW (0.55s .. 6.5s).
+	t := 0.52 + powerKw*0.35
+	return math.Min(6.5, math.Max(0.55, t))
 }
 
 func phaseSequenceDir(t0, t1, t2 string) int {

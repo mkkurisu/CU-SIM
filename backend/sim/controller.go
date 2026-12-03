@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"math"
 	"sync"
 	"time"
 
@@ -210,39 +211,42 @@ func (c *Controller) stopLoop() {
 
 func (c *Controller) runLoop(stopCh <-chan struct{}, doneCh chan<- struct{}) {
 	defer close(doneCh)
-	for {
-		c.mu.Lock()
-		if c.status != models.SimRunning {
-			c.mu.Unlock()
-			return
-		}
-		interval := time.Duration(float64(baseTickDur) / c.speed)
-		if interval < time.Millisecond {
-			interval = time.Millisecond
-		}
-		c.mu.Unlock()
+	ticker := time.NewTicker(baseTickDur)
+	defer ticker.Stop()
+	lastWall := time.Now()
+	simAccum := 0.0
 
-		timer := time.NewTimer(interval)
+	for {
 		select {
 		case <-stopCh:
-			timer.Stop()
 			return
-		case <-timer.C:
+		case now := <-ticker.C:
+			wallDt := math.Min(0.1, math.Max(0, now.Sub(lastWall).Seconds()))
+			lastWall = now
+
 			c.mu.Lock()
 			if c.status != models.SimRunning {
 				c.mu.Unlock()
 				return
 			}
-			c.advanceTickLocked(baseDt)
-			if c.hasShortLocked() {
-				c.status = models.SimError
-				snap := c.snapshotLocked()
-				c.emitLocked(snap, true)
-				c.mu.Unlock()
-				return
+			simAccum += wallDt * c.speed
+			stepped := false
+			for steps := 0; simAccum >= baseDt && steps < 20; steps++ {
+				simAccum -= baseDt
+				c.advanceTickLocked(baseDt)
+				stepped = true
+				if c.hasShortLocked() {
+					c.status = models.SimError
+					snap := c.snapshotLocked()
+					c.emitLocked(snap, true)
+					c.mu.Unlock()
+					return
+				}
 			}
-			snap := c.snapshotLocked()
-			c.emitLocked(snap, false)
+			if stepped {
+				snap := c.snapshotLocked()
+				c.emitLocked(snap, false)
+			}
 			c.mu.Unlock()
 		}
 	}

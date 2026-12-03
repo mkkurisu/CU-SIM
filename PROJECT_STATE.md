@@ -1,6 +1,6 @@
 # ÇÜ-SİM — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2.2 FİNAL VE HATA DÜZELTMELERİ TAMAMLANDI (Trip Class 10 Termik Kalibrasyonu, B/C & L/G Sigorta Eğrileri, kW Orantılı 3~ Motor Kalkış Akımı, Akıllı Etiket/Kopyalama, Osiloskop Prob Doğrulaması, Metin Aracı, PNG/JPG/PDF Dışa Aktarma, PLC Yer Tutucusu)  
+**Güncel Durum:** FAZ 2.2 FİNAL VE FİZİK/EXPORT DÜZELTMELERİ TAMAMLANDI (Gerçekçi Termik Röle Trip Davranışı, Hat/Kol Akımı Mimarisi, kW Orantılı Yol Alma Süresi, C/G Sigorta Termik Açma, Hız Çarpanı & Step Senkronizasyonu, Osiloskop Çubuk Temizliği, Sınır Kutulu Yüksek DPI Dışa Aktarma)  
 **Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (MNA Çözücü) ve Canlı Sanal Osiloskop Dalga Formları
 
 ---
@@ -32,6 +32,8 @@ Project_CU-SIM/
 │   │   ├── storage.go
 │   │   └── storage_test.go
 │   └── sim/
+│       ├── branch_current.go
+│       ├── branch_speed_test.go
 │       ├── calibration_test.go
 │       ├── controller.go
 │       ├── controller_test.go
@@ -56,6 +58,7 @@ Project_CU-SIM/
         ├── i18n.ts
         ├── main.ts
         ├── canvas/
+        │   ├── export_bounds.ts
         │   ├── interaction.ts
         │   ├── palette_items.ts
         │   ├── renderer.ts
@@ -151,21 +154,18 @@ Project_CU-SIM/
 ---
 
 ## 3. FAZ 2.2 Tamamlanan Özellikler ve Son Düzeltmeler
-- **Fizik Kalibrasyonu (`motor.go`, `protection.go`, `calibration_test.go`):**
-  - 3~ Asenkron Motor kalkış akımı katsayısı motor gücüne (`kW`) orantılı dinamik olarak `5.0x–8.0x` aralığında hesaplanır; ilk adımda sigortaların anlık kalkış akımını (`inrush`) okuması garanti edildi.
-  - Termik Röle IEC 60947-4-1 **Trip Class 10** davranışına göre kalibre edildi (normal motor kalkışını tolere eder, sürekli aşırı yük ve diferansiyel faz kaybında atar).
-  - B/L eğrisi (`3.2x In`) yüksek kalkış akımında hızlı açma yaparken, C/G eğrisi (`8.2x In`) motor kalkışını tolere eder.
-- **Görsel, Etiket ve Sembol Düzeltmeleri (`symbols.ts`, `symbols_devices.ts`, `palette_items.ts`):**
-  - 3'lü sigorta ve tüm elemanların değer yazıları pin/kablo olmayan boş kenarlara alındı.
-  - Termik röle ısınma barının sol alt köşesine `°C` simgesi eklendi.
-  - 3~ Asenkron Motor varsayılan etiket ön eki `MO` (`MO1`, `MO2`...) olarak güncellendi.
-  - Zaman rölesi bobinleri ve bağlı kontaklarda simülasyon sırasında canlı geri sayım (`3.0s -> 1.4s -> 0.0s`) gösterimi eklendi.
-- **Etkileşim, Güvenlik ve PLC Ayrıştırma (`properties.ts`, `state_helpers.ts`, `probes.go`, `dialogs.ts`, `plc_placeholder.ts`):**
-  - Kontak düzenleme penceresi yalnızca o an tuvalde bulunan bobin/ZR/termik etiketlerini önerir.
-  - Kopyala–yapıştır (`Ctrl+C`/`Ctrl+V`) çakışmasız artan etiketleme (`H1`, `H2` varken -> `H3`) yapar; `Başlat` tuşuna basıldığında tuval seçimleri temizlenir.
-  - Osiloskop probları (`scope_probe`, `scope_gnd`) hatalı/ters polaritede veya aynı düğüme bağlıysa simülasyon başlamadan hata uyarısı verilir.
-  - Kaydedilmemiş değişikliklerde (`isDirty`) Launcher'a dönüşte ve pencere kapatılırken (`BeforeClose`) onay penceresi gösterilir.
-  - `Sanal PLC` modülü elektromekanik paletten temizlenip Faz 4 yer tutucu ekranına alındı.
-- **Metin Aracı & Dışa Aktarma (`text_note`, `export.go`, `simbar.ts`, `app.go`):**
-  - AutoCAD tarzı serbest metin aracı (`T`) eklendi; sağ tıkla metin içeriği, boyut (`10px–48px`) ve renk düzenlenebilir.
-  - Üst araç çubuğuna `Dışa Aktar` (`.png`, `.jpg`, `.pdf`) eklendi.
+- **Gerçekçi Termik Röle & Hat/Kol Akımı Mimarisi (`branch_current.go`, `electromech.go`, `protection.go`, `symbols_devices.ts`):**
+  - Termik röle trip olduğunda 3 fazlı ana güç yolunu kendi içinden kesmez; yalnızca kendisine atanmış kumanda yardımcı kontaklarını (95-96 NC, 97-98 NO) değiştirerek kontaktör bobini üzerinden motoru durdurur.
+  - Trip anında termik röle içindeki 3 ısıtıcı sembolü bozulmadan sabit kalır; ısı barı tam dolu yanıp sönen kırmızı dolguyla uyarı verir ve `TRIP` yazısı kaldırılarak `°C` simgesiyle çakışma önlendi.
+  - KCL tabanlı `ComputeBranchCurrents` eklendi: koruma elemanları motor ayarını değil, kendi bağlı oldukları koldan geçen gerçek hat akımını okur; paralel kollar birbirini etkilemez.
+- **kW Bazlı Yol Alma Süresi & C/G Tipi Sigorta Termik Kalibrasyonu (`motor.go`, `protection.go`):**
+  - 3~ Asenkron Motor kalkış katsayısı (`5x–8x`) yanında yol alma ivmelenme süresi (`motorRampDuration`: `0.55s–6.5s`) de `kW` gücüyle doğru orantılı hale getirildi.
+  - Termik röle bu uzun kW bazlı kalkış sürelerini atmadan tolere edecek şekilde optimize edildi.
+  - B/L eğrisi davranışı korunurken, C/G eğrisinin uzun süreli `> 1.13 × In` aşırı yüklerde (ör. `6A` C sigortada `7A` sürekli akım) güvenilir biçimde termik açma yapması sağlandı.
+- **Hız Çarpanı & Adım (Step) Senkronizasyonu (`controller.go`, `renderer.ts`, `renderer_effects.ts`):**
+  - Backend `runLoop` duvar saati akümülatörü ile `0.1x / 1x / 2x / 5x` hızları tüm fizik oranlarıyla senkronize edildi.
+  - Frontend `visualSimTime` takibi ile motor yörünge dönüşü ve akım noktaları seçili hız çarpanına ve `Adım` (`Step`) tuşuna bire bir bağlandı.
+- **Arayüz, Etkileşim & Akıllı Dışa Aktarma (`oscilloscope.ts`, `export_bounds.ts`, `renderer.ts`, `export.go`):**
+  - Kapalı durumdaki osiloskop çubuğunda sağ alt kontrol butonları (`+ Yakınlaştır`, `- Uzaklaştır`, `⏸ Durdur`) tamamen gizlendi.
+  - `.png`, `.jpg` ve `.pdf` dışa aktarma, tüm eleman/kablo/metinlerin dünya sınır kutusunu hesaplayıp temiz kenar boşluğu ve yüksek DPI çözünürlükle dışa aktarır (PDF otomatik Dikey/Yatay A4 seçer).
+  - Akıllı etiket önerisi, çakışmasız kopyala-yapıştır, `Başlat`'ta seçim temizleme, osiloskop prob doğrulaması, kaydedilmemiş değişiklik uyarısı, `Sanal PLC` Faz 4 yer tutucusu ve AutoCAD tarzı Metin (`T`) aracı aktiftir.

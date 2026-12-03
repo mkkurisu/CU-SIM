@@ -1,6 +1,17 @@
 import type { Rect, Wire } from '../types/circuit';
 import type { CanvasState } from './state';
 import type { Viewport } from './viewport';
+import { constrainOrthogonal, findJunctionDots } from './wire_geometry';
+
+const NET_COLORS: Record<string, string> = {
+  SHORT: '#ef4444',
+  L1: '#A0522D',
+  L2: '#2C2F36',
+  L3: '#9E9E9E',
+  N: '#2196F3',
+  PE: '#FFD600',
+  NONE: '#cbd5e1',
+};
 
 export function drawGrid(
   ctx: CanvasRenderingContext2D,
@@ -44,11 +55,11 @@ export function drawCurrentDots(
   wires: Wire[],
   activeWires: Record<string, number> | undefined,
   isLight: boolean,
-  timeMs: number
+  simTimeSec: number
 ): void {
   if (!activeWires) return;
   const spacing = 28;
-  const offset = ((timeMs / 1000) * 48) % spacing;
+  const offset = ((simTimeSec * 48) % spacing + spacing) % spacing;
 
   ctx.save();
   ctx.fillStyle = '#ffffff';
@@ -124,5 +135,92 @@ export function drawMarqueeRect(
   const h = Math.abs(r.y2 - r.y1);
   ctx.fillRect(x, y, w, h);
   ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+}
+
+function strokeSeg(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  color: string,
+  width: number
+): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+}
+
+export function drawWires(
+  ctx: CanvasRenderingContext2D,
+  state: CanvasState,
+  isLight: boolean,
+  showSelection: boolean
+): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const idleCol = isLight ? '#475569' : NET_COLORS.NONE;
+  for (const w of state.project.wires) {
+    const netType = state.latestTick.wireTypes?.[w.id] || 'NONE';
+    if (showSelection && state.selectedWireIds.has(w.id)) {
+      strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, 'rgba(56, 189, 248, 0.45)', 7);
+    }
+    if (netType === 'L2' && !isLight) {
+      strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, '#94a3b8', 4.5);
+    }
+    const col = netType === 'NONE' ? idleCol : NET_COLORS[netType] || idleCol;
+    strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, col, netType === 'SHORT' ? 3.5 : 2.5);
+    if (netType === 'PE') {
+      ctx.save();
+      ctx.setLineDash([8, 8]);
+      strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, '#00C853', 2.5);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+export function drawJunctions(
+  ctx: CanvasRenderingContext2D,
+  state: CanvasState,
+  isLight: boolean
+): void {
+  const pinPoints = state.project.components.flatMap((c) => c.pins.map((p) => state.getPinWorldPos(c, p)));
+  const dots = findJunctionDots(state.project.wires, pinPoints);
+  for (const dot of dots) {
+    const netType = state.latestTick.wireTypes?.[dot.wireId] || 'NONE';
+    ctx.beginPath();
+    ctx.arc(dot.x, dot.y, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle =
+      netType === 'L2'
+        ? isLight ? '#1e293b' : '#cbd5e1'
+        : netType === 'NONE'
+        ? isLight ? '#475569' : '#e2e8f0'
+        : NET_COLORS[netType] || '#e2e8f0';
+    ctx.fill();
+    ctx.strokeStyle = isLight ? '#ffffff' : '#0f172a';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
+export function drawActiveWire(
+  ctx: CanvasRenderingContext2D,
+  state: CanvasState,
+  viewport: Viewport
+): void {
+  if (!state.wireStart) return;
+  const snapped = viewport.snapPoint(state.mouseWorld.x, state.mouseWorld.y);
+  const target = constrainOrthogonal(state.wireStart, snapped);
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.setLineDash([6, 4]);
+  strokeSeg(ctx, state.wireStart.x, state.wireStart.y, target.x, target.y, '#38bdf8', 2.5);
   ctx.restore();
 }

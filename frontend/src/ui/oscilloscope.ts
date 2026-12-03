@@ -51,12 +51,15 @@ export class OscilloscopePanel {
     const toggleBtn = this.root.querySelector('#scope-toggle') as HTMLButtonElement;
     const controlsEl = this.root.querySelector('#scope-controls') as HTMLElement;
     const freezeBtn = this.root.querySelector('#scope-freeze') as HTMLButtonElement;
+    controlsEl.hidden = true;
+    controlsEl.style.display = 'none';
 
     toggleBtn.addEventListener('click', () => {
       this.open = !this.open;
       this.bodyEl.hidden = !this.open;
       this.resizerEl.hidden = !this.open;
       controlsEl.hidden = !this.open;
+      controlsEl.style.display = this.open ? 'flex' : 'none';
       this.bodyEl.style.height = this.open ? `${this.heightPx}px` : '0px';
       toggleBtn.textContent = this.open ? '▼ Osiloskop' : '▲ Osiloskop';
       requestAnimationFrame(() => {

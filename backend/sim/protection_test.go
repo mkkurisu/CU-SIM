@@ -108,8 +108,8 @@ func TestThermalRelayVirtualHeatTripsAndResets(t *testing.T) {
 		t.Fatalf("expected thermal relay fr1 and auxiliary NC contact fr_nc tripped, got tripped=%+v states=%+v heat=%+v",
 			snap.TrippedDevices, snap.ComponentStates, snap.ThermalHeat)
 	}
-	if snap.MotorDirections["m1"] != 0 {
-		t.Fatalf("expected motor stopped after thermal trip, got %+v", snap.MotorDirections)
+	if snap.MotorDirections["m1"] == 0 {
+		t.Fatalf("expected direct-wired main path to stay conductive when thermal relay trips without contactor, got %+v", snap.MotorDirections)
 	}
 
 	snap = c.ResetDevice("fr1")

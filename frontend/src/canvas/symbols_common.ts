@@ -23,6 +23,7 @@ export interface ExtraDrawState {
   thermalHeat: number;
   tripped: boolean;
   isLight: boolean;
+  timeMs?: number;
 }
 
 export function drawCommonElement(
@@ -63,7 +64,7 @@ export function drawCommonElement(
       drawFuse3Ph(ctx, extra.tripped, standard);
       return true;
     case 'thermal_relay':
-      drawThermalRelay(ctx, extra.thermalHeat, extra.tripped, comp.rotation, standard, extra.isLight);
+      drawThermalRelay(ctx, extra.thermalHeat, extra.tripped, comp.rotation, standard, extra.isLight, extra.timeMs ?? 0);
       return true;
     case 'scope_probe':
       drawScopeProbe(ctx, false, comp.label, comp.rotation);
