@@ -7,6 +7,16 @@ export type ModuleId =
 
 export type SymbolStandard = 'ANSI' | 'DIN' | 'IEC';
 export type ToolMode = 'select' | 'wire';
+export type ThemeMode = 'dark' | 'light';
+export type Language = 'tr' | 'en';
+
+export interface AppSettings {
+  standard: SymbolStandard;
+  language: Language;
+  theme: ThemeMode;
+  accent: string;
+  showCurrentFlow: boolean;
+}
 
 export interface Point {
   x: number;
@@ -103,6 +113,9 @@ export interface TickSnapshot {
   componentStates: Record<string, boolean>;
   motorDirections?: Record<string, -1 | 0 | 1>;
   timerProgress?: Record<string, number>;
+  thermalHeat?: Record<string, number>;
+  trippedDevices?: Record<string, boolean>;
+  activeWires?: Record<string, number>;
   shortCircuit: ShortCircuitInfo | null;
 }
 

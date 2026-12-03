@@ -1,7 +1,7 @@
 # ÇÜ-SİM — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2.1 Revizyonu Tamamlandı (Birleşik Kontaklar, 3'lü Kontak Grupları, TON/TOF Zaman Röleleri, Düz Metinler, 45° Motor Uçları, Sağ Tık Ek Alanları)  
-**Sonraki Aşama:** FAZ 2 Devam — Sigortalar, Termik Röle (`virtualHeat`) ve Tam Güç/Kumanda Hesaplamaları
+**Güncel Durum:** FAZ 2 TAMAMLANDI (Ortak Co-Simulation Motoru, Elektromekanik Koruma, Dinamik Sol Panel & Ayarlar, Tüm Hata Düzeltmeleri)  
+**Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (MNA Çözücü) ve Sanal Osiloskop
 
 ---
 
@@ -34,6 +34,8 @@ Project_CU-SIM/
 │       ├── controller_test.go
 │       ├── electromech.go
 │       ├── electromech_test.go
+│       ├── protection.go
+│       ├── protection_test.go
 │       ├── timers.go
 │       ├── topology.go
 │       └── topology_test.go
@@ -45,15 +47,18 @@ Project_CU-SIM/
     ├── tsconfig.json
     ├── wailsjs/ (Wails otomatik bağlayıcıları)
     └── src/
+        ├── i18n.ts
         ├── main.ts
         ├── canvas/
         │   ├── interaction.ts
         │   ├── palette_items.ts
         │   ├── renderer.ts
+        │   ├── renderer_effects.ts
         │   ├── state.ts
         │   ├── symbols.ts
         │   ├── symbols_ansi.ts
         │   ├── symbols_common.ts
+        │   ├── symbols_devices.ts
         │   ├── symbols_din.ts
         │   ├── symbols_iec.ts
         │   ├── viewport.ts
@@ -66,8 +71,8 @@ Project_CU-SIM/
         │   └── circuit.ts
         └── ui/
             ├── launcher.ts
-            ├── palette.ts
             ├── properties.ts
+            ├── sidebar.ts
             └── simbar.ts
 ```
 
@@ -94,22 +99,21 @@ Project_CU-SIM/
   "components": [
     {
       "id": "cmp_1",
-      "type": "timer_tof_coil",
+      "type": "thermal_relay",
       "domain": "electromechanical",
-      "label": "TF1",
+      "label": "FR1",
       "x": 120,
-      "y": 80,
+      "y": 100,
       "rotation": 0,
       "props": {
-        "delaySec": 3,
-        "coilVoltage": 220
+        "nominalCurrent": 4.5
       },
       "pins": [
         {
           "id": "p1",
-          "name": "A1",
+          "name": "1",
           "relX": -40,
-          "relY": 0,
+          "relY": -40,
           "nodeId": "n1",
           "voltage": 0,
           "current": 0,
@@ -133,9 +137,12 @@ Project_CU-SIM/
 
 ---
 
-## 3. FAZ 2.1 Tamamlanan Özellikler
-- **Birleşik Kontak Mimarisi & 3'lü Gruplar:** Paletten ayrı zaman kontakları kaldırıldı; tekil `NO Kontak` / `NC Kontak` ve 3 fazlı **`Üçlü NO Kontak (3x NO)`** / **`Üçlü NC Kontak (3x NC)`** eklendi. Kontak hangi bobine (Kontaktör, TON veya TOF) ait `label` taşıyorsa otomatik olarak o mantıkla çalışır.
-- **TON ve TOF Zaman Röleleri (`timers.go`):** Düz (TON) ve Ters (TOF) zaman rölesi bobinleri eklendi. Zaman rölesine bağlı kontakların altında çalışma tipi ve süresi (`3s • TON (Zamanla Kapanır)` vb.) gösterilir.
-- **Bobin İsim Kuralı & Görsel Düzeltmeler:** Kontaktör ve zaman rölesi bobin isimleri maks. 3 karakter ile sınırlandırılıp doğrudan daire/kutu içine ortalandı. Kapalı ANSI NO kontak çapraz çizgiyle vurgulanır.
-- **3 Faz Kaynak & 3~ Motor Hizalaması:** `3 Faz Kaynak Bloğu` (`L1/L2/L3`), `3'lü Kontak Grubu` ve `3~ Asenkron Motor` pin aralıkları `40px` (`-40, 0, +40`) olarak hizalandı; motor dış uçları 45° kırık çizgiyle gövdeye birleştirildi; elemanlar döndürüldüğünde iç metinler (`drawUprightText`) her zaman yatay ve okunaklı kalır.
-- **Sağ Tık Özellikler Genişlemesi:** Faz kaynaklarına `Faz Açısı (°)` (`0°/-120°/+120°`), dirence `mΩ / Ω / kΩ / MΩ`, 3~ motora `cos φ` (varsayılan `0.85`) eklendi.
+## 3. FAZ 2 Tamamlanan Tüm Özellikler
+- **Koruma, Motor ve Sinyal Elemanları (`protection.go`, `electromech.go`):**
+  - **Termik Röle (`virtualHeat`):** Nominal akım (`In`) aşıldığında $I^2$ ile orantılı ısınma, normal/düşük akımda soğuma, %100 eşiğinde açma (`tripped`) ve aynı `label`'lı yardımcı kontakları (`95-96` NC / `97-98` NO) tetikleme; tıklanarak sıfırlanabilir.
+  - **Sigorta (`fuse`):** Kısa devre veya aşırı akımda devreyi keser ve tıklanarak yeniden kurulabilir.
+  - **Sinyal Lambası (`signal_lamp`):** Yeşil / Kırmızı / Sarı renk seçenekleri ve parlak yanma efekti.
+  - **JOG Butonları (`jog_4pin`, `jog_3pin`):** Basılı tutulduğunda NC açılıp NO kapanan çift kontak ve ortak uçlu butonlar.
+  - **3~ Asenkron Motor:** `L1-L2-L3` faz sırasına göre CW/CCW dönüş yönü, sağ tık güç/akım/`cos φ` hesabı ve faz kaybı aşırı akımıyla termik besleme.
+- **Dinamik Sol Panel & Ayarlar (`sidebar.ts`, `i18n.ts`):** Gizle/Göster (`«` / `»`) destekli sekmeli sol panel, norm seçici (`ANSI/DIN/IEC`), Türkçe/İngilizce (`ZA/ZK` ↔ `TO/TC`) altyapısı, Koyu/Açık mod, vurgu rengi seçici ve Falstad tarzı hareketli beyaz akım noktaları (`renderer_effects.ts`).
+- **Hata Düzeltmeleri:** Maximize geçiş koruması (`WindowIsMaximised`), `Q1` soldan sağa `L1-L2-L3`, 3'lü kontak sol kenar etiketi, kesişimli (crossing) box select, simülasyon çalışırken tuval kilidi, `Step` hız senkronizasyonu, zaman rölesi ilerleme yarım dairesi ve sade `ZK/ZA` kontak alt bilgisi.

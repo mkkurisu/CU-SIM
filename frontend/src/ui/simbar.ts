@@ -1,4 +1,5 @@
-import type { ModuleId, SymbolStandard, TickSnapshot, ToolMode } from '../types/circuit';
+import { t } from '../i18n';
+import type { Language, ModuleId, TickSnapshot, ToolMode } from '../types/circuit';
 
 const MODULE_LABELS: Record<ModuleId, string> = {
   electromechanical: 'Elektromekanik',
@@ -11,7 +12,6 @@ const MODULE_LABELS: Record<ModuleId, string> = {
 export interface SimBarActions {
   onBackToLauncher: () => void;
   onToolSelect: (tool: ToolMode) => void;
-  onStandardChange: (std: SymbolStandard) => void;
   onStart: () => void;
   onPause: () => void;
   onStep: () => void;
@@ -26,9 +26,9 @@ export interface SimBarActions {
 export class SimBar {
   private telemetryEl: HTMLElement;
   private speedSelect: HTMLSelectElement;
-  private standardSelect: HTMLSelectElement;
   private btnSelect: HTMLButtonElement;
   private btnWire: HTMLButtonElement;
+  private lang: Language = 'tr';
 
   constructor(
     container: HTMLElement,
@@ -41,11 +41,6 @@ export class SimBar {
         <button class="btn" id="btn-launcher">← Launcher</button>
         <button class="btn btn-active" id="btn-tool-select" title="ESC">↖ Seçim</button>
         <button class="btn" id="btn-tool-wire" title="W">╱ Kablo (W)</button>
-        <select class="sim-select" id="sel-standard" title="Sembol Standardı">
-          <option value="ANSI" selected>Amerikan (ANSI/NEMA)</option>
-          <option value="DIN">Alman (DIN)</option>
-          <option value="IEC">Uluslararası (IEC)</option>
-        </select>
       </div>
 
       <div class="simbar-group">
@@ -72,17 +67,12 @@ export class SimBar {
 
     this.telemetryEl = container.querySelector('#sim-telemetry') as HTMLElement;
     this.speedSelect = container.querySelector('#sel-speed') as HTMLSelectElement;
-    this.standardSelect = container.querySelector('#sel-standard') as HTMLSelectElement;
     this.btnSelect = container.querySelector('#btn-tool-select') as HTMLButtonElement;
     this.btnWire = container.querySelector('#btn-tool-wire') as HTMLButtonElement;
 
     container.querySelector('#btn-launcher')?.addEventListener('click', actions.onBackToLauncher);
     this.btnSelect.addEventListener('click', () => actions.onToolSelect('select'));
     this.btnWire.addEventListener('click', () => actions.onToolSelect('wire'));
-    this.standardSelect.addEventListener('change', () => {
-      actions.onStandardChange(this.standardSelect.value as SymbolStandard);
-    });
-
     container.querySelector('#btn-start')?.addEventListener('click', actions.onStart);
     container.querySelector('#btn-pause')?.addEventListener('click', actions.onPause);
     container.querySelector('#btn-step')?.addEventListener('click', actions.onStep);
@@ -96,25 +86,27 @@ export class SimBar {
     });
   }
 
+  setLanguage(lang: Language): void {
+    this.lang = lang;
+  }
+
   setTool(tool: ToolMode): void {
     this.btnSelect.classList.toggle('btn-active', tool === 'select');
     this.btnWire.classList.toggle('btn-active', tool === 'wire');
   }
 
-  setStandard(std: SymbolStandard): void {
-    this.standardSelect.value = std;
-  }
-
   updateSnapshot(snap: TickSnapshot): void {
+    const l = t(this.lang);
     const statusLabel =
       snap.status === 'running'
-        ? 'ÇALIŞIYOR'
+        ? l.statusRunning
         : snap.status === 'paused'
-        ? 'DURAKLATILDI'
+        ? l.statusPaused
         : snap.status === 'error'
-        ? 'KISA DEVRE!'
-        : 'HAZIR';
-    this.telemetryEl.textContent = `${statusLabel} | T:${snap.tick} | ${snap.simTime.toFixed(2)}s`;
+        ? l.statusError
+        : l.statusIdle;
+    const dec = snap.speed < 1 ? 3 : 2;
+    this.telemetryEl.textContent = `${statusLabel} | T:${snap.tick} | ${snap.simTime.toFixed(dec)}s`;
     this.telemetryEl.classList.toggle('running', snap.status === 'running');
     this.telemetryEl.classList.toggle('error', snap.status === 'error');
   }

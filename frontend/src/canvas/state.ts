@@ -1,4 +1,5 @@
 import type {
+  AppSettings,
   Component,
   PaletteItem,
   Pin,
@@ -10,7 +11,7 @@ import type {
   ToolMode,
   Wire,
 } from '../types/circuit';
-import { distToWire } from './wire_geometry';
+import { distToWire, segmentIntersectsRect } from './wire_geometry';
 
 export interface PinHit {
   component: Component;
@@ -20,8 +21,8 @@ export interface PinHit {
 }
 
 const COIL_MATCH_DEFAULTS: Record<string, string[]> = {
-  contact_no: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
-  contact_nc: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
+  contact_no: ['contactor_coil', 'timer_coil', 'timer_tof_coil', 'thermal_relay'],
+  contact_nc: ['contactor_coil', 'timer_coil', 'timer_tof_coil', 'thermal_relay'],
   contact_3no: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
   contact_3nc: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
 };
@@ -30,6 +31,13 @@ export class CanvasState {
   project: Project;
   tool: ToolMode = 'select';
   symbolStandard: SymbolStandard = 'ANSI';
+  settings: AppSettings = {
+    standard: 'ANSI',
+    language: 'tr',
+    theme: 'dark',
+    accent: '#38bdf8',
+    showCurrentFlow: false,
+  };
   selectedComponentIds = new Set<string>();
   selectedWireIds = new Set<string>();
   marqueeRect: Rect | null = null;
@@ -48,6 +56,9 @@ export class CanvasState {
     componentStates: {},
     motorDirections: {},
     timerProgress: {},
+    thermalHeat: {},
+    trippedDevices: {},
+    activeWires: {},
     shortCircuit: null,
   };
 
@@ -56,12 +67,14 @@ export class CanvasState {
   constructor(project: Project) {
     this.project = project;
     this.symbolStandard = project.meta.symbolStandard || 'ANSI';
+    this.settings.standard = this.symbolStandard;
     this.syncIdCounter();
   }
 
   setProject(project: Project): void {
     this.project = project;
     this.symbolStandard = project.meta.symbolStandard || 'ANSI';
+    this.settings.standard = this.symbolStandard;
     this.clearSelection();
     this.marqueeRect = null;
     this.hoveredPin = null;
@@ -89,6 +102,7 @@ export class CanvasState {
     this.selectedWireIds = new Set([id]);
   }
 
+  // Crossing box select: any component or wire intersecting the marquee is selected.
   selectInBox(rect: Rect): void {
     const minX = Math.min(rect.x1, rect.x2);
     const maxX = Math.max(rect.x1, rect.x2);
@@ -97,14 +111,18 @@ export class CanvasState {
 
     this.clearSelection();
     for (const c of this.project.components) {
-      if (c.x >= minX && c.x <= maxX && c.y >= minY && c.y <= maxY) {
+      const { halfW, halfH } = getCompBounds(c.type);
+      if (
+        c.x + halfW >= minX &&
+        c.x - halfW <= maxX &&
+        c.y + halfH >= minY &&
+        c.y - halfH <= maxY
+      ) {
         this.selectedComponentIds.add(c.id);
       }
     }
     for (const w of this.project.wires) {
-      const p1In = w.x1 >= minX && w.x1 <= maxX && w.y1 >= minY && w.y1 <= maxY;
-      const p2In = w.x2 >= minX && w.x2 <= maxX && w.y2 >= minY && w.y2 <= maxY;
-      if (p1In && p2In) {
+      if (segmentIntersectsRect(w, minX, minY, maxX, maxY)) {
         this.selectedWireIds.add(w.id);
       }
     }
@@ -163,26 +181,16 @@ export class CanvasState {
   }
 
   deleteSelected(): boolean {
-    if (this.selectedComponentIds.size === 0 && this.selectedWireIds.size === 0) {
-      return false;
-    }
-    this.project.components = this.project.components.filter(
-      (c) => !this.selectedComponentIds.has(c.id)
-    );
-    this.project.wires = this.project.wires.filter(
-      (w) => !this.selectedWireIds.has(w.id)
-    );
+    if (this.selectedComponentIds.size === 0 && this.selectedWireIds.size === 0) return false;
+    this.project.components = this.project.components.filter((c) => !this.selectedComponentIds.has(c.id));
+    this.project.wires = this.project.wires.filter((w) => !this.selectedWireIds.has(w.id));
     this.clearSelection();
     return true;
   }
 
   copySelected(): void {
-    const comps = this.project.components
-      .filter((c) => this.selectedComponentIds.has(c.id))
-      .map((c) => structuredClone(c));
-    const wires = this.project.wires
-      .filter((w) => this.selectedWireIds.has(w.id))
-      .map((w) => structuredClone(w));
+    const comps = this.project.components.filter((c) => this.selectedComponentIds.has(c.id)).map((c) => structuredClone(c));
+    const wires = this.project.wires.filter((w) => this.selectedWireIds.has(w.id)).map((w) => structuredClone(w));
     if (comps.length === 0 && wires.length === 0) return;
     this.clipboard = { components: comps, wires };
   }
@@ -191,7 +199,6 @@ export class CanvasState {
     if (!this.clipboard) return false;
     const offset = 40;
     this.clearSelection();
-
     for (const src of this.clipboard.components) {
       const clone = structuredClone(src);
       clone.id = `cmp_${Date.now().toString(36)}_${this.nextId++}`;
@@ -204,15 +211,11 @@ export class CanvasState {
     for (const srcW of this.clipboard.wires) {
       const wClone: Wire = {
         id: `w_${Date.now().toString(36)}_${this.nextId++}`,
-        x1: srcW.x1 + offset,
-        y1: srcW.y1 + offset,
-        x2: srcW.x2 + offset,
-        y2: srcW.y2 + offset,
+        x1: srcW.x1 + offset, y1: srcW.y1 + offset, x2: srcW.x2 + offset, y2: srcW.y2 + offset,
       };
       this.project.wires.push(wClone);
       this.selectedWireIds.add(wClone.id);
     }
-    // Shift clipboard baseline so repeated Ctrl+V cascades neatly
     this.clipboard = {
       components: this.clipboard.components.map((c) => ({ ...c, x: c.x + offset, y: c.y + offset })),
       wires: this.clipboard.wires.map((w) => ({
@@ -240,10 +243,7 @@ export class CanvasState {
     const rad = (comp.rotation * Math.PI) / 180;
     const cos = Math.round(Math.cos(rad));
     const sin = Math.round(Math.sin(rad));
-    return {
-      x: comp.x + pin.relX * cos - pin.relY * sin,
-      y: comp.y + pin.relX * sin + pin.relY * cos,
-    };
+    return { x: comp.x + pin.relX * cos - pin.relY * sin, y: comp.y + pin.relX * sin + pin.relY * cos };
   }
 
   findPinAt(wx: number, wy: number, radius = 10): PinHit | null {
@@ -262,15 +262,8 @@ export class CanvasState {
   findComponentAt(wx: number, wy: number): Component | null {
     for (let i = this.project.components.length - 1; i >= 0; i--) {
       const comp = this.project.components[i];
-      const tall =
-        comp.type === 'src_3ph' ||
-        comp.type === 'contact_3no' ||
-        comp.type === 'contact_3nc' ||
-        comp.type === 'motor_3ph';
-      const halfH = tall ? 54 : 28;
-      if (Math.abs(wx - comp.x) <= 44 && Math.abs(wy - comp.y) <= halfH) {
-        return comp;
-      }
+      const { halfW, halfH } = getCompBounds(comp.type);
+      if (Math.abs(wx - comp.x) <= halfW && Math.abs(wy - comp.y) <= halfH) return comp;
     }
     return null;
   }
@@ -282,4 +275,13 @@ export class CanvasState {
     }
     return null;
   }
+}
+
+export function getCompBounds(type: string): { halfW: number; halfH: number } {
+  if (type === 'src_3ph') return { halfW: 56, halfH: 42 };
+  if (type === 'contact_3no' || type === 'contact_3nc' || type === 'motor_3ph' || type === 'thermal_relay') {
+    return { halfW: 44, halfH: 54 };
+  }
+  if (type === 'jog_4pin' || type === 'jog_3pin') return { halfW: 44, halfH: 34 };
+  return { halfW: 44, halfH: 28 };
 }

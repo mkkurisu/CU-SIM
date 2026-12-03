@@ -1,84 +1,62 @@
-export function drawCommonSourceOrMotor(
+import type { Component } from '../types/circuit';
+import {
+  drawFuse,
+  drawSignalLamp,
+  drawThermalRelay,
+  drawThreePoleTie,
+  drawUprightText,
+} from './symbols_devices';
+
+export { drawThreePoleTie, drawUprightText };
+
+export interface ExtraDrawState {
+  active: boolean;
+  rotationDir: -1 | 0 | 1;
+  timerRatio: number;
+  thermalHeat: number;
+  tripped: boolean;
+  isLight: boolean;
+}
+
+export function drawCommonElement(
   ctx: CanvasRenderingContext2D,
-  type: string,
-  rotationDeg: number,
-  rotationDir: -1 | 0 | 1
+  comp: Component,
+  extra: ExtraDrawState
 ): boolean {
-  switch (type) {
+  switch (comp.type) {
     case 'src_l1':
-      drawRoundTerminal(ctx, 'L1', '#A0522D', '#29170f', '#f5cba7', rotationDeg);
+      drawRoundTerminal(ctx, 'L1', '#A0522D', '#29170f', '#f5cba7', comp.rotation);
       return true;
     case 'src_l2':
-      drawRoundTerminal(ctx, 'L2', '#94a3b8', '#2C2F36', '#e2e8f0', rotationDeg);
+      drawRoundTerminal(ctx, 'L2', '#94a3b8', '#2C2F36', '#e2e8f0', comp.rotation);
       return true;
     case 'src_l3':
-      drawRoundTerminal(ctx, 'L3', '#9E9E9E', '#1e293b', '#e5e7eb', rotationDeg);
+      drawRoundTerminal(ctx, 'L3', '#9E9E9E', '#1e293b', '#e5e7eb', comp.rotation);
       return true;
     case 'src_n':
-      drawRoundTerminal(ctx, 'N', '#2196F3', '#0f253d', '#93c5fd', rotationDeg);
+      drawRoundTerminal(ctx, 'N', '#2196F3', '#0f253d', '#93c5fd', comp.rotation);
       return true;
     case 'src_3ph':
-      draw3PhSource(ctx, rotationDeg);
+      draw3PhSource(ctx, comp.rotation, extra.isLight);
       return true;
     case 'ground_pe':
       drawGroundPE(ctx);
       return true;
     case 'motor_3ph':
-      drawMotor3Ph(ctx, rotationDeg, rotationDir);
+      drawMotor3Ph(ctx, comp.rotation, extra.rotationDir, extra.isLight);
+      return true;
+    case 'signal_lamp':
+      drawSignalLamp(ctx, extra.active, String(comp.props?.color || 'green'), extra.isLight);
+      return true;
+    case 'fuse':
+      drawFuse(ctx, extra.tripped);
+      return true;
+    case 'thermal_relay':
+      drawThermalRelay(ctx, extra.thermalHeat, extra.tripped, comp.rotation);
       return true;
     default:
       return false;
   }
-}
-
-// Draws text always horizontally upright regardless of parent component rotation.
-export function drawUprightText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  rotationDeg: number,
-  font: string,
-  color: string,
-  align: CanvasTextAlign = 'center'
-): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate((-rotationDeg * Math.PI) / 180);
-  ctx.fillStyle = color;
-  ctx.font = font;
-  ctx.textAlign = align;
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 0, 1);
-  ctx.restore();
-}
-
-export function drawThreePoleTie(ctx: CanvasRenderingContext2D): void {
-  ctx.save();
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.7)';
-  ctx.lineWidth = 1.4;
-  ctx.setLineDash([4, 3]);
-  ctx.beginPath();
-  ctx.moveTo(0, -40);
-  ctx.lineTo(0, 40);
-  ctx.stroke();
-  ctx.restore();
-}
-
-export function drawTimingArc(
-  ctx: CanvasRenderingContext2D,
-  kind: 'TON' | 'TOF' | null
-): void {
-  if (!kind) return;
-  ctx.beginPath();
-  ctx.moveTo(0, 2);
-  ctx.lineTo(0, 13);
-  if (kind === 'TON') {
-    ctx.arc(0, 17, 7, Math.PI, 0, false);
-  } else {
-    ctx.arc(0, 11, 7, 0, Math.PI, false);
-  }
-  ctx.stroke();
 }
 
 function drawRoundTerminal(
@@ -104,42 +82,25 @@ function drawRoundTerminal(
   ctx.stroke();
   ctx.restore();
 
-  drawUprightText(
-    ctx,
-    name,
-    -6,
-    0,
-    rotationDeg,
-    '700 11px "Segoe UI", sans-serif',
-    textColor
-  );
+  drawUprightText(ctx, name, -6, 0, rotationDeg, '700 11px "Segoe UI", sans-serif', textColor);
 }
 
-// 3-phase source block with 40px spacing (L1=-40, L2=0, L3=+40).
-function draw3PhSource(ctx: CanvasRenderingContext2D, rotationDeg: number): void {
-  ctx.fillRect(-28, -54, 48, 108);
-  ctx.strokeRect(-28, -54, 48, 108);
+function draw3PhSource(ctx: CanvasRenderingContext2D, rotationDeg: number, isLight: boolean): void {
+  ctx.fillRect(-54, -24, 108, 44);
+  ctx.strokeRect(-54, -24, 108, 44);
 
   const labels = ['L1', 'L2', 'L3'];
-  const ys = [-40, 0, 40];
+  const xs = [-40, 0, 40];
+  const txtCol = isLight ? '#0f172a' : '#e2e8f0';
   for (let i = 0; i < labels.length; i++) {
     ctx.beginPath();
-    ctx.moveTo(20, ys[i]);
-    ctx.lineTo(40, ys[i]);
+    ctx.moveTo(xs[i], 20);
+    ctx.lineTo(xs[i], 40);
     ctx.stroke();
-    drawUprightText(
-      ctx,
-      labels[i],
-      -10,
-      ys[i],
-      rotationDeg,
-      '700 11px Consolas, monospace',
-      '#e2e8f0'
-    );
+    drawUprightText(ctx, labels[i], xs[i], -2, rotationDeg, '700 11px Consolas, monospace', txtCol);
   }
 }
 
-// Falstad CircuitJS1 classic 3-bar tapering ground symbol.
 function drawGroundPE(ctx: CanvasRenderingContext2D): void {
   ctx.save();
   ctx.strokeStyle = '#22c55e';
@@ -157,21 +118,18 @@ function drawGroundPE(ctx: CanvasRenderingContext2D): void {
   ctx.restore();
 }
 
-// 3-phase motor with 40px pin spacing and 45-degree angled outer leads to circle edge.
 function drawMotor3Ph(
   ctx: CanvasRenderingContext2D,
   rotationDeg: number,
-  rotationDir: -1 | 0 | 1
+  rotationDir: -1 | 0 | 1,
+  isLight: boolean
 ): void {
-  // Circle at (16, 0), radius 26 => 45-deg edge points at (16 - 18.38, ±18.38) = (-2.38, ±18.38)
   ctx.beginPath();
   ctx.moveTo(-40, -40);
   ctx.lineTo(-24, -40);
   ctx.lineTo(-2.38, -18.38);
-
   ctx.moveTo(-40, 0);
   ctx.lineTo(-10, 0);
-
   ctx.moveTo(-40, 40);
   ctx.lineTo(-24, 40);
   ctx.lineTo(-2.38, 18.38);
@@ -189,30 +147,17 @@ function drawMotor3Ph(
     0,
     rotationDeg,
     '700 13px "Segoe UI", sans-serif',
-    '#e2e8f0'
+    isLight ? '#0f172a' : '#e2e8f0'
   );
   drawMotorDirIndicator(ctx, 16, -36, rotationDir);
 }
 
-function drawMotorDirIndicator(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  dir: -1 | 0 | 1
-): void {
+function drawMotorDirIndicator(ctx: CanvasRenderingContext2D, cx: number, cy: number, dir: -1 | 0 | 1): void {
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, 8.5, 0, Math.PI * 2);
-  if (dir === 1) {
-    ctx.fillStyle = '#14532d';
-    ctx.strokeStyle = '#22c55e';
-  } else if (dir === -1) {
-    ctx.fillStyle = '#0c4a6e';
-    ctx.strokeStyle = '#38bdf8';
-  } else {
-    ctx.fillStyle = '#1e293b';
-    ctx.strokeStyle = '#64748b';
-  }
+  ctx.fillStyle = dir === 1 ? '#14532d' : dir === -1 ? '#0c4a6e' : '#1e293b';
+  ctx.strokeStyle = dir === 1 ? '#22c55e' : dir === -1 ? '#38bdf8' : '#64748b';
   ctx.lineWidth = 1.6;
   ctx.fill();
   ctx.stroke();

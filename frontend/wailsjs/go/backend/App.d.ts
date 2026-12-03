@@ -6,6 +6,8 @@ export function LoadProject():Promise<models.Project>;
 
 export function OpenModule(arg1:string):Promise<models.Project>;
 
+export function ResetDevice(arg1:string):Promise<models.TickSnapshot>;
+
 export function SaveProject(arg1:models.Project):Promise<string>;
 
 export function SetComponentInput(arg1:string,arg2:boolean):Promise<models.TickSnapshot>;

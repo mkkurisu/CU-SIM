@@ -226,6 +226,9 @@ export namespace models {
 	    componentStates: Record<string, boolean>;
 	    motorDirections: Record<string, number>;
 	    timerProgress: Record<string, number>;
+	    thermalHeat: Record<string, number>;
+	    trippedDevices: Record<string, boolean>;
+	    activeWires: Record<string, number>;
 	    shortCircuit?: ShortCircuitInfo;
 	
 	    static createFrom(source: any = {}) {
@@ -243,6 +246,9 @@ export namespace models {
 	        this.componentStates = source["componentStates"];
 	        this.motorDirections = source["motorDirections"];
 	        this.timerProgress = source["timerProgress"];
+	        this.thermalHeat = source["thermalHeat"];
+	        this.trippedDevices = source["trippedDevices"];
+	        this.activeWires = source["activeWires"];
 	        this.shortCircuit = this.convertValues(source["shortCircuit"], ShortCircuitInfo);
 	    }
 	

@@ -1,6 +1,6 @@
 import type { PaletteItem } from '../types/circuit';
 
-const THREE_NO_PINS = [
+const THREE_POLE_PINS = [
   { id: 'p1', name: '1', relX: -40, relY: -40 },
   { id: 'p2', name: '2', relX: 40, relY: -40 },
   { id: 'p3', name: '3', relX: -40, relY: 0 },
@@ -63,8 +63,8 @@ export const PALETTE_ITEMS: PaletteItem[] = [
       phaseAngleL3: 120,
     },
     pins: [
-      { id: 'p1', name: 'L1', relX: 40, relY: -40 },
-      { id: 'p2', name: 'L2', relX: 40, relY: 0 },
+      { id: 'p1', name: 'L1', relX: -40, relY: 40 },
+      { id: 'p2', name: 'L2', relX: 0, relY: 40 },
       { id: 'p3', name: 'L3', relX: 40, relY: 40 },
     ],
   },
@@ -76,6 +76,27 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     defaultLabel: 'PE',
     fixedLabel: true,
     pins: [{ id: 'p1', name: 'PE', relX: 0, relY: -20 }],
+  },
+  {
+    type: 'fuse',
+    domain: 'electromechanical',
+    title: 'Sigorta (Fuse)',
+    subtitle: 'Aşırı Akım / Kısa Devre',
+    defaultLabel: 'F1',
+    defaultProps: { ratedCurrent: 10 },
+    pins: [
+      { id: 'p1', name: '1', relX: -40, relY: 0 },
+      { id: 'p2', name: '2', relX: 40, relY: 0 },
+    ],
+  },
+  {
+    type: 'thermal_relay',
+    domain: 'electromechanical',
+    title: 'Termik Röle (3 Faz)',
+    subtitle: 'Sanal Isı (I²t) Koruması',
+    defaultLabel: 'FR1',
+    defaultProps: { nominalCurrent: 4.5 },
+    pins: THREE_POLE_PINS,
   },
   {
     type: 'push_button',
@@ -100,6 +121,31 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     ],
   },
   {
+    type: 'jog_4pin',
+    domain: 'electromechanical',
+    title: 'JOG Butonu (4 Pin)',
+    subtitle: 'Çift Kontak (1-2 NC / 3-4 NO)',
+    defaultLabel: 'J1',
+    pins: [
+      { id: 'p1', name: '1', relX: -40, relY: -20 },
+      { id: 'p2', name: '2', relX: 40, relY: -20 },
+      { id: 'p3', name: '3', relX: -40, relY: 20 },
+      { id: 'p4', name: '4', relX: 40, relY: 20 },
+    ],
+  },
+  {
+    type: 'jog_3pin',
+    domain: 'electromechanical',
+    title: 'JOG Butonu (3 Pin)',
+    subtitle: 'Ortak Uçlu (COM / NC / NO)',
+    defaultLabel: 'J1',
+    pins: [
+      { id: 'p1', name: 'COM', relX: -40, relY: 0 },
+      { id: 'p2', name: 'NC', relX: 40, relY: -20 },
+      { id: 'p3', name: 'NO', relX: 40, relY: 20 },
+    ],
+  },
+  {
     type: 'contactor_coil',
     domain: 'electromechanical',
     title: 'Kontaktör Bobini',
@@ -114,7 +160,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   {
     type: 'timer_coil',
     domain: 'electromechanical',
-    title: 'Düz Zaman Rölesi (TON)',
+    title: 'Düz Zaman Rölesi',
     subtitle: 'Enerjilenince Gecikmeli',
     defaultLabel: 'T1',
     defaultProps: { delaySec: 3, coilVoltage: 220 },
@@ -126,7 +172,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   {
     type: 'timer_tof_coil',
     domain: 'electromechanical',
-    title: 'Ters Zaman Rölesi (TOF)',
+    title: 'Ters Zaman Rölesi',
     subtitle: 'Enerji Kesilince Gecikmeli',
     defaultLabel: 'TF1',
     defaultProps: { delaySec: 3, coilVoltage: 220 },
@@ -139,7 +185,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     type: 'contact_no',
     domain: 'electromechanical',
     title: 'NO Kontak',
-    subtitle: 'Normalde Açık (Bobin/ZR)',
+    subtitle: 'Normalde Açık (Bobin/ZR/Termik)',
     defaultLabel: 'K1',
     pins: [
       { id: 'p1', name: '13', relX: -40, relY: 0 },
@@ -150,7 +196,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     type: 'contact_nc',
     domain: 'electromechanical',
     title: 'NC Kontak',
-    subtitle: 'Normalde Kapalı (Bobin/ZR)',
+    subtitle: 'Normalde Kapalı (Bobin/ZR/Termik)',
     defaultLabel: 'K1',
     pins: [
       { id: 'p1', name: '21', relX: -40, relY: 0 },
@@ -163,7 +209,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     title: 'Üçlü NO Kontak (3x NO)',
     subtitle: '3 Faz Güç Kontağı (Açık)',
     defaultLabel: 'K1',
-    pins: THREE_NO_PINS,
+    pins: THREE_POLE_PINS,
   },
   {
     type: 'contact_3nc',
@@ -171,7 +217,19 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     title: 'Üçlü NC Kontak (3x NC)',
     subtitle: '3 Faz Güç Kontağı (Kapalı)',
     defaultLabel: 'K1',
-    pins: THREE_NO_PINS,
+    pins: THREE_POLE_PINS,
+  },
+  {
+    type: 'signal_lamp',
+    domain: 'electromechanical',
+    title: 'Sinyal Lambası (220V)',
+    subtitle: 'Yeşil / Kırmızı / Sarı',
+    defaultLabel: 'H1',
+    defaultProps: { color: 'green' },
+    pins: [
+      { id: 'p1', name: 'X1', relX: -40, relY: 0 },
+      { id: 'p2', name: 'X2', relX: 40, relY: 0 },
+    ],
   },
   {
     type: 'resistor',

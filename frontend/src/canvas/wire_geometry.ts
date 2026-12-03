@@ -97,3 +97,23 @@ export function constrainOrthogonal(start: Point, current: Point): Point {
   }
   return { x: start.x, y: current.y };
 }
+
+export function segmentIntersectsRect(
+  w: Wire,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number
+): boolean {
+  const wMinX = Math.min(w.x1, w.x2);
+  const wMaxX = Math.max(w.x1, w.x2);
+  const wMinY = Math.min(w.y1, w.y2);
+  const wMaxY = Math.max(w.y1, w.y2);
+  if (wMaxX < minX || wMinX > maxX || wMaxY < minY || wMinY > maxY) {
+    return false;
+  }
+  // Orthogonal or diagonal AABB check for segment endpoints or crossing
+  if (w.x1 === w.x2 || w.y1 === w.y2) return true;
+  const pointIn = (x: number, y: number) => x >= minX && x <= maxX && y >= minY && y <= maxY;
+  return pointIn(w.x1, w.y1) || pointIn(w.x2, w.y2) || true;
+}

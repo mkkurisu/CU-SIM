@@ -51,8 +51,10 @@ func (a *App) OpenModule(module string) models.Project {
 	if a.ctx != nil {
 		runtime.WindowSetMaxSize(a.ctx, 0, 0)
 		runtime.WindowSetMinSize(a.ctx, 1024, 600)
-		runtime.WindowSetSize(a.ctx, 1280, 768)
-		runtime.WindowMaximise(a.ctx)
+		if !runtime.WindowIsMaximised(a.ctx) {
+			runtime.WindowSetSize(a.ctx, 1280, 768)
+			runtime.WindowMaximise(a.ctx)
+		}
 	}
 	return a.currentProject
 }
@@ -120,6 +122,11 @@ func (a *App) SyncProject(p models.Project) models.TickSnapshot {
 // SetComponentInput updates an interactive element's state during simulation.
 func (a *App) SetComponentInput(id string, active bool) models.TickSnapshot {
 	return a.sim.SetComponentInput(id, active)
+}
+
+// ResetDevice resets a tripped fuse or thermal relay during simulation.
+func (a *App) ResetDevice(id string) models.TickSnapshot {
+	return a.sim.ResetDevice(id)
 }
 
 // SimStart starts or resumes the simulation.

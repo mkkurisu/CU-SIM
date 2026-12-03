@@ -23,12 +23,12 @@ export function openPropertiesPopup(
   const modal = document.createElement('div');
   modal.className = 'props-modal';
   modal.style.left = `${Math.min(window.innerWidth - 328, Math.max(12, clientX))}px`;
-  modal.style.top = `${Math.min(window.innerHeight - 340, Math.max(12, clientY))}px`;
+  modal.style.top = `${Math.min(window.innerHeight - 360, Math.max(12, clientY))}px`;
 
   const isFixedLabel = FIXED_LABEL_TYPES.has(comp.type);
   const isCoil = COIL_TYPES.has(comp.type);
   const labelTitle = CONTACT_TYPES.has(comp.type)
-    ? 'Eşleşecek Bobin / Zaman Rölesi İsmi'
+    ? 'Eşleşecek Bobin / ZR / Termik İsmi'
     : isCoil
     ? 'Bobin İsmi (Maks. 3 Karakter)'
     : 'Eleman İsmi (Label)';
@@ -126,9 +126,32 @@ function renderSpecificFields(comp: Component): string {
             <input class="props-input" id="prop-ang3" type="number" step="1" value="${numVal(p.phaseAngleL3, 120)}" />
           </div>
         </div>`;
+    case 'signal_lamp': {
+      const col = String(p.color || 'green');
+      return `
+        <div class="props-row">
+          <label>Lamba Rengi</label>
+          <select class="props-select" id="prop-lamp-color">
+            <option value="green" ${col === 'green' ? 'selected' : ''}>Yeşil</option>
+            <option value="red" ${col === 'red' ? 'selected' : ''}>Kırmızı</option>
+            <option value="yellow" ${col === 'yellow' ? 'selected' : ''}>Sarı</option>
+          </select>
+        </div>`;
+    }
+    case 'fuse':
+      return `
+        <div class="props-row">
+          <label>Sigorta Akımı (A)</label>
+          <input class="props-input" id="prop-rated" type="number" step="1" min="1" value="${numVal(p.ratedCurrent, 10)}" />
+        </div>`;
+    case 'thermal_relay':
+      return `
+        <div class="props-row">
+          <label>Ayarlanan Nominal Akım In (A)</label>
+          <input class="props-input" id="prop-in" type="number" step="0.1" min="0.1" value="${numVal(p.nominalCurrent, 4.5)}" />
+        </div>`;
     case 'resistor': {
-      const ohms = numVal(p.ohms, 1000);
-      const { val, unit } = pickResistorUnit(ohms);
+      const { val, unit } = pickResistorUnit(numVal(p.ohms, 1000));
       return `
         <div class="props-row">
           <label>Direnç Değeri</label>
@@ -201,11 +224,17 @@ function collectSpecificProps(comp: Component, modal: HTMLElement): Record<strin
     next.phaseAngleL1 = readNum('#prop-ang1', 0, false);
     next.phaseAngleL2 = readNum('#prop-ang2', -120, false);
     next.phaseAngleL3 = readNum('#prop-ang3', 120, false);
+  } else if (comp.type === 'signal_lamp') {
+    const el = modal.querySelector('#prop-lamp-color') as HTMLSelectElement | null;
+    if (el) next.color = el.value;
+  } else if (comp.type === 'fuse') {
+    next.ratedCurrent = readNum('#prop-rated', 10);
+  } else if (comp.type === 'thermal_relay') {
+    next.nominalCurrent = readNum('#prop-in', 4.5);
   } else if (comp.type === 'resistor') {
     const val = readNum('#prop-res-val', 1000);
     const unitEl = modal.querySelector('#prop-res-unit') as HTMLSelectElement | null;
-    const mult = unitEl ? parseFloat(unitEl.value) : 1;
-    next.ohms = val * (Number.isFinite(mult) ? mult : 1);
+    next.ohms = val * (unitEl ? parseFloat(unitEl.value) || 1 : 1);
   } else if (comp.type === 'contactor_coil') {
     next.coilVoltage = readNum('#prop-coil-v', 220);
   } else if (comp.type === 'timer_coil' || comp.type === 'timer_tof_coil') {

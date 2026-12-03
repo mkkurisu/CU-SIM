@@ -1,47 +1,52 @@
 import type { Component } from '../types/circuit';
 import {
-  drawCommonSourceOrMotor,
+  drawCommonElement,
   drawThreePoleTie,
-  drawTimingArc,
   drawUprightText,
+  type ExtraDrawState,
 } from './symbols_common';
 
 export function drawDinSymbol(
   ctx: CanvasRenderingContext2D,
   comp: Component,
-  active: boolean,
-  rotationDir: -1 | 0 | 1,
-  timerKind: 'TON' | 'TOF' | null
+  extra: ExtraDrawState
 ): void {
-  if (drawCommonSourceOrMotor(ctx, comp.type, comp.rotation, rotationDir)) return;
+  if (drawCommonElement(ctx, comp, extra)) return;
+  const active = extra.active;
 
   switch (comp.type) {
     case 'push_button':
-      drawDinNO(ctx, active, true, null);
+      drawDinNO(ctx, active, true);
       break;
     case 'push_button_nc':
-      drawDinNC(ctx, active, true, null);
+      drawDinNC(ctx, active, true);
+      break;
+    case 'jog_4pin':
+      drawDinJog4(ctx, active);
+      break;
+    case 'jog_3pin':
+      drawDinJog3(ctx, active);
       break;
     case 'contact_no':
-      drawDinNO(ctx, active, false, timerKind);
+      drawDinNO(ctx, active, false);
       break;
     case 'contact_nc':
-      drawDinNC(ctx, active, false, timerKind);
+      drawDinNC(ctx, active, false);
       break;
     case 'contact_3no':
-      drawThreePoles(ctx, () => drawDinNO(ctx, active, false, timerKind));
+      drawThreePoles(ctx, () => drawDinNO(ctx, active, false));
       break;
     case 'contact_3nc':
-      drawThreePoles(ctx, () => drawDinNC(ctx, active, false, timerKind));
+      drawThreePoles(ctx, () => drawDinNC(ctx, active, false));
       break;
     case 'contactor_coil':
-      drawDinCoil(ctx, comp.label, comp.rotation, active, null);
+      drawDinCoil(ctx, comp.label, comp.rotation, active, null, 0, extra.isLight);
       break;
     case 'timer_coil':
-      drawDinCoil(ctx, comp.label, comp.rotation, active, 'TON');
+      drawDinCoil(ctx, comp.label, comp.rotation, active, 'TON', extra.timerRatio, extra.isLight);
       break;
     case 'timer_tof_coil':
-      drawDinCoil(ctx, comp.label, comp.rotation, active, 'TOF');
+      drawDinCoil(ctx, comp.label, comp.rotation, active, 'TOF', extra.timerRatio, extra.isLight);
       break;
     case 'resistor':
       drawDinResistor(ctx);
@@ -62,12 +67,7 @@ function drawThreePoles(ctx: CanvasRenderingContext2D, drawOne: () => void): voi
   drawThreePoleTie(ctx);
 }
 
-function drawDinNO(
-  ctx: CanvasRenderingContext2D,
-  closed: boolean,
-  isButton: boolean,
-  timerKind: 'TON' | 'TOF' | null
-): void {
+function drawDinNO(ctx: CanvasRenderingContext2D, closed: boolean, isButton: boolean): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
   ctx.lineTo(-14, 0);
@@ -90,15 +90,9 @@ function drawDinNO(
   ctx.restore();
 
   if (isButton) drawActuatorPlunger(ctx, closed ? -2 : -6);
-  drawTimingArc(ctx, timerKind);
 }
 
-function drawDinNC(
-  ctx: CanvasRenderingContext2D,
-  opened: boolean,
-  isButton: boolean,
-  timerKind: 'TON' | 'TOF' | null
-): void {
+function drawDinNC(ctx: CanvasRenderingContext2D, opened: boolean, isButton: boolean): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
   ctx.lineTo(-14, 0);
@@ -122,7 +116,35 @@ function drawDinNC(
   ctx.restore();
 
   if (isButton) drawActuatorPlunger(ctx, opened ? -7 : -5);
-  drawTimingArc(ctx, timerKind);
+}
+
+function drawDinJog4(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+  ctx.save();
+  ctx.translate(0, -20);
+  drawDinNC(ctx, pressed, true);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(0, 20);
+  drawDinNO(ctx, pressed, false);
+  ctx.restore();
+}
+
+function drawDinJog3(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+  ctx.beginPath();
+  ctx.moveTo(-40, 0);
+  ctx.lineTo(-14, 0);
+  ctx.moveTo(14, -20);
+  ctx.lineTo(40, -20);
+  ctx.moveTo(14, 20);
+  ctx.lineTo(40, 20);
+  ctx.stroke();
+  ctx.save();
+  ctx.strokeStyle = pressed ? '#22c55e' : '#38bdf8';
+  ctx.beginPath();
+  ctx.moveTo(-14, 0);
+  ctx.lineTo(14, pressed ? 20 : -20);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawActuatorPlunger(ctx: CanvasRenderingContext2D, baseY: number): void {
@@ -147,7 +169,9 @@ function drawDinCoil(
   label: string,
   rotationDeg: number,
   energized: boolean,
-  timerKind: 'TON' | 'TOF' | null
+  timerKind: 'TON' | 'TOF' | null,
+  timerRatio: number,
+  isLight: boolean
 ): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
@@ -158,37 +182,35 @@ function drawDinCoil(
 
   ctx.save();
   if (energized) {
-    ctx.fillStyle = '#14532d';
+    ctx.fillStyle = isLight ? '#bbf7d0' : '#14532d';
     ctx.strokeStyle = '#22c55e';
   }
   ctx.fillRect(-24, -14, 48, 28);
   ctx.strokeRect(-24, -14, 48, 28);
 
-  if (timerKind === 'TON') {
+  if (timerKind) {
+    const ratio = Math.min(1, Math.max(0, timerRatio));
+    const start = timerKind === 'TON' ? -Math.PI : 0;
+    const span = Math.PI + ratio * Math.PI;
+    ctx.strokeStyle = ratio >= 1 ? '#22c55e' : timerKind === 'TON' ? '#38bdf8' : '#f59e0b';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(-13, -14);
-    ctx.lineTo(-13, 14);
-    ctx.moveTo(-24, -14);
-    ctx.lineTo(-13, 14);
-    ctx.moveTo(-24, 14);
-    ctx.lineTo(-13, -14);
+    ctx.arc(-14, 0, 7, start, start + span);
     ctx.stroke();
-  } else if (timerKind === 'TOF') {
-    ctx.fillStyle = energized ? '#22c55e' : '#475569';
-    ctx.fillRect(-24, -14, 11, 28);
-    ctx.strokeRect(-24, -14, 11, 28);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(-17, -14);
+    ctx.lineTo(-17, 14);
+    ctx.moveTo(17, -14);
+    ctx.lineTo(17, 14);
+    ctx.stroke();
   }
   ctx.restore();
 
-  drawUprightText(
-    ctx,
-    label,
-    timerKind ? 6 : 0,
-    0,
-    rotationDeg,
-    '700 12px "Segoe UI", sans-serif',
-    energized ? '#86efac' : '#f1f5f9'
-  );
+  const textCol = energized
+    ? isLight ? '#14532d' : '#86efac'
+    : isLight ? '#0f172a' : '#f1f5f9';
+  drawUprightText(ctx, label, timerKind ? 7 : 0, 0, rotationDeg, '700 12px "Segoe UI", sans-serif', textCol);
 }
 
 function drawDinResistor(ctx: CanvasRenderingContext2D): void {
@@ -198,7 +220,6 @@ function drawDinResistor(ctx: CanvasRenderingContext2D): void {
   ctx.moveTo(20, 0);
   ctx.lineTo(40, 0);
   ctx.stroke();
-
   ctx.fillRect(-20, -8, 40, 16);
   ctx.strokeRect(-20, -8, 40, 16);
 }

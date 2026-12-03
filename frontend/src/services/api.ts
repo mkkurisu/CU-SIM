@@ -1,6 +1,7 @@
 import {
   LoadProject,
   OpenModule,
+  ResetDevice,
   SaveProject,
   SetComponentInput,
   SetLauncherMode,
@@ -32,6 +33,9 @@ export const api = {
 
   setComponentInput: (id: string, active: boolean): Promise<TickSnapshot> =>
     SetComponentInput(id, active) as unknown as Promise<TickSnapshot>,
+
+  resetDevice: (id: string): Promise<TickSnapshot> =>
+    ResetDevice(id) as unknown as Promise<TickSnapshot>,
 
   simStart: (): Promise<TickSnapshot> =>
     SimStart() as unknown as Promise<TickSnapshot>,

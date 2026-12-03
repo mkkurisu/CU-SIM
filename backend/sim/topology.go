@@ -11,16 +11,17 @@ import (
 
 const eps = 1.0
 
-// TopologyResult holds per-wire net colors, pin net tags, and short-circuit status.
+// TopologyResult holds per-wire net colors, pin net tags, net roots, and short status.
 type TopologyResult struct {
 	WireTypes    map[string]string
+	WireRoots    map[string]int
 	PinNetTags   map[string][]map[string]bool
+	PinRoots     map[string][]int
+	ShortRoots   map[int]bool
 	ShortCircuit *models.ShortCircuitInfo
 }
 
-type dsu struct {
-	parent []int
-}
+type dsu struct{ parent []int }
 
 func newDSU(n int) *dsu {
 	p := make([]int, n)
@@ -54,21 +55,24 @@ type pinEntry struct {
 
 // AnalyzeTopology computes electrical nets using interactive button inputs only.
 func AnalyzeTopology(p models.Project, inputs map[string]bool) TopologyResult {
-	closed := make(map[string]bool, len(p.Components))
+	closed := make(map[string][][2]int, len(p.Components))
 	for _, c := range p.Components {
 		pressed := inputs[c.ID]
 		if (c.Type == "push_button" && pressed) || (c.Type == "push_button_nc" && !pressed) {
-			closed[c.ID] = true
+			closed[c.ID] = [][2]int{{0, 1}}
 		}
 	}
 	return AnalyzeTopologyWithContacts(p, closed)
 }
 
-// AnalyzeTopologyWithContacts computes nets given a map of closed 2-pin switches/contacts.
-func AnalyzeTopologyWithContacts(p models.Project, closedComps map[string]bool) TopologyResult {
+// AnalyzeTopologyWithContacts computes nets given bridged pin pairs per component ID.
+func AnalyzeTopologyWithContacts(p models.Project, closedPairs map[string][][2]int) TopologyResult {
 	res := TopologyResult{
 		WireTypes:  make(map[string]string, len(p.Wires)),
+		WireRoots:  make(map[string]int, len(p.Wires)),
 		PinNetTags: make(map[string][]map[string]bool, len(p.Components)),
+		PinRoots:   make(map[string][]int, len(p.Components)),
+		ShortRoots: make(map[int]bool),
 	}
 	numWires := len(p.Wires)
 	var pins []pinEntry
@@ -80,8 +84,7 @@ func AnalyzeTopologyWithContacts(p models.Project, closedComps map[string]bool) 
 		for j, pin := range c.Pins {
 			idx := numWires + len(pins)
 			wx, wy := pinWorldPos(c, pin)
-			tag := sourceTagForPin(c.Type, pin)
-			pins = append(pins, pinEntry{idx: idx, x: wx, y: wy, tag: tag})
+			pins = append(pins, pinEntry{idx: idx, x: wx, y: wy, tag: sourceTagForPin(c.Type, pin)})
 			indices[j] = idx
 			if c.Type == "ground_pe" {
 				groundIndices = append(groundIndices, idx)
@@ -92,18 +95,15 @@ func AnalyzeTopologyWithContacts(p models.Project, closedComps map[string]bool) 
 
 	uf := newDSU(numWires + len(pins))
 
-	// Union two wires ONLY when an endpoint of one lies on the other (never on X-crossing).
+	// Union two wires ONLY when an endpoint of one lies on the other (never X-crossing).
 	for i := 0; i < numWires; i++ {
-		wi := p.Wires[i]
 		for j := i + 1; j < numWires; j++ {
-			wj := p.Wires[j]
-			if wiresConnect(wi, wj) {
+			if wiresConnect(p.Wires[i], p.Wires[j]) {
 				uf.union(i, j)
 			}
 		}
 	}
 
-	// Union pins with wires they touch and other pins at the exact same point.
 	for _, pe := range pins {
 		for i, w := range p.Wires {
 			if pointOnSegment(pe.x, pe.y, w.X1, w.Y1, w.X2, w.Y2) {
@@ -118,28 +118,20 @@ func AnalyzeTopologyWithContacts(p models.Project, closedComps map[string]bool) 
 			}
 		}
 	}
-
-	// Union all Ground/PE symbols into one common node.
 	for i := 1; i < len(groundIndices); i++ {
 		uf.union(groundIndices[0], groundIndices[i])
 	}
 
-	// Union closed switches, buttons, and 1-pole / 3-pole contacts.
+	// Union closed pin pairs for switches, buttons, JOG, contacts, fuses, and relays.
 	for _, c := range p.Components {
 		idxs := compPinIdx[c.ID]
-		if !closedComps[c.ID] {
-			continue
-		}
-		if len(idxs) == 2 {
-			uf.union(idxs[0], idxs[1])
-		} else if len(idxs) == 6 {
-			uf.union(idxs[0], idxs[1])
-			uf.union(idxs[2], idxs[3])
-			uf.union(idxs[4], idxs[5])
+		for _, pair := range closedPairs[c.ID] {
+			if pair[0] < len(idxs) && pair[1] < len(idxs) {
+				uf.union(idxs[pair[0]], idxs[pair[1]])
+			}
 		}
 	}
 
-	// Gather source tags per net root.
 	netTags := make(map[int]map[string]bool)
 	for _, pe := range pins {
 		if pe.tag == "" {
@@ -155,17 +147,20 @@ func AnalyzeTopologyWithContacts(p models.Project, closedComps map[string]bool) 
 	for _, c := range p.Components {
 		idxs := compPinIdx[c.ID]
 		pinTagList := make([]map[string]bool, len(idxs))
+		pinRootList := make([]int, len(idxs))
 		for j, pIdx := range idxs {
-			pinTagList[j] = netTags[uf.find(pIdx)]
+			r := uf.find(pIdx)
+			pinRootList[j] = r
+			pinTagList[j] = netTags[r]
 		}
 		res.PinNetTags[c.ID] = pinTagList
+		res.PinRoots[c.ID] = pinRootList
 	}
 
-	shortRoots := make(map[int]bool)
 	var firstMsg string
 	for root, tags := range netTags {
 		if len(tags) >= 2 && hasPhaseTag(tags) {
-			shortRoots[root] = true
+			res.ShortRoots[root] = true
 			if firstMsg == "" {
 				firstMsg = formatShortMessage(tags)
 			}
@@ -175,7 +170,8 @@ func AnalyzeTopologyWithContacts(p models.Project, closedComps map[string]bool) 
 	var shortedWireIDs []string
 	for i, w := range p.Wires {
 		root := uf.find(i)
-		if shortRoots[root] {
+		res.WireRoots[w.ID] = root
+		if res.ShortRoots[root] {
 			res.WireTypes[w.ID] = "SHORT"
 			shortedWireIDs = append(shortedWireIDs, w.ID)
 			continue
@@ -190,7 +186,7 @@ func AnalyzeTopologyWithContacts(p models.Project, closedComps map[string]bool) 
 		}
 	}
 
-	if len(shortRoots) > 0 {
+	if len(res.ShortRoots) > 0 {
 		res.ShortCircuit = &models.ShortCircuitInfo{
 			Active:  true,
 			Message: firstMsg,
@@ -202,8 +198,7 @@ func AnalyzeTopologyWithContacts(p models.Project, closedComps map[string]bool) 
 
 func pinWorldPos(c models.Component, p models.Pin) (float64, float64) {
 	rad := float64(c.Rotation) * math.Pi / 180.0
-	cos := math.Round(math.Cos(rad))
-	sin := math.Round(math.Sin(rad))
+	cos, sin := math.Round(math.Cos(rad)), math.Round(math.Sin(rad))
 	return c.X + p.RelX*cos - p.RelY*sin, c.Y + p.RelX*sin + p.RelY*cos
 }
 
@@ -225,8 +220,7 @@ func pointOnSegment(px, py, x1, y1, x2, y2 float64) bool {
 	if length <= eps {
 		return math.Hypot(px-x1, py-y1) <= eps
 	}
-	cross := math.Abs((px-x1)*dy - (py-y1)*dx)
-	return (cross / length) <= eps
+	return (math.Abs((px-x1)*dy-(py-y1)*dx) / length) <= eps
 }
 
 func sourceTagForPin(compType string, pin models.Pin) string {
@@ -242,8 +236,7 @@ func sourceTagForPin(compType string, pin models.Pin) string {
 	case "ground_pe":
 		return "PE"
 	case "src_3ph":
-		switch pin.Name {
-		case "L1", "L2", "L3", "N", "PE":
+		if pin.Name == "L1" || pin.Name == "L2" || pin.Name == "L3" || pin.Name == "N" || pin.Name == "PE" {
 			return pin.Name
 		}
 	case "power_source":

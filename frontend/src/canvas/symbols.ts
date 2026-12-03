@@ -1,5 +1,7 @@
-import type { Component, SymbolStandard } from '../types/circuit';
+import { t } from '../i18n';
+import type { Component, Language, SymbolStandard } from '../types/circuit';
 import { drawAnsiSymbol } from './symbols_ansi';
+import type { ExtraDrawState } from './symbols_common';
 import { drawDinSymbol } from './symbols_din';
 import { drawIecSymbol } from './symbols_iec';
 
@@ -10,80 +12,57 @@ export interface LinkedTimerInfo {
   delaySec: number;
 }
 
+export interface DrawComponentOpts {
+  selected: boolean;
+  standard: SymbolStandard;
+  language: Language;
+  linkedTimer: LinkedTimerInfo | null;
+  extra: ExtraDrawState;
+}
+
 export function drawComponentSymbol(
   ctx: CanvasRenderingContext2D,
   comp: Component,
-  selected: boolean,
-  standard: SymbolStandard,
-  active: boolean,
-  rotationDir: -1 | 0 | 1 = 0,
-  timerElapsed = 0,
-  linkedTimer: LinkedTimerInfo | null = null
+  opts: DrawComponentOpts
 ): void {
   ctx.save();
   ctx.translate(comp.x, comp.y);
   ctx.rotate((comp.rotation * Math.PI) / 180);
 
-  ctx.strokeStyle = selected ? '#38bdf8' : '#e2e8f0';
-  ctx.fillStyle = '#1e293b';
+  ctx.strokeStyle = opts.selected
+    ? '#38bdf8'
+    : opts.extra.isLight
+    ? '#1e293b'
+    : '#e2e8f0';
+  ctx.fillStyle = opts.extra.isLight ? '#ffffff' : '#1e293b';
   ctx.lineWidth = 2;
 
-  const timerKind = linkedTimer ? linkedTimer.kind : null;
-  if (standard === 'IEC') {
-    drawIecSymbol(ctx, comp, active, rotationDir, timerKind);
-  } else if (standard === 'DIN') {
-    drawDinSymbol(ctx, comp, active, rotationDir, timerKind);
+  if (opts.standard === 'IEC') {
+    drawIecSymbol(ctx, comp, opts.extra);
+  } else if (opts.standard === 'DIN') {
+    drawDinSymbol(ctx, comp, opts.extra);
   } else {
-    drawAnsiSymbol(ctx, comp, active, rotationDir, timerKind);
+    drawAnsiSymbol(ctx, comp, opts.extra);
   }
   ctx.restore();
 
-  drawSmartLabel(ctx, comp, selected, timerElapsed, linkedTimer);
+  drawSmartLabel(ctx, comp, opts);
 }
 
 function drawSmartLabel(
   ctx: CanvasRenderingContext2D,
   comp: Component,
-  selected: boolean,
-  timerElapsed: number,
-  linkedTimer: LinkedTimerInfo | null
+  opts: DrawComponentOpts
 ): void {
   if (
     comp.type === 'src_l1' ||
     comp.type === 'src_l2' ||
     comp.type === 'src_l3' ||
-    comp.type === 'src_n'
-  ) {
-    return;
-  }
-
-  const isCoil =
+    comp.type === 'src_n' ||
     comp.type === 'contactor_coil' ||
     comp.type === 'timer_coil' ||
-    comp.type === 'timer_tof_coil';
-
-  ctx.save();
-  ctx.fillStyle = selected ? '#38bdf8' : '#cbd5e1';
-  ctx.font = '600 12px "Segoe UI", sans-serif';
-  ctx.textAlign = 'center';
-
-  if (comp.type === 'timer_coil' || comp.type === 'timer_tof_coil') {
-    const raw = comp.props?.delaySec;
-    const delay = typeof raw === 'number' && Number.isFinite(raw) ? raw : 3;
-    const kind = comp.type === 'timer_tof_coil' ? 'TOF' : 'TON';
-    const sub =
-      timerElapsed > 0
-        ? `${kind} • ${timerElapsed.toFixed(1)}s / ${delay}s`
-        : `${kind} • ${delay}s`;
-    ctx.fillStyle = timerElapsed >= delay ? '#4ade80' : '#94a3b8';
-    ctx.font = '10.5px Consolas, monospace';
-    ctx.fillText(sub, comp.x, comp.y + 34);
-    ctx.restore();
-    return;
-  }
-
-  if (isCoil) {
-    ctx.restore();
+    comp.type === 'timer_tof_coil'
+  ) {
     return;
   }
 
@@ -93,9 +72,19 @@ function drawSmartLabel(
   let align: CanvasTextAlign = 'center';
 
   if (comp.type === 'src_3ph') {
-    dy = -64;
-  } else if (comp.type === 'contact_3no' || comp.type === 'contact_3nc') {
-    dy = -60;
+    dy = -34;
+  } else if (comp.type === 'contact_3no' || comp.type === 'contact_3nc' || comp.type === 'thermal_relay') {
+    if (rot === 90 || rot === 270) {
+      dx = -54;
+      dy = 0;
+      align = 'right';
+    } else {
+      dx = -54;
+      dy = -42;
+      align = 'right';
+    }
+  } else if (comp.type === 'jog_4pin' || comp.type === 'jog_3pin') {
+    dy = -44;
   } else if (comp.type === 'motor_3ph') {
     if (rot === 0 || rot === 180) {
       dx = rot === 0 ? 16 : -16;
@@ -113,21 +102,29 @@ function drawSmartLabel(
     align = 'left';
   }
 
+  ctx.save();
+  ctx.fillStyle = opts.selected
+    ? '#0284c7'
+    : opts.extra.isLight
+    ? '#0f172a'
+    : '#cbd5e1';
+  ctx.font = '600 12px "Segoe UI", sans-serif';
   ctx.textAlign = align;
   ctx.fillText(comp.label, comp.x + dx, comp.y + dy);
 
-  if (linkedTimer) {
+  if (opts.linkedTimer) {
+    const l = t(opts.language);
     const is3Pole = comp.type === 'contact_3no' || comp.type === 'contact_3nc';
     const isNO = comp.type === 'contact_no' || comp.type === 'contact_3no';
-    const behavior =
-      linkedTimer.kind === 'TON'
-        ? isNO ? 'Zamanla Kapanır' : 'Zamanla Açılır'
-        : isNO ? 'Gecikmeli Açılır' : 'Gecikmeli Kapanır';
-    const info = `${linkedTimer.delaySec}s • ${linkedTimer.kind} (${behavior})`;
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = '10px "Segoe UI", sans-serif';
+    const code =
+      opts.linkedTimer.kind === 'TON'
+        ? isNO ? l.tc : l.to
+        : isNO ? l.to : l.tc;
+    const info = `${opts.linkedTimer.delaySec}s • ${code}`;
+    ctx.fillStyle = opts.extra.isLight ? '#0369a1' : '#38bdf8';
+    ctx.font = '600 10.5px Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(info, comp.x, comp.y + (is3Pole ? 68 : 34));
+    ctx.fillText(info, comp.x, comp.y + (is3Pole ? 64 : 32));
   }
   ctx.restore();
 }

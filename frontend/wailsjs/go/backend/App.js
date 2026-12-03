@@ -10,6 +10,10 @@ export function OpenModule(arg1) {
   return window['go']['backend']['App']['OpenModule'](arg1);
 }
 
+export function ResetDevice(arg1) {
+  return window['go']['backend']['App']['ResetDevice'](arg1);
+}
+
 export function SaveProject(arg1) {
   return window['go']['backend']['App']['SaveProject'](arg1);
 }
