@@ -4,6 +4,7 @@ import {
   drawFuse3Ph,
   drawScopeProbe,
   drawSignalLamp,
+  drawTextNote,
   drawThermalRelay,
   drawThreePoleTie,
   drawUprightText,
@@ -17,6 +18,8 @@ export interface ExtraDrawState {
   orbitAngle: number;
   accentColor: string;
   timerRatio: number;
+  timerRemainingSec: number;
+  simActive: boolean;
   thermalHeat: number;
   tripped: boolean;
   isLight: boolean;
@@ -60,13 +63,16 @@ export function drawCommonElement(
       drawFuse3Ph(ctx, extra.tripped, standard);
       return true;
     case 'thermal_relay':
-      drawThermalRelay(ctx, extra.thermalHeat, extra.tripped, comp.rotation, standard);
+      drawThermalRelay(ctx, extra.thermalHeat, extra.tripped, comp.rotation, standard, extra.isLight);
       return true;
     case 'scope_probe':
       drawScopeProbe(ctx, false, comp.label, comp.rotation);
       return true;
     case 'scope_gnd':
       drawScopeProbe(ctx, true, comp.label, comp.rotation);
+      return true;
+    case 'text_note':
+      drawTextNote(ctx, comp, extra.isLight);
       return true;
     default:
       return false;

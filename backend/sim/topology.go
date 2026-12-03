@@ -159,7 +159,7 @@ func AnalyzeTopologyWithContacts(p models.Project, closedPairs map[string][][2]i
 
 	var firstMsg string
 	for root, tags := range netTags {
-		if len(tags) >= 2 && hasPhaseTag(tags) {
+		if len(tags) >= 2 && (hasPhaseTag(tags) || (tags["DC+"] && tags["DC-"])) {
 			res.ShortRoots[root] = true
 			if firstMsg == "" {
 				firstMsg = formatShortMessage(tags)
@@ -245,6 +245,13 @@ func sourceTagForPin(compType string, pin models.Pin) string {
 		}
 		if pin.ID == "p2" {
 			return "N"
+		}
+	case "dc_source", "src_dc", "battery":
+		if pin.ID == "p1" || pin.Name == "+" || pin.Name == "VCC" {
+			return "DC+"
+		}
+		if pin.ID == "p2" || pin.Name == "-" || pin.Name == "GND" {
+			return "DC-"
 		}
 	}
 	return ""

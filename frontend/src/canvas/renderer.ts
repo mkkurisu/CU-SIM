@@ -1,4 +1,4 @@
-import { drawCurrentDots, drawGrid, drawHud } from './renderer_effects';
+import { drawCurrentDots, drawGrid, drawHud, drawMarqueeRect } from './renderer_effects';
 import { getCompBounds, type CanvasState } from './state';
 import { drawComponentSymbol, type LinkedTimerInfo } from './symbols';
 import type { Viewport } from './viewport';
@@ -72,29 +72,59 @@ export class CanvasRenderer {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  captureExportImage(format: 'png' | 'jpg'): { dataUrl: string; width: number; height: number } {
+    const dpr = 2;
+    const w = Math.max(1, this.width);
+    const h = Math.max(1, this.height);
+    const off = document.createElement('canvas');
+    off.width = w * dpr;
+    off.height = h * dpr;
+    const offCtx = off.getContext('2d');
+    if (!offCtx) throw new Error('Offscreen 2D context unavailable');
+    const isLight = this.state.settings.theme === 'light';
+    offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    offCtx.fillStyle = isLight ? '#f8fafc' : '#0b1120';
+    offCtx.fillRect(0, 0, w, h);
+    this.renderScene(offCtx, isLight, performance.now(), false);
+    const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+    return {
+      dataUrl: off.toDataURL(mime, 0.95),
+      width: off.width,
+      height: off.height,
+    };
+  }
+
   private render(timeMs: number): void {
     const ctx = this.ctx;
     const isLight = this.state.settings.theme === 'light';
     ctx.clearRect(0, 0, this.width, this.height);
+    this.renderScene(ctx, isLight, timeMs, true);
+    drawHud(ctx, this.width, this.height, this.viewport, this.state, isLight);
+  }
 
+  private renderScene(
+    ctx: CanvasRenderingContext2D,
+    isLight: boolean,
+    timeMs: number,
+    interactiveUi: boolean
+  ): void {
     ctx.save();
     ctx.translate(this.viewport.offsetX, this.viewport.offsetY);
     ctx.scale(this.viewport.zoom, this.viewport.zoom);
 
     drawGrid(ctx, this.viewport, this.width, this.height, isLight);
-    this.drawWires(ctx, isLight);
+    this.drawWires(ctx, isLight, interactiveUi);
     this.drawJunctions(ctx, isLight);
 
     if (this.state.settings.showCurrentFlow && this.state.latestTick.status === 'running') {
       drawCurrentDots(ctx, this.state.project.wires, this.state.latestTick.activeWires, isLight, timeMs);
     }
 
-    this.drawActiveWire(ctx);
-    this.drawComponents(ctx, isLight, timeMs);
-    this.drawMarquee(ctx);
+    if (interactiveUi) this.drawActiveWire(ctx);
+    this.drawComponents(ctx, isLight, timeMs, interactiveUi);
+    if (interactiveUi) drawMarqueeRect(ctx, this.state.marqueeRect, this.viewport.zoom);
 
     ctx.restore();
-    drawHud(ctx, this.width, this.height, this.viewport, this.state, isLight);
   }
 
   private strokeSeg(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, color: string, width: number): void {
@@ -106,14 +136,14 @@ export class CanvasRenderer {
     ctx.stroke();
   }
 
-  private drawWires(ctx: CanvasRenderingContext2D, isLight: boolean): void {
+  private drawWires(ctx: CanvasRenderingContext2D, isLight: boolean, showSelection: boolean): void {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     const idleCol = isLight ? '#475569' : NET_COLORS.NONE;
     for (const w of this.state.project.wires) {
       const netType = this.state.latestTick.wireTypes?.[w.id] || 'NONE';
-      if (this.state.selectedWireIds.has(w.id)) {
+      if (showSelection && this.state.selectedWireIds.has(w.id)) {
         this.strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, 'rgba(56, 189, 248, 0.45)', 7);
       }
       if (netType === 'L2' && !isLight) {
@@ -164,7 +194,14 @@ export class CanvasRenderer {
   }
 
   private findLinkedTimer(label: string, type: string): LinkedTimerInfo | null {
-    if (type !== 'contact_no' && type !== 'contact_nc' && type !== 'contact_3no' && type !== 'contact_3nc') {
+    if (
+      type !== 'contact_no' &&
+      type !== 'contact_nc' &&
+      type !== 'contact_3no' &&
+      type !== 'contact_3nc' &&
+      type !== 'timer_contact_no' &&
+      type !== 'timer_contact_nc'
+    ) {
       return null;
     }
     const timer = this.state.project.components.find(
@@ -172,9 +209,12 @@ export class CanvasRenderer {
     );
     if (!timer) return null;
     const raw = timer.props?.delaySec;
+    const delaySec = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : 3;
+    const elapsed = this.state.latestTick.timerProgress?.[timer.id] ?? 0;
     return {
       kind: timer.type === 'timer_tof_coil' ? 'TOF' : 'TON',
-      delaySec: typeof raw === 'number' && Number.isFinite(raw) ? raw : 3,
+      delaySec,
+      remainingSec: Math.max(0, delaySec - elapsed),
     };
   }
 
@@ -185,13 +225,19 @@ export class CanvasRenderer {
     return this.state.project.components.some((c) => c.type === 'thermal_relay' && c.label === label);
   }
 
-  private drawComponents(ctx: CanvasRenderingContext2D, isLight: boolean, timeMs: number): void {
+  private drawComponents(
+    ctx: CanvasRenderingContext2D,
+    isLight: boolean,
+    timeMs: number,
+    interactiveUi: boolean
+  ): void {
     const dtSec = this.lastFrameMs > 0 ? Math.min(0.05, (timeMs - this.lastFrameMs) / 1000) : 0;
     this.lastFrameMs = timeMs;
     const isRunning = this.state.latestTick.status === 'running';
+    const simActive = isRunning || this.state.latestTick.status === 'paused';
 
     for (const comp of this.state.project.components) {
-      const selected = this.state.selectedComponentIds.has(comp.id);
+      const selected = interactiveUi && this.state.selectedComponentIds.has(comp.id);
       const active =
         Boolean(this.state.latestTick.componentStates?.[comp.id]) ||
         this.state.pressedComponentId === comp.id;
@@ -208,7 +254,7 @@ export class CanvasRenderer {
       }
 
       if (selected) {
-        const { halfW, halfH } = getCompBounds(comp.type);
+        const { halfW, halfH } = getCompBounds(comp);
         ctx.save();
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
         ctx.lineWidth = 1.5;
@@ -229,6 +275,8 @@ export class CanvasRenderer {
           orbitAngle,
           accentColor: this.state.settings.accent,
           timerRatio: elapsed / delay,
+          timerRemainingSec: Math.max(0, delay - elapsed),
+          simActive,
           thermalHeat: this.state.latestTick.thermalHeat?.[comp.id] ?? 0,
           tripped: Boolean(this.state.latestTick.trippedDevices?.[comp.id]),
           isLight,
@@ -244,18 +292,5 @@ export class CanvasRenderer {
         ctx.fill();
       }
     }
-  }
-
-  private drawMarquee(ctx: CanvasRenderingContext2D): void {
-    const r = this.state.marqueeRect;
-    if (!r) return;
-    ctx.save();
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.2 / this.viewport.zoom;
-    ctx.setLineDash([5 / this.viewport.zoom, 4 / this.viewport.zoom]);
-    ctx.fillRect(Math.min(r.x1, r.x2), Math.min(r.y1, r.y2), Math.abs(r.x2 - r.x1), Math.abs(r.y2 - r.y1));
-    ctx.strokeRect(Math.min(r.x1, r.x2), Math.min(r.y1, r.y2), Math.abs(r.x2 - r.x1), Math.abs(r.y2 - r.y1));
-    ctx.restore();
   }
 }

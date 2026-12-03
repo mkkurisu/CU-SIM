@@ -10,6 +10,7 @@ export { PALETTE_ITEMS } from './palette_items';
 export interface LinkedTimerInfo {
   kind: 'TON' | 'TOF';
   delaySec: number;
+  remainingSec: number;
 }
 
 export interface DrawComponentOpts {
@@ -45,7 +46,8 @@ export function drawComponentSymbol(
 function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: DrawComponentOpts): void {
   if (
     comp.type === 'src_l1' || comp.type === 'src_l2' || comp.type === 'src_l3' ||
-    comp.type === 'src_n' || comp.type === 'scope_probe' || comp.type === 'scope_gnd'
+    comp.type === 'src_n' || comp.type === 'scope_probe' || comp.type === 'scope_gnd' ||
+    comp.type === 'text_note'
   ) {
     return;
   }
@@ -57,12 +59,21 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
   ctx.font = '600 12px "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
 
-  // Timer coils: only show duration cleanly below coil (no TON/TOF text)
+  const rot = ((comp.rotation % 360) + 360) % 360;
+  const vertical = rot === 90 || rot === 270;
+
+  // Timer coils: dynamic countdown during simulation, placed on pin-free edge
   if (comp.type === 'timer_coil' || comp.type === 'timer_tof_coil') {
     const delay = numProp(comp, 'delaySec', 3);
+    const shown = opts.extra.simActive ? opts.extra.timerRemainingSec : delay;
     ctx.fillStyle = subCol;
     ctx.font = '600 10.5px Consolas, monospace';
-    ctx.fillText(`${delay}s`, comp.x, comp.y + 33);
+    if (vertical) {
+      ctx.textAlign = 'left';
+      ctx.fillText(`${shown.toFixed(1)}s`, comp.x + 26, comp.y + 4);
+    } else {
+      ctx.fillText(`${shown.toFixed(1)}s`, comp.x, comp.y + 33);
+    }
     ctx.restore();
     return;
   }
@@ -71,62 +82,105 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     return;
   }
 
-  const rot = ((comp.rotation % 360) + 360) % 360;
   let dx = 0;
-  let dy = -28;
+  let dy = -26;
   let align: CanvasTextAlign = 'center';
 
   if (comp.type === 'src_3ph') {
-    dy = -34;
+    dy = vertical ? -62 : -34;
   } else if (comp.type === 'contact_3no' || comp.type === 'contact_3nc' || comp.type === 'fuse_3ph') {
-    dx = -54;
-    dy = rot === 90 || rot === 270 ? 0 : -42;
-    align = 'right';
+    if (vertical) {
+      dx = -54;
+      dy = -4;
+      align = 'right';
+    } else {
+      dx = 0;
+      dy = -56;
+    }
   } else if (comp.type === 'thermal_relay') {
-    dx = -54;
-    dy = -38;
-    align = 'right';
+    if (vertical) {
+      dx = rot === 90 ? 58 : -58;
+      dy = 4;
+      align = rot === 90 ? 'left' : 'right';
+    } else {
+      dx = 0;
+      dy = -58;
+    }
   } else if (comp.type === 'jog_4pin' || comp.type === 'jog_3pin') {
-    dy = -44;
+    if (vertical) {
+      dx = 44;
+      dy = 4;
+      align = 'left';
+    } else {
+      dy = -44;
+    }
   } else if (comp.type === 'motor_3ph') {
-    if (rot === 0 || rot === 180) { dx = rot === 0 ? 16 : -16; dy = 44; }
-    else { dx = 36; dy = 4; align = 'left'; }
+    if (rot === 0) { dx = 16; dy = 48; }
+    else if (rot === 180) { dx = -16; dy = 48; }
+    else if (rot === 90) { dx = 48; dy = 10; align = 'left'; }
+    else { dx = 48; dy = -22; align = 'left'; }
   } else if (comp.type === 'ground_pe') {
     dy = rot === 180 ? -28 : 24;
-  } else if (rot === 90 || rot === 270) {
-    dx = 28; dy = 4; align = 'left';
+  } else if (vertical) {
+    dx = 22;
+    dy = -4;
+    align = 'left';
   }
 
   ctx.textAlign = align;
   ctx.fillText(comp.label, comp.x + dx, comp.y + dy);
 
-  // Dynamic value sub-labels under resistors, fuses, motors, and linked contacts
-  ctx.textAlign = 'center';
+  // Value sub-labels placed strictly on pin-free edges (never over wires)
+  let valX = comp.x;
+  let valY = comp.y + 24;
+  let valAlign: CanvasTextAlign = 'center';
+
+  if (comp.type === 'fuse_3ph' || comp.type === 'contact_3no' || comp.type === 'contact_3nc') {
+    if (vertical) {
+      valX = comp.x - 54;
+      valY = comp.y + 11;
+      valAlign = 'right';
+    } else {
+      valX = comp.x;
+      valY = comp.y + 60;
+    }
+  } else if (comp.type === 'motor_3ph') {
+    valX = comp.x + dx;
+    valY = comp.y + dy + 14;
+    valAlign = align;
+  } else if (vertical) {
+    valX = comp.x + 22;
+    valY = comp.y + 11;
+    valAlign = 'left';
+  } else if (opts.isThermalContact || opts.linkedTimer) {
+    valY = comp.y + 28;
+  }
+
+  ctx.textAlign = valAlign;
   ctx.font = '600 10.5px Consolas, monospace';
   if (comp.type === 'resistor') {
     ctx.fillStyle = subCol;
-    ctx.fillText(formatOhms(numProp(comp, 'ohms', 1000)), comp.x, comp.y + 24);
+    ctx.fillText(formatOhms(numProp(comp, 'ohms', 1000)), valX, valY);
   } else if (comp.type === 'fuse' || comp.type === 'fuse_3ph') {
     const rated = numProp(comp, 'ratedCurrent', comp.type === 'fuse_3ph' ? 16 : 10);
     const curve = formatCurveForStd(String(comp.props?.curve || (comp.type === 'fuse_3ph' ? 'C' : 'B')), opts.standard);
     ctx.fillStyle = opts.extra.tripped ? '#ef4444' : subCol;
-    ctx.fillText(`${rated}A • ${curve}`, comp.x, comp.y + (comp.type === 'fuse_3ph' ? 62 : 24));
+    ctx.fillText(`${rated}A • ${curve}`, valX, valY);
   } else if (comp.type === 'motor_3ph') {
     const amp = numProp(comp, 'nominalCurrent', 4.5);
     const kw = numProp(comp, 'powerKw', 2.2);
     ctx.fillStyle = subCol;
-    ctx.fillText(`${amp}A • ${kw}kW`, comp.x + 16, comp.y + 58);
+    ctx.fillText(`${amp}A • ${kw}kW`, valX, valY);
   } else if (opts.isThermalContact) {
-    const is3 = comp.type === 'contact_3no' || comp.type === 'contact_3nc';
     ctx.fillStyle = '#f59e0b';
-    ctx.fillText('LO', comp.x, comp.y + (is3 ? 64 : 30));
+    ctx.fillText('LO', valX, valY);
   } else if (opts.linkedTimer) {
     const l = t(opts.language);
-    const is3 = comp.type === 'contact_3no' || comp.type === 'contact_3nc';
-    const isNO = comp.type === 'contact_no' || comp.type === 'contact_3no';
+    const isNO = comp.type === 'contact_no' || comp.type === 'contact_3no' || comp.type === 'timer_contact_no';
     const code = opts.linkedTimer.kind === 'TON' ? (isNO ? l.tc : l.to) : (isNO ? l.to : l.tc);
+    const shown = opts.extra.simActive ? opts.linkedTimer.remainingSec : opts.linkedTimer.delaySec;
     ctx.fillStyle = opts.extra.isLight ? '#0369a1' : '#38bdf8';
-    ctx.fillText(`${opts.linkedTimer.delaySec}s • ${code}`, comp.x, comp.y + (is3 ? 64 : 30));
+    ctx.fillText(`${shown.toFixed(1)}s • ${code}`, valX, valY);
   }
   ctx.restore();
 }

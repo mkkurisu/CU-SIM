@@ -88,11 +88,10 @@ func (ps *ProtectionState) evaluate(
 		}
 
 		cur := maxPinRootCurrent(roots, rootCurrent)
-		magMult := 4.0
-		heatGain := 18.0
-		if curve == "C" || curve == "G" {
-			magMult = 8.0
-			heatGain = 2.2
+		magMult := 3.2
+		isSlowCurve := curve == "C" || curve == "G"
+		if isSlowCurve {
+			magMult = 8.2
 		}
 
 		if cur >= rated*magMult {
@@ -106,7 +105,11 @@ func (ps *ProtectionState) evaluate(
 			fHeat := ps.FuseHeat[c.ID]
 			if cur > rated*1.13 {
 				ratio := cur / rated
-				fHeat += (ratio*ratio - 1.0) * heatGain * dt
+				if isSlowCurve {
+					fHeat += (4.5*(ratio-1.13) + 0.5*(ratio*ratio-1.28)) * dt
+				} else {
+					fHeat += (ratio*ratio - 1.0) * 20.0 * dt
+				}
 			} else {
 				fHeat -= 30.0 * dt
 			}
@@ -122,21 +125,27 @@ func (ps *ProtectionState) evaluate(
 		}
 	}
 
-	// Update thermal relay virtualHeat (I^2 heating when I > In, cooling otherwise)
+	// Update thermal relay virtualHeat calibrated to IEC 60947-4-1 Trip Class 10.
 	for _, c := range p.Components {
 		if c.Type != "thermal_relay" {
 			continue
 		}
 		inRated := propFloat(c, "nominalCurrent", 4.5)
-		cur := maxPinRootCurrent(topo.PinRoots[c.ID], rootCurrent)
+		roots := topo.PinRoots[c.ID]
+		cur := maxPinRootCurrent(roots, rootCurrent)
+		phaseLoss := hasThermalPhaseLoss(roots, rootCurrent)
 		heat := ps.ThermalHeat[c.ID]
 
 		if dt > 0 && !ps.Tripped[c.ID] {
-			if cur > inRated {
+			if cur > inRated*1.05 {
 				ratio := cur / inRated
-				heat += (ratio*ratio - 1.0) * 25.0 * dt
+				rate := 1.8*(ratio-1.05) + 0.22*(ratio*ratio-1.1025)
+				if phaseLoss {
+					rate *= 3.5
+				}
+				heat += rate * dt
 			} else {
-				heat -= 15.0 * dt
+				heat -= 8.0 * dt
 			}
 			if heat < 0 {
 				heat = 0
@@ -153,6 +162,19 @@ func (ps *ProtectionState) evaluate(
 	return changed
 }
 
+func hasThermalPhaseLoss(roots []int, rootCurrent map[int]float64) bool {
+	if len(roots) < 6 {
+		return false
+	}
+	activePoles := 0
+	for _, idx := range []int{0, 2, 4} {
+		if rootCurrent[roots[idx]] > 0.05 {
+			activePoles++
+		}
+	}
+	return activePoles > 0 && activePoles < 3
+}
+
 func buildRootLoadCurrents(
 	p models.Project,
 	topo TopologyResult,
@@ -164,8 +186,11 @@ func buildRootLoadCurrents(
 		switch c.Type {
 		case "motor_3ph":
 			if cur := motorCurrents[c.ID]; cur > 0 {
-				for _, r := range roots {
-					rootCur[r] += cur
+				tags := topo.PinNetTags[c.ID]
+				for i, r := range roots {
+					if i < len(tags) && isPhaseTag(singleTag(tags[i])) {
+						rootCur[r] += cur
+					}
 				}
 			}
 		case "resistor":
@@ -179,118 +204,4 @@ func buildRootLoadCurrents(
 		}
 	}
 	return rootCur
-}
-
-func isTwoPinPowered(pinTags []map[string]bool) bool {
-	if len(pinTags) < 2 {
-		return false
-	}
-	t0, t1 := singleTag(pinTags[0]), singleTag(pinTags[1])
-	return t0 != "" && t1 != "" && t0 != t1 && (isPhaseTag(t0) || isPhaseTag(t1))
-}
-
-func singleTag(tags map[string]bool) string {
-	if len(tags) != 1 {
-		return ""
-	}
-	for k := range tags {
-		return k
-	}
-	return ""
-}
-
-func maxPinRootCurrent(pinRoots []int, rootCurrent map[int]float64) float64 {
-	maxCur := 0.0
-	for _, r := range pinRoots {
-		if cur := rootCurrent[r]; cur > maxCur {
-			maxCur = cur
-		}
-	}
-	return maxCur
-}
-
-func propFloat(c models.Component, key string, fallback float64) float64 {
-	if c.Props != nil {
-		if v, ok := c.Props[key]; ok {
-			if f, ok := v.(float64); ok && f > 0 {
-				return f
-			}
-		}
-	}
-	return fallback
-}
-
-func propStr(c models.Component, key string, fallback string) string {
-	if c.Props != nil {
-		if v, ok := c.Props[key]; ok {
-			if s, ok := v.(string); ok && s != "" {
-				return s
-			}
-		}
-	}
-	return fallback
-}
-
-func computeActiveWires(p models.Project, topo TopologyResult) map[string]int {
-	liveRoots := make(map[int]bool)
-	for _, c := range p.Components {
-		roots := topo.PinRoots[c.ID]
-		switch c.Type {
-		case "contactor_coil", "timer_coil", "timer_tof_coil", "signal_lamp", "resistor":
-			if isTwoPinPowered(topo.PinNetTags[c.ID]) {
-				for _, r := range roots {
-					liveRoots[r] = true
-				}
-			}
-		case "motor_3ph":
-			if len(topo.PinNetTags[c.ID]) >= 3 {
-				cnt := 0
-				for i := 0; i < 3; i++ {
-					if isPhaseTag(singleTag(topo.PinNetTags[c.ID][i])) {
-						cnt++
-					}
-				}
-				if cnt >= 2 {
-					for _, r := range roots {
-						liveRoots[r] = true
-					}
-				}
-			}
-		}
-	}
-	active := make(map[string]int)
-	for _, w := range p.Wires {
-		if liveRoots[topo.WireRoots[w.ID]] {
-			active[w.ID] = 1
-		}
-	}
-	return active
-}
-
-func boolMapsEqual(a, b map[string]bool) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if b[k] != v {
-			return false
-		}
-	}
-	return true
-}
-
-func copyBoolMap(src map[string]bool) map[string]bool {
-	dst := make(map[string]bool, len(src))
-	for k, v := range src {
-		dst[k] = v
-	}
-	return dst
-}
-
-func copyFloatMap(src map[string]float64) map[string]float64 {
-	dst := make(map[string]float64, len(src))
-	for k, v := range src {
-		dst[k] = v
-	}
-	return dst
 }

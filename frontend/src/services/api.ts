@@ -1,9 +1,11 @@
 import {
+  ExportCanvas,
   LoadProject,
   OpenModule,
   ResetDevice,
   SaveProject,
   SetComponentInput,
+  SetDirty,
   SetLauncherMode,
   SimGetSnapshot,
   SimPause,
@@ -21,6 +23,11 @@ export const api = {
     OpenModule(module) as unknown as Promise<Project>,
 
   setLauncherMode: (): Promise<void> => SetLauncherMode(),
+
+  setDirty: (dirty: boolean): Promise<void> => SetDirty(dirty),
+
+  exportCanvas: (format: 'png' | 'jpg' | 'pdf', dataUrl: string, width: number, height: number): Promise<string> =>
+    ExportCanvas(format, dataUrl, width, height),
 
   saveProject: (project: Project): Promise<string> =>
     SaveProject(project as never),

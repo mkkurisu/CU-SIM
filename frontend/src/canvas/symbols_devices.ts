@@ -1,4 +1,4 @@
-import type { SymbolStandard } from '../types/circuit';
+import type { Component, SymbolStandard } from '../types/circuit';
 
 export function drawUprightText(
   ctx: CanvasRenderingContext2D,
@@ -132,7 +132,8 @@ export function drawThermalRelay(
   heatPct: number,
   tripped: boolean,
   rot: number,
-  standard: SymbolStandard
+  standard: SymbolStandard,
+  isLight: boolean
 ): void {
   // Dashed boundary frame around all 3 thermal elements
   ctx.save();
@@ -173,7 +174,7 @@ export function drawThermalRelay(
     ctx.restore();
   }
 
-  // Heat gauge bar cleanly below dashed boundary (y=60)
+  // Heat gauge bar cleanly below dashed boundary (y=58) with °C mark at bottom-left
   const pct = Math.min(100, Math.max(0, heatPct)) / 100;
   ctx.save();
   ctx.fillStyle = '#0f172a';
@@ -186,9 +187,46 @@ export function drawThermalRelay(
   }
   ctx.restore();
 
+  drawUprightText(
+    ctx,
+    '°C',
+    -23,
+    65,
+    rot,
+    '700 9.5px "Segoe UI", sans-serif',
+    tripped ? '#ef4444' : isLight ? '#334155' : '#cbd5e1',
+    'right'
+  );
+
   if (tripped) {
-    drawUprightText(ctx, 'TRIP', 0, 75, rot, '700 10px Consolas, monospace', '#ef4444');
+    drawUprightText(ctx, 'TRIP', 0, 77, rot, '700 10px Consolas, monospace', '#ef4444');
   }
+}
+
+export function drawTextNote(
+  ctx: CanvasRenderingContext2D,
+  comp: Component,
+  isLight: boolean
+): void {
+  const rawText = String(comp.props?.text ?? comp.label ?? 'Metin');
+  const rawSize = Number(comp.props?.fontSize ?? 18);
+  const fontSize = Math.min(48, Math.max(10, Number.isFinite(rawSize) ? rawSize : 18));
+  const defaultColor = isLight ? '#0f172a' : '#f1f5f9';
+  const color = typeof comp.props?.color === 'string' && comp.props.color ? comp.props.color : defaultColor;
+  const lines = rawText.split(/\r?\n/);
+  const lineH = fontSize * 1.25;
+
+  ctx.save();
+  ctx.rotate((-comp.rotation * Math.PI) / 180);
+  ctx.fillStyle = color;
+  ctx.font = `600 ${fontSize}px "Segoe UI", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const startY = -((lines.length - 1) * lineH) / 2;
+  for (let i = 0; i < lines.length; i++) {
+    ctx.fillText(lines[i], 0, startY + i * lineH);
+  }
+  ctx.restore();
 }
 
 export function drawScopeProbe(

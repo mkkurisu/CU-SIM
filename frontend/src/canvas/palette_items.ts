@@ -2,7 +2,7 @@ import type { ModuleId, PaletteItem } from '../types/circuit';
 
 const EM_ALL: ModuleId[] = ['electromechanical', 'hybrid', 'tutorial'];
 const ELEC_ALL: ModuleId[] = ['electronics', 'hybrid', 'tutorial'];
-const ALL_MODS: ModuleId[] = ['electromechanical', 'electronics', 'plc', 'hybrid', 'tutorial'];
+const ALL_MODS: ModuleId[] = ['electromechanical', 'electronics', 'hybrid', 'tutorial'];
 
 const THREE_POLE_PINS = [
   { id: 'p1', name: '1', relX: -40, relY: -40 },
@@ -143,7 +143,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   },
   {
     type: 'motor_3ph', domain: 'electromechanical', category: 'active', modules: EM_ALL,
-    title: '3~ Asenkron Motor', subtitle: 'U1 / V1 / W1 (2.2 kW)', defaultLabel: 'M1',
+    title: '3~ Asenkron Motor', subtitle: 'U1 / V1 / W1 (2.2 kW)', defaultLabel: 'MO1',
     defaultProps: { nominalCurrent: 4.5, powerKw: 2.2, cosPhi: 0.85 },
     pins: [
       { id: 'p1', name: 'U1', relX: -40, relY: -40 },

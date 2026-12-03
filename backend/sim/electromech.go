@@ -112,6 +112,11 @@ func (e *ElectroState) Step(
 		}
 	}
 
+	if probeFault := validateScopeProbes(p, topo); probeFault != nil {
+		topo.ShortCircuit = probeFault
+		return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{})
+	}
+
 	needReEval := false
 	if dt > 0 && advanceTimerEntries(p, e.Timers, nextTimers, dt) {
 		needReEval = true

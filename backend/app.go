@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"strings"
 
 	"github.com/mkkurisu/cu-sim/backend/models"
 	"github.com/mkkurisu/cu-sim/backend/project"
@@ -15,6 +16,7 @@ type App struct {
 	sim            *sim.Controller
 	currentProject models.Project
 	activeModule   string
+	dirty          bool
 }
 
 // NewApp creates a new App instance with an initialized simulation controller.
@@ -41,9 +43,34 @@ func (a *App) Shutdown(ctx context.Context) {
 	a.sim.Stop()
 }
 
+// BeforeClose prompts for confirmation when there are unsaved canvas changes.
+func (a *App) BeforeClose(ctx context.Context) bool {
+	if !a.dirty {
+		return false
+	}
+	choice, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{
+		Type:          runtime.QuestionDialog,
+		Title:         "Kaydedilmemiş Değişiklikler",
+		Message:       "Kaydedilmemiş değişiklikleriniz var, çıkmak istediğinize emin misiniz?",
+		Buttons:       []string{"Evet", "Hayır"},
+		DefaultButton: "Hayır",
+		CancelButton:  "Hayır",
+	})
+	if err != nil {
+		return false
+	}
+	return choice != "Evet" && choice != "Yes"
+}
+
+// SetDirty marks whether the active workspace has unsaved modifications.
+func (a *App) SetDirty(dirty bool) {
+	a.dirty = dirty
+}
+
 // OpenModule unlocks window resizing, maximizes for workspace, and returns a new project.
 func (a *App) OpenModule(module string) models.Project {
 	a.activeModule = module
+	a.dirty = false
 	a.sim.Reset()
 	a.currentProject = models.NewEmptyProject(module)
 	a.sim.SetProject(a.currentProject)
@@ -62,6 +89,7 @@ func (a *App) OpenModule(module string) models.Project {
 // SetLauncherMode returns the window to 1024x600 without blocking Windows maximize.
 func (a *App) SetLauncherMode() {
 	a.activeModule = "launcher"
+	a.dirty = false
 	a.sim.Reset()
 	if a.ctx != nil {
 		runtime.WindowUnmaximise(a.ctx)
@@ -88,6 +116,7 @@ func (a *App) SaveProject(p models.Project) (string, error) {
 		return "", err
 	}
 	a.currentProject = p
+	a.dirty = false
 	a.sim.SetProject(p)
 	return path, nil
 }
@@ -108,9 +137,45 @@ func (a *App) LoadProject() (*models.Project, error) {
 		return nil, err
 	}
 	a.currentProject = loaded
+	a.dirty = false
 	a.sim.Reset()
 	a.sim.SetProject(loaded)
 	return &loaded, nil
+}
+
+// ExportCanvas saves a base64-encoded PNG or JPEG canvas snapshot as PNG, JPG, or PDF.
+func (a *App) ExportCanvas(format string, dataURL string, width int, height int) (string, error) {
+	ext := strings.ToLower(strings.TrimSpace(format))
+	filterLabel := "PNG Görseli (*.png)"
+	if ext == "jpg" {
+		filterLabel = "JPEG Görseli (*.jpg)"
+	} else if ext == "pdf" {
+		filterLabel = "PDF Belgesi (*.pdf)"
+	} else {
+		ext = "png"
+	}
+
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "Devreyi Dışa Aktar",
+		DefaultFilename: "devre." + ext,
+		Filters: []runtime.FileFilter{
+			{DisplayName: filterLabel, Pattern: "*." + ext},
+		},
+	})
+	if err != nil || path == "" {
+		return "", err
+	}
+	if !strings.HasSuffix(strings.ToLower(path), "."+ext) {
+		path += "." + ext
+	}
+	raw, err := project.DecodeDataURL(dataURL)
+	if err != nil {
+		return "", err
+	}
+	if err := project.ExportImageToPath(path, ext, raw, width, height); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // SyncProject updates the backend project state and returns the updated topology snapshot.

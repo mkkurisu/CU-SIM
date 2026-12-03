@@ -1,4 +1,4 @@
-import type { Wire } from '../types/circuit';
+import type { Rect, Wire } from '../types/circuit';
 import type { CanvasState } from './state';
 import type { Viewport } from './viewport';
 
@@ -92,6 +92,8 @@ export function drawHud(
       ? 'KİLİTLİ (ÇALIŞIYOR)'
       : state.tool === 'wire'
       ? 'KABLO'
+      : state.tool === 'text'
+      ? 'METİN'
       : 'SEÇİM';
   const text = `${modeLabel} | ${state.symbolStandard} | Zoom: ${zoomPct}% | X: ${snap.x} Y: ${snap.y}`;
 
@@ -102,5 +104,25 @@ export function drawHud(
   ctx.fillRect(width - w - 12, height - 32, w, 22);
   ctx.fillStyle = isLight ? '#334155' : '#94a3b8';
   ctx.fillText(text, width - w - 4, height - 17);
+  ctx.restore();
+}
+
+export function drawMarqueeRect(
+  ctx: CanvasRenderingContext2D,
+  r: Rect | null,
+  zoom: number
+): void {
+  if (!r) return;
+  ctx.save();
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 1.2 / zoom;
+  ctx.setLineDash([5 / zoom, 4 / zoom]);
+  const x = Math.min(r.x1, r.x2);
+  const y = Math.min(r.y1, r.y2);
+  const w = Math.abs(r.x2 - r.x1);
+  const h = Math.abs(r.y2 - r.y1);
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeRect(x, y, w, h);
   ctx.restore();
 }

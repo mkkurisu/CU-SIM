@@ -11,7 +11,14 @@ import type {
   ToolMode,
   Wire,
 } from '../types/circuit';
+import {
+  cloneClipboardToWorld,
+  createTextComponent,
+  getCompBounds,
+} from './state_helpers';
 import { distToWire, segmentIntersectsRect } from './wire_geometry';
+
+export { getCompBounds };
 
 export interface PinHit {
   component: Component;
@@ -46,6 +53,7 @@ export class CanvasState {
   pressedComponentId: string | null = null;
   mouseWorld: Point = { x: 0, y: 0 };
   clipboard: { components: Component[]; wires: Wire[] } | null = null;
+  isDirty = false;
   latestTick: TickSnapshot = {
     status: 'idle',
     tick: 0,
@@ -75,6 +83,7 @@ export class CanvasState {
     this.project = project;
     this.symbolStandard = project.meta.symbolStandard || 'ANSI';
     this.settings.standard = this.symbolStandard;
+    this.isDirty = false;
     this.clearSelection();
     this.marqueeRect = null;
     this.hoveredPin = null;
@@ -111,7 +120,7 @@ export class CanvasState {
 
     this.clearSelection();
     for (const c of this.project.components) {
-      const { halfW, halfH } = getCompBounds(c.type);
+      const { halfW, halfH } = getCompBounds(c);
       if (
         c.x + halfW >= minX &&
         c.x - halfW <= maxX &&
@@ -160,6 +169,14 @@ export class CanvasState {
     return comp;
   }
 
+  addTextNote(x: number, y: number): Component {
+    const id = `txt_${Date.now().toString(36)}_${this.nextId++}`;
+    const comp = createTextComponent(id, x, y, this.settings.theme === 'light');
+    this.project.components.push(comp);
+    this.selectSingleComponent(comp.id);
+    return comp;
+  }
+
   private pickInitialLabel(item: PaletteItem): string {
     if (item.fixedLabel) return item.defaultLabel;
     const targetCoils = COIL_MATCH_DEFAULTS[item.type];
@@ -201,34 +218,21 @@ export class CanvasState {
 
   pasteClipboard(targetWorld: Point): boolean {
     if (!this.clipboard) return false;
-    const xs: number[] = [];
-    const ys: number[] = [];
-    for (const c of this.clipboard.components) { xs.push(c.x); ys.push(c.y); }
-    for (const w of this.clipboard.wires) { xs.push(w.x1, w.x2); ys.push(w.y1, w.y2); }
-    if (xs.length === 0) return false;
-
-    const centerX = Math.round(((Math.min(...xs) + Math.max(...xs)) / 2) / 20) * 20;
-    const centerY = Math.round(((Math.min(...ys) + Math.max(...ys)) / 2) / 20) * 20;
-    const dx = targetWorld.x - centerX;
-    const dy = targetWorld.y - centerY;
-
+    const pasted = cloneClipboardToWorld(
+      this.clipboard,
+      this.project.components,
+      targetWorld,
+      () => this.nextId++
+    );
+    if (!pasted) return false;
     this.clearSelection();
-    for (const src of this.clipboard.components) {
-      const clone = structuredClone(src);
-      clone.id = `cmp_${Date.now().toString(36)}_${this.nextId++}`;
-      clone.x += dx;
-      clone.y += dy;
-      clone.pins = clone.pins.map((p, idx) => ({ ...p, nodeId: `n_${clone.id}_${idx}` }));
-      this.project.components.push(clone);
-      this.selectedComponentIds.add(clone.id);
+    for (const c of pasted.components) {
+      this.project.components.push(c);
+      this.selectedComponentIds.add(c.id);
     }
-    for (const srcW of this.clipboard.wires) {
-      const wClone: Wire = {
-        id: `w_${Date.now().toString(36)}_${this.nextId++}`,
-        x1: srcW.x1 + dx, y1: srcW.y1 + dy, x2: srcW.x2 + dx, y2: srcW.y2 + dy,
-      };
-      this.project.wires.push(wClone);
-      this.selectedWireIds.add(wClone.id);
+    for (const w of pasted.wires) {
+      this.project.wires.push(w);
+      this.selectedWireIds.add(w.id);
     }
     return true;
   }
@@ -270,7 +274,7 @@ export class CanvasState {
   findComponentAt(wx: number, wy: number): Component | null {
     for (let i = this.project.components.length - 1; i >= 0; i--) {
       const comp = this.project.components[i];
-      const { halfW, halfH } = getCompBounds(comp.type);
+      const { halfW, halfH } = getCompBounds(comp);
       if (Math.abs(wx - comp.x) <= halfW && Math.abs(wy - comp.y) <= halfH) return comp;
     }
     return null;
@@ -283,14 +287,4 @@ export class CanvasState {
     }
     return null;
   }
-}
-
-export function getCompBounds(type: string): { halfW: number; halfH: number } {
-  if (type === 'src_3ph') return { halfW: 56, halfH: 42 };
-  if (type === 'contact_3no' || type === 'contact_3nc' || type === 'motor_3ph' || type === 'thermal_relay' || type === 'fuse_3ph') {
-    return { halfW: 44, halfH: 54 };
-  }
-  if (type === 'jog_4pin' || type === 'jog_3pin') return { halfW: 44, halfH: 34 };
-  if (type === 'scope_probe' || type === 'scope_gnd') return { halfW: 20, halfH: 24 };
-  return { halfW: 44, halfH: 28 };
 }

@@ -75,6 +75,7 @@ func (m *MotorEngine) Step(
 		cosPhi := propFloat(c, "cosPhi", 0.85)
 		powerKw := propFloat(c, "powerKw", 2.2)
 		scaledIn := baseIn * (0.85 / cosPhi)
+		inrushMult := motorInrushMultiplier(powerKw)
 
 		// Compute effective line voltage factor (source RMS + any series starting resistor).
 		vFactor := sourceVoltage / 220.0
@@ -85,7 +86,7 @@ func (m *MotorEngine) Step(
 			}
 		}
 		if maxR > 0 {
-			zMotor := 220.0 / math.Max(1.0, scaledIn*6.5)
+			zMotor := 220.0 / math.Max(1.0, scaledIn*inrushMult)
 			vFactor *= zMotor / (zMotor + maxR)
 		}
 
@@ -94,15 +95,15 @@ func (m *MotorEngine) Step(
 		if len(phases) == 3 {
 			dir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
 			st.Direction = dir
+			// Evaluate current at current SpeedRatio first so step 1 exposes peak inrush to fuses.
+			slip := 1.0 - st.SpeedRatio
+			st.Current = scaledIn * (1.0 + (inrushMult-1.0)*slip*slip) * vFactor
 			if dt > 0 {
 				st.SpeedRatio += (dt / rampSec) * math.Max(0.25, vFactor)
 				if st.SpeedRatio > 1.0 {
 					st.SpeedRatio = 1.0
 				}
 			}
-			// Inrush ~6.5x nominal at SpeedRatio=0, settling smoothly to 1.0x nominal at SpeedRatio=1.
-			slip := 1.0 - st.SpeedRatio
-			st.Current = scaledIn * (1.0 + 5.5*slip*slip) * vFactor
 		} else if len(phases) == 2 {
 			// Phase loss: stalls / slows and draws heavy locked-rotor overcurrent.
 			st.Direction = 0
@@ -123,6 +124,12 @@ func (m *MotorEngine) Step(
 		currents[c.ID] = st.Current
 	}
 	return dirs, speeds, currents
+}
+
+func motorInrushMultiplier(powerKw float64) float64 {
+	// Scales linearly with kW from 5.0x (small motors) to 8.0x (heavy motors).
+	m := 5.0 + math.Max(0, powerKw-0.37)*0.205
+	return math.Min(8.0, math.Max(5.0, m))
 }
 
 func phaseSequenceDir(t0, t1, t2 string) int {

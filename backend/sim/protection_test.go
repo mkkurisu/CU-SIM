@@ -96,10 +96,13 @@ func TestThermalRelayVirtualHeatTripsAndResets(t *testing.T) {
 
 	c := NewController(nil)
 	c.SetProject(p)
-	c.SetSpeed(5.0) // 0.05s per step; (6/2)^2 - 1 = 8 => 8*25*0.05 = 10% heat per step => trips at 10 steps
+	c.SetSpeed(5.0) // 0.05s per step; Trip Class 10 trips on sustained 3x overload
 	var snap models.TickSnapshot
-	for i := 0; i < 12; i++ {
+	for i := 0; i < 400; i++ {
 		snap = c.Step()
+		if snap.TrippedDevices["fr1"] {
+			break
+		}
 	}
 	if !snap.TrippedDevices["fr1"] || !snap.ComponentStates["fr_nc"] {
 		t.Fatalf("expected thermal relay fr1 and auxiliary NC contact fr_nc tripped, got tripped=%+v states=%+v heat=%+v",
@@ -178,8 +181,11 @@ func TestFuse10ATripsOn15AMotorAndCCurveToleratesInrush(t *testing.T) {
 	c1.SetProject(buildMotorCircuit(10.0, "C", 6.0))
 	c1.SetSpeed(5.0)
 	var snap models.TickSnapshot
-	for i := 0; i < 30; i++ {
+	for i := 0; i < 1000; i++ {
 		snap = c1.Step()
+		if snap.TrippedDevices["f3"] {
+			break
+		}
 	}
 	if !snap.TrippedDevices["f3"] {
 		t.Fatalf("expected 10A fuse to trip on 15A motor, got tripped=%+v", snap.TrippedDevices)

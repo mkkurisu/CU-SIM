@@ -6,7 +6,7 @@ export type ModuleId =
   | 'tutorial';
 
 export type SymbolStandard = 'ANSI' | 'DIN' | 'IEC';
-export type ToolMode = 'select' | 'wire';
+export type ToolMode = 'select' | 'wire' | 'text';
 export type ThemeMode = 'dark' | 'light';
 export type Language = 'tr' | 'en';
 

@@ -46,7 +46,8 @@ func NewController(emitter Emitter) *Controller {
 
 // SetEmitter updates the event emitter callback.
 func (c *Controller) SetEmitter(emitter Emitter) {
-	c.mu.Lock(); defer c.mu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.emitter = emitter
 }
 
@@ -66,7 +67,9 @@ func (c *Controller) SetProject(p models.Project) models.TickSnapshot {
 	snap := c.snapshotLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
-	if shouldStop { c.stopLoop() }
+	if shouldStop {
+		c.stopLoop()
+	}
 	return snap
 }
 
@@ -83,7 +86,9 @@ func (c *Controller) SetComponentInput(id string, active bool) models.TickSnapsh
 	snap := c.snapshotLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
-	if shouldStop { c.stopLoop() }
+	if shouldStop {
+		c.stopLoop()
+	}
 	return snap
 }
 
@@ -279,19 +284,4 @@ func (c *Controller) emitLocked(snap models.TickSnapshot, force bool) {
 		c.lastEmit = now
 		c.emitter("sim:tick", snap)
 	}
-}
-
-func copyMap[V any](src map[string]V) map[string]V {
-	dst := make(map[string]V, len(src))
-	for k, v := range src {
-		dst[k] = v
-	}
-	return dst
-}
-
-func normalizeSpeed(speed float64) float64 {
-	if speed <= 0.15 { return 0.1 }
-	if speed <= 1.5 { return 1.0 }
-	if speed <= 3.5 { return 2.0 }
-	return 5.0
 }

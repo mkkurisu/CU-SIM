@@ -7,6 +7,8 @@ import { api } from './services/api';
 import type { AppSettings, ModuleId, Project, TickSnapshot } from './types/circuit';
 import { renderLauncher } from './ui/launcher';
 import { OscilloscopePanel } from './ui/oscilloscope';
+import { renderPlcPlaceholder } from './ui/plc_placeholder';
+import { showConfirmDialog } from './ui/dialogs';
 import { openPropertiesPopup } from './ui/properties';
 import { Sidebar } from './ui/sidebar';
 import { SimBar } from './ui/simbar';
@@ -44,6 +46,15 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
   if (activeCleanup) {
     activeCleanup();
     activeCleanup = null;
+  }
+
+  if (moduleId === 'plc') {
+    applyThemeAndAccent(savedSettings);
+    renderPlcPlaceholder(appRoot, async () => {
+      await api.setLauncherMode();
+      showLauncher();
+    });
+    return;
   }
 
   appRoot.innerHTML = `
@@ -99,12 +110,21 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
     }
   };
 
-  const syncToBackend = () => {
+  const markDirty = () => {
+    if (!state.isDirty) {
+      state.isDirty = true;
+      void api.setDirty(true);
+    }
+  };
+
+  const syncToBackend = (dirty = true) => {
+    if (dirty) markDirty();
     void api.syncProject(state.project).then(applySnapshot);
   };
 
   const interaction = new CanvasInteraction(canvasEl, viewport, state, {
-    onChange: syncToBackend,
+    onChange: () => syncToBackend(true),
+    onViewportChange: () => syncToBackend(false),
     onToolChange: () => simbar.setTool(state.tool),
     onComponentInput: (id, active) => {
       void api.setComponentInput(id, active).then(applySnapshot);
@@ -113,11 +133,29 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       void api.resetDevice(id).then(applySnapshot);
     },
     onEditComponent: (comp, cx, cy) => {
-      openPropertiesPopup(comp, cx, cy, state.symbolStandard, (updated) => {
+      openPropertiesPopup(comp, cx, cy, state.symbolStandard, state.project.components, (updated) => {
         comp.label = updated.label;
         comp.props = updated.props;
-        syncToBackend();
+        syncToBackend(true);
       });
+    },
+    onPlaceText: (comp, cx, cy) => {
+      openPropertiesPopup(
+        comp,
+        cx,
+        cy,
+        state.symbolStandard,
+        state.project.components,
+        (updated) => {
+          comp.label = updated.label;
+          comp.props = updated.props;
+          syncToBackend(true);
+        },
+        () => {
+          state.project.components = state.project.components.filter((c) => c.id !== comp.id);
+          state.clearSelection();
+        }
+      );
     },
   });
 
@@ -128,7 +166,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       const center = viewport.screenToWorld(hostSize.width / 2, hostSize.height / 2);
       const snapped = viewport.snapPoint(center.x, center.y);
       state.addComponent(item, snapped.x, snapped.y);
-      syncToBackend();
+      syncToBackend(true);
     },
     onSettingsChange: (next) => {
       savedSettings = { ...next };
@@ -138,7 +176,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       applyThemeAndAccent(next);
       simbar.setLanguage(next.language);
       simbar.updateSnapshot(state.latestTick);
-      syncToBackend();
+      syncToBackend(false);
     },
     onCollapseChange: () => {
       requestAnimationFrame(() => renderer.resizeNow());
@@ -147,6 +185,15 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
 
   simbar = new SimBar(simbarEl, moduleId, {
     onBackToLauncher: async () => {
+      if (state.isDirty) {
+        const confirmed = await showConfirmDialog(
+          'Kaydedilmemiş Değişiklikler',
+          'Kaydedilmemiş değişiklikleriniz var, çıkmak istediğinize emin misiniz?'
+        );
+        if (!confirmed) return;
+      }
+      state.isDirty = false;
+      await api.setDirty(false);
       await api.setLauncherMode();
       showLauncher();
     },
@@ -155,29 +202,44 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       state.wireStart = null;
       simbar.setTool(tool);
     },
-    onStart: async () => applySnapshot(await api.simStart()),
+    onStart: async () => {
+      state.clearSelection();
+      state.wireStart = null;
+      state.marqueeRect = null;
+      applySnapshot(await api.simStart());
+    },
     onPause: async () => applySnapshot(await api.simPause()),
     onStep: async () => applySnapshot(await api.simStep()),
     onReset: async () => applySnapshot(await api.simReset()),
     onSpeedChange: async (s) => applySnapshot(await api.simSetSpeed(s)),
     onRotate: () => {
-      if (state.latestTick.status !== 'running' && state.rotateSelected()) syncToBackend();
+      if (state.latestTick.status !== 'running' && state.rotateSelected()) syncToBackend(true);
     },
     onDelete: () => {
-      if (state.latestTick.status !== 'running' && state.deleteSelected()) syncToBackend();
+      if (state.latestTick.status !== 'running' && state.deleteSelected()) syncToBackend(true);
     },
     onSave: async () => {
-      await api.saveProject(state.project);
+      const savedPath = await api.saveProject(state.project);
+      if (savedPath) {
+        state.isDirty = false;
+        await api.setDirty(false);
+      }
     },
     onLoad: async () => {
       const loaded = await api.loadProject();
       if (!loaded) return;
       state.setProject(loaded);
+      await api.setDirty(false);
       viewport.loadState(loaded.viewport);
       savedSettings.standard = state.symbolStandard;
       state.settings.standard = state.symbolStandard;
       sidebar.setSettings(state.settings);
       applySnapshot(await api.simGetSnapshot());
+    },
+    onExport: async (format) => {
+      const captureFmt = format === 'png' ? 'png' : 'jpg';
+      const shot = renderer.captureExportImage(captureFmt);
+      await api.exportCanvas(format, shot.dataUrl, shot.width, shot.height);
     },
   });
 
@@ -190,6 +252,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
 
   activeCleanup = () => {
     unsubTick();
+    simbar.destroy();
     interaction.destroy();
     renderer.destroy();
   };
