@@ -9,6 +9,9 @@
 
 ```text
 Project_CU-SIM/
+├── .github/
+│   └── workflows/
+│       └── build.yml
 ├── .gitignore
 ├── LICENSE
 ├── PROJECT_STATE.md
