@@ -11,7 +11,7 @@ export function drawAnsiSymbol(
   comp: Component,
   extra: ExtraDrawState
 ): void {
-  if (drawCommonElement(ctx, comp, extra)) return;
+  if (drawCommonElement(ctx, comp, 'ANSI', extra)) return;
   const active = extra.active;
 
   switch (comp.type) {
@@ -119,23 +119,43 @@ function drawAnsiJog4(ctx: CanvasRenderingContext2D, pressed: boolean): void {
 }
 
 function drawAnsiJog3(ctx: CanvasRenderingContext2D, pressed: boolean): void {
-  ctx.beginPath();
-  ctx.moveTo(-40, 0);
-  ctx.lineTo(-14, 0);
-  ctx.moveTo(14, -20);
-  ctx.lineTo(40, -20);
-  ctx.moveTo(14, 20);
-  ctx.lineTo(40, 20);
-  ctx.stroke();
-  drawTerminalDot(ctx, -14, 0);
-  drawTerminalDot(ctx, 14, -20);
-  drawTerminalDot(ctx, 14, 20);
+  // Same vertical dual-contact body as JOG 4-pin, with internal left bridge & only 1 left COM pin (-40,-20)
+  ctx.save();
+  ctx.translate(0, -20);
+  drawAnsiNCButton(ctx, pressed);
+  ctx.restore();
 
   ctx.save();
-  ctx.strokeStyle = pressed ? '#22c55e' : '#38bdf8';
+  ctx.translate(0, 20);
+  // Draw lower NO contact without extending left terminal pin past x=-32
   ctx.beginPath();
-  ctx.moveTo(-14, 0);
-  ctx.lineTo(14, pressed ? 20 : -20);
+  ctx.moveTo(-32, 0);
+  ctx.lineTo(-14, 0);
+  ctx.moveTo(14, 0);
+  ctx.lineTo(40, 0);
+  ctx.stroke();
+  drawTerminalDot(ctx, -14, 0);
+  drawTerminalDot(ctx, 14, 0);
+  const barY = pressed ? -2 : -11;
+  if (pressed) ctx.strokeStyle = '#22c55e';
+  ctx.beginPath();
+  ctx.moveTo(-16, barY);
+  ctx.lineTo(16, barY);
+  ctx.moveTo(0, barY);
+  ctx.lineTo(0, barY - 12);
+  ctx.stroke();
+  ctx.restore();
+
+  // Internal left bridge & dashed vertical actuator tie
+  ctx.beginPath();
+  ctx.moveTo(-32, -20);
+  ctx.lineTo(-32, 20);
+  ctx.stroke();
+  ctx.save();
+  ctx.setLineDash([3, 2]);
+  ctx.beginPath();
+  ctx.moveTo(0, -18);
+  ctx.lineTo(0, 12);
   ctx.stroke();
   ctx.restore();
 }

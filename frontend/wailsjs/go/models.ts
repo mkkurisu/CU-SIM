@@ -225,6 +225,8 @@ export namespace models {
 	    wireTypes: Record<string, string>;
 	    componentStates: Record<string, boolean>;
 	    motorDirections: Record<string, number>;
+	    motorSpeeds: Record<string, number>;
+	    motorCurrents: Record<string, number>;
 	    timerProgress: Record<string, number>;
 	    thermalHeat: Record<string, number>;
 	    trippedDevices: Record<string, boolean>;
@@ -245,6 +247,8 @@ export namespace models {
 	        this.wireTypes = source["wireTypes"];
 	        this.componentStates = source["componentStates"];
 	        this.motorDirections = source["motorDirections"];
+	        this.motorSpeeds = source["motorSpeeds"];
+	        this.motorCurrents = source["motorCurrents"];
 	        this.timerProgress = source["timerProgress"];
 	        this.thermalHeat = source["thermalHeat"];
 	        this.trippedDevices = source["trippedDevices"];

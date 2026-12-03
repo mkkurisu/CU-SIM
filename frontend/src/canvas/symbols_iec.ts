@@ -11,7 +11,7 @@ export function drawIecSymbol(
   comp: Component,
   extra: ExtraDrawState
 ): void {
-  if (drawCommonElement(ctx, comp, extra)) return;
+  if (drawCommonElement(ctx, comp, 'IEC', extra)) return;
   const active = extra.active;
 
   switch (comp.type) {
@@ -130,21 +130,29 @@ function drawIecJog4(ctx: CanvasRenderingContext2D, pressed: boolean): void {
 }
 
 function drawIecJog3(ctx: CanvasRenderingContext2D, pressed: boolean): void {
-  ctx.beginPath();
-  ctx.moveTo(-40, 0);
-  ctx.lineTo(-14, 0);
-  ctx.moveTo(14, -20);
-  ctx.lineTo(40, -20);
-  ctx.moveTo(14, 20);
-  ctx.lineTo(40, 20);
-  ctx.stroke();
   ctx.save();
-  ctx.strokeStyle = pressed ? '#22c55e' : '#38bdf8';
+  ctx.translate(0, -20);
+  drawIecNC(ctx, pressed, true);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(0, 20);
   ctx.beginPath();
-  ctx.moveTo(-14, 0);
-  ctx.lineTo(14, pressed ? 20 : -20);
+  ctx.moveTo(-32, 0);
+  ctx.lineTo(-14, 0);
+  ctx.moveTo(14, 0);
+  ctx.lineTo(40, 0);
+  ctx.stroke();
+  if (pressed) ctx.strokeStyle = '#22c55e';
+  ctx.beginPath();
+  if (pressed) { ctx.moveTo(-14, 0); ctx.lineTo(14, 0); }
+  else { ctx.moveTo(-14, 0); ctx.lineTo(12, -11); }
   ctx.stroke();
   ctx.restore();
+
+  ctx.beginPath();
+  ctx.moveTo(-32, -20);
+  ctx.lineTo(-32, 20);
+  ctx.stroke();
 }
 
 function drawIecPushHead(ctx: CanvasRenderingContext2D, bladeY: number): void {

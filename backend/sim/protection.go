@@ -1,12 +1,18 @@
 package sim
 
-import "github.com/mkkurisu/cu-sim/backend/models"
+import (
+	"fmt"
 
-// ProtectionState tracks fuse trip flags and thermal relay virtualHeat values.
+	"github.com/mkkurisu/cu-sim/backend/models"
+)
+
+// ProtectionState tracks fuse heat/trips and thermal relay virtualHeat values.
 type ProtectionState struct {
-	ThermalHeat   map[string]float64 // component ID -> 0..100 heat %
+	ThermalHeat   map[string]float64 // thermal relay ID -> 0..100 heat %
+	FuseHeat      map[string]float64 // fuse / fuse_3ph ID -> 0..100 heat %
 	Tripped       map[string]bool    // component ID -> tripped state
 	TrippedLabels map[string]bool    // thermal relay label -> tripped state
+	CriticalFault string             // set when short-circuit current exceeds Icn
 }
 
 // NewProtectionState initializes empty protection state maps.
@@ -16,17 +22,21 @@ func NewProtectionState() *ProtectionState {
 	return ps
 }
 
-// Reset clears all fuse trips and thermal virtualHeat values.
+// Reset clears all fuse trips, fuse heat, and thermal virtualHeat values.
 func (ps *ProtectionState) Reset() {
 	ps.ThermalHeat = make(map[string]float64)
+	ps.FuseHeat = make(map[string]float64)
 	ps.Tripped = make(map[string]bool)
 	ps.TrippedLabels = make(map[string]bool)
+	ps.CriticalFault = ""
 }
 
 // ResetDevice resets a single fuse or thermal relay by ID (and label if thermal).
 func (ps *ProtectionState) ResetDevice(p models.Project, id string) {
 	delete(ps.Tripped, id)
 	ps.ThermalHeat[id] = 0
+	ps.FuseHeat[id] = 0
+	ps.CriticalFault = ""
 	for _, c := range p.Components {
 		if c.ID == id && c.Type == "thermal_relay" {
 			delete(ps.TrippedLabels, c.Label)
@@ -34,24 +44,81 @@ func (ps *ProtectionState) ResetDevice(p models.Project, id string) {
 	}
 }
 
-func (ps *ProtectionState) evaluate(p models.Project, topo TopologyResult, dt float64) bool {
+func (ps *ProtectionState) evaluate(
+	p models.Project,
+	topo TopologyResult,
+	motorCurrents map[string]float64,
+	dt float64,
+) bool {
 	changed := false
-	motorCurrents := computeMotorCurrents(p, topo)
 	rootCurrent := buildRootLoadCurrents(p, topo, motorCurrents)
 
-	// Check fuses: trip on short circuit or overcurrent (> 1.5 * ratedCurrent)
+	// Check single & 3-pole fuses (IEC/EN 60898-1 curves B/L vs C/G and Icn limit)
 	for _, c := range p.Components {
-		if c.Type != "fuse" || ps.Tripped[c.ID] {
+		if (c.Type != "fuse" && c.Type != "fuse_3ph") || ps.Tripped[c.ID] {
 			continue
 		}
 		roots := topo.PinRoots[c.ID]
 		rated := propFloat(c, "ratedCurrent", 10.0)
+		curve := propStr(c, "curve", "B")
+		icnKa := propFloat(c, "icnKa", 6.0)
+
+		shorted := false
 		for _, r := range roots {
-			if topo.ShortRoots[r] || rootCurrent[r] > rated*1.5 {
-				ps.Tripped[c.ID] = true
-				changed = true
+			if topo.ShortRoots[r] {
+				shorted = true
 				break
 			}
+		}
+		if shorted {
+			faultKa := 3.5
+			if c.Type == "fuse_3ph" {
+				faultKa = 7.5
+			}
+			ps.Tripped[c.ID] = true
+			ps.FuseHeat[c.ID] = 100
+			if faultKa > icnKa {
+				ps.CriticalFault = fmt.Sprintf(
+					"KRİTİK KISA DEVRE! Kısa devre akımı (%.1f kA) sigorta kesme kapasitesini (Icn = %.1f kA) aştı!",
+					faultKa, icnKa,
+				)
+			}
+			changed = true
+			continue
+		}
+
+		cur := maxPinRootCurrent(roots, rootCurrent)
+		magMult := 4.0
+		heatGain := 18.0
+		if curve == "C" || curve == "G" {
+			magMult = 8.0
+			heatGain = 2.2
+		}
+
+		if cur >= rated*magMult {
+			ps.Tripped[c.ID] = true
+			ps.FuseHeat[c.ID] = 100
+			changed = true
+			continue
+		}
+
+		if dt > 0 {
+			fHeat := ps.FuseHeat[c.ID]
+			if cur > rated*1.13 {
+				ratio := cur / rated
+				fHeat += (ratio*ratio - 1.0) * heatGain * dt
+			} else {
+				fHeat -= 30.0 * dt
+			}
+			if fHeat < 0 {
+				fHeat = 0
+			}
+			if fHeat >= 100 {
+				fHeat = 100
+				ps.Tripped[c.ID] = true
+				changed = true
+			}
+			ps.FuseHeat[c.ID] = fHeat
 		}
 	}
 
@@ -61,7 +128,7 @@ func (ps *ProtectionState) evaluate(p models.Project, topo TopologyResult, dt fl
 			continue
 		}
 		inRated := propFloat(c, "nominalCurrent", 4.5)
-		cur := maxThermalRelayCurrent(topo.PinRoots[c.ID], rootCurrent)
+		cur := maxPinRootCurrent(topo.PinRoots[c.ID], rootCurrent)
 		heat := ps.ThermalHeat[c.ID]
 
 		if dt > 0 && !ps.Tripped[c.ID] {
@@ -84,37 +151,6 @@ func (ps *ProtectionState) evaluate(p models.Project, topo TopologyResult, dt fl
 		}
 	}
 	return changed
-}
-
-func computeMotorCurrents(p models.Project, topo TopologyResult) map[string]float64 {
-	currents := make(map[string]float64)
-	for _, c := range p.Components {
-		if c.Type != "motor_3ph" {
-			continue
-		}
-		pinTags := topo.PinNetTags[c.ID]
-		if len(pinTags) < 3 {
-			continue
-		}
-		phases := map[string]bool{}
-		for i := 0; i < 3; i++ {
-			t := singleTag(pinTags[i])
-			if isPhaseTag(t) {
-				phases[t] = true
-			}
-		}
-		baseIn := propFloat(c, "nominalCurrent", 4.5)
-		cosPhi := propFloat(c, "cosPhi", 0.85)
-		scaledIn := baseIn * (0.85 / cosPhi)
-
-		if len(phases) == 3 {
-			currents[c.ID] = scaledIn
-		} else if len(phases) == 2 {
-			// Phase loss / single-phasing draws heavy overcurrent
-			currents[c.ID] = scaledIn * 1.75
-		}
-	}
-	return currents
 }
 
 func buildRootLoadCurrents(
@@ -163,7 +199,7 @@ func singleTag(tags map[string]bool) string {
 	return ""
 }
 
-func maxThermalRelayCurrent(pinRoots []int, rootCurrent map[int]float64) float64 {
+func maxPinRootCurrent(pinRoots []int, rootCurrent map[int]float64) float64 {
 	maxCur := 0.0
 	for _, r := range pinRoots {
 		if cur := rootCurrent[r]; cur > maxCur {
@@ -178,6 +214,17 @@ func propFloat(c models.Component, key string, fallback float64) float64 {
 		if v, ok := c.Props[key]; ok {
 			if f, ok := v.(float64); ok && f > 0 {
 				return f
+			}
+		}
+	}
+	return fallback
+}
+
+func propStr(c models.Component, key string, fallback string) string {
+	if c.Props != nil {
+		if v, ok := c.Props[key]; ok {
+			if s, ok := v.(string); ok && s != "" {
+				return s
 			}
 		}
 	}
@@ -218,25 +265,6 @@ func computeActiveWires(p models.Project, topo TopologyResult) map[string]int {
 		}
 	}
 	return active
-}
-
-func computeMotorDirections(p models.Project, topo TopologyResult) map[string]int {
-	dirs := make(map[string]int)
-	for _, c := range p.Components {
-		if c.Type != "motor_3ph" || len(topo.PinNetTags[c.ID]) < 3 {
-			continue
-		}
-		pt := topo.PinNetTags[c.ID]
-		switch singleTag(pt[0]) + "-" + singleTag(pt[1]) + "-" + singleTag(pt[2]) {
-		case "L1-L2-L3", "L2-L3-L1", "L3-L1-L2":
-			dirs[c.ID] = 1
-		case "L1-L3-L2", "L3-L2-L1", "L2-L1-L3":
-			dirs[c.ID] = -1
-		default:
-			dirs[c.ID] = 0
-		}
-	}
-	return dirs
 }
 
 func boolMapsEqual(a, b map[string]bool) bool {

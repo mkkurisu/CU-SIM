@@ -133,3 +133,105 @@ func TestFuseBlowsOnShortCircuitAndResets(t *testing.T) {
 	}
 	c.Stop()
 }
+
+func TestFuse10ATripsOn15AMotorAndCCurveToleratesInrush(t *testing.T) {
+	buildMotorCircuit := func(rated float64, curve string, icnKa float64) models.Project {
+		p := models.NewEmptyProject("electromechanical")
+		p.Components = []models.Component{
+			makeComp("q1", "src_3ph", 0, 0, []models.Pin{
+				{ID: "p1", Name: "L1", RelX: -40, RelY: 40},
+				{ID: "p2", Name: "L2", RelX: 0, RelY: 40},
+				{ID: "p3", Name: "L3", RelX: 40, RelY: 40},
+			}),
+			{
+				ID: "f3", Type: "fuse_3ph", Label: "F1", X: 0, Y: 100,
+				Props: map[string]any{"ratedCurrent": rated, "curve": curve, "icnKa": icnKa},
+				Pins: []models.Pin{
+					{ID: "p1", Name: "1", RelX: -40, RelY: -40}, {ID: "p2", Name: "2", RelX: -40, RelY: 40},
+					{ID: "p3", Name: "3", RelX: 0, RelY: -40}, {ID: "p4", Name: "4", RelX: 0, RelY: 40},
+					{ID: "p5", Name: "5", RelX: 40, RelY: -40}, {ID: "p6", Name: "6", RelX: 40, RelY: 40},
+				},
+			},
+			{
+				ID: "m1", Type: "motor_3ph", Label: "M1", X: 0, Y: 200,
+				Props: map[string]any{"nominalCurrent": 15.0, "powerKw": 2.2, "cosPhi": 0.85},
+				Pins: []models.Pin{
+					{ID: "p1", Name: "U1", RelX: -40, RelY: -40},
+					{ID: "p2", Name: "V1", RelX: 0, RelY: -40},
+					{ID: "p3", Name: "W1", RelX: 40, RelY: -40},
+				},
+			},
+		}
+		p.Wires = []models.Wire{
+			{ID: "w1", X1: -40, Y1: 40, X2: -40, Y2: 60},
+			{ID: "w2", X1: 0, Y1: 40, X2: 0, Y2: 60},
+			{ID: "w3", X1: 40, Y1: 40, X2: 40, Y2: 60},
+			{ID: "w4", X1: -40, Y1: 140, X2: -40, Y2: 160},
+			{ID: "w5", X1: 0, Y1: 140, X2: 0, Y2: 160},
+			{ID: "w6", X1: 40, Y1: 140, X2: 40, Y2: 160},
+		}
+		return p
+	}
+
+	// 10A C-curve fuse with 15A motor MUST trip reliably (fixes 10A vs 15A bug)
+	c1 := NewController(nil)
+	c1.SetProject(buildMotorCircuit(10.0, "C", 6.0))
+	c1.SetSpeed(5.0)
+	var snap models.TickSnapshot
+	for i := 0; i < 30; i++ {
+		snap = c1.Step()
+	}
+	if !snap.TrippedDevices["f3"] {
+		t.Fatalf("expected 10A fuse to trip on 15A motor, got tripped=%+v", snap.TrippedDevices)
+	}
+
+	// 16A C-curve fuse MUST tolerate 15A motor startup inrush and settle to ~15A at SpeedRatio=1
+	c2 := NewController(nil)
+	c2.SetProject(buildMotorCircuit(16.0, "C", 6.0))
+	c2.SetSpeed(5.0)
+	firstSnap := c2.Step()
+	if firstSnap.MotorCurrents["m1"] < 60.0 {
+		t.Fatalf("expected motor startup inrush >= 60A for 15A motor, got %v", firstSnap.MotorCurrents["m1"])
+	}
+	for i := 0; i < 30; i++ {
+		snap = c2.Step()
+	}
+	if snap.TrippedDevices["f3"] {
+		t.Fatalf("expected 16A C-curve fuse to survive 15A motor startup, got tripped")
+	}
+	if snap.MotorSpeeds["m1"] < 0.99 || snap.MotorCurrents["m1"] > 16.0 {
+		t.Fatalf("expected motor at full speed (~15A), got speed=%v cur=%v", snap.MotorSpeeds["m1"], snap.MotorCurrents["m1"])
+	}
+}
+
+func TestFuseExceedingIcnTriggersCriticalShortAlert(t *testing.T) {
+	p := models.NewEmptyProject("electromechanical")
+	p.Components = []models.Component{
+		makeComp("q1", "src_3ph", 0, 0, []models.Pin{
+			{ID: "p1", Name: "L1", RelX: -40, RelY: 40},
+			{ID: "p2", Name: "L2", RelX: 0, RelY: 40},
+			{ID: "p3", Name: "L3", RelX: 40, RelY: 40},
+		}),
+		{
+			ID: "f3", Type: "fuse_3ph", Label: "F1", X: 0, Y: 100,
+			Props: map[string]any{"ratedCurrent": 16.0, "curve": "C", "icnKa": 6.0},
+			Pins: []models.Pin{
+				{ID: "p1", Name: "1", RelX: -40, RelY: -40}, {ID: "p2", Name: "2", RelX: -40, RelY: 40},
+				{ID: "p3", Name: "3", RelX: 0, RelY: -40}, {ID: "p4", Name: "4", RelX: 0, RelY: 40},
+				{ID: "p5", Name: "5", RelX: 40, RelY: -40}, {ID: "p6", Name: "6", RelX: 40, RelY: 40},
+			},
+		},
+	}
+	p.Wires = []models.Wire{
+		{ID: "w1", X1: -40, Y1: 40, X2: -40, Y2: 60},
+		{ID: "w2", X1: 0, Y1: 40, X2: 0, Y2: 60},
+		{ID: "w_short", X1: -40, Y1: 140, X2: 0, Y2: 140},
+	}
+	c := NewController(nil)
+	c.SetProject(p)
+	snap := c.Start()
+	if snap.ShortCircuit == nil || !snap.ShortCircuit.Active {
+		t.Fatalf("expected critical short-circuit alert when 3ph fault (7.5 kA) > Icn (6.0 kA)")
+	}
+	c.Stop()
+}

@@ -13,7 +13,7 @@ export interface InteractionCallbacks {
 }
 
 const INTERACTIVE_BUTTONS = new Set(['push_button', 'push_button_nc', 'jog_4pin', 'jog_3pin']);
-const RESETTABLE_DEVICES = new Set(['fuse', 'thermal_relay']);
+const RESETTABLE_DEVICES = new Set(['fuse', 'fuse_3ph', 'thermal_relay']);
 
 export class CanvasInteraction {
   private canvas: HTMLCanvasElement;
@@ -144,17 +144,10 @@ export class CanvasInteraction {
     this.state.marqueeRect = { x1: world.x, y1: world.y, x2: world.x, y2: world.y };
   };
 
+  // Drag-only wiring: wire starts on mousedown and commits only if dragged >= 10px.
   private handleWireMouseDown(snapped: Point): void {
-    if (!this.state.wireStart) {
-      this.state.wireStart = snapped;
-      this.wireDragStart = snapped;
-      return;
-    }
-    const end = constrainOrthogonal(this.state.wireStart, snapped);
-    const created = this.state.addWireSegment(this.state.wireStart.x, this.state.wireStart.y, end.x, end.y);
-    this.state.wireStart = end;
-    this.wireDragStart = null;
-    if (created) this.callbacks.onChange();
+    this.state.wireStart = snapped;
+    this.wireDragStart = snapped;
   }
 
   private startBulkDrag(world: Point): void {
@@ -224,15 +217,15 @@ export class CanvasInteraction {
       this.dragWireOrigin.clear();
       this.callbacks.onChange();
     }
-    if (this.state.tool === 'wire' && this.wireDragStart && this.state.wireStart) {
+    if (this.state.tool === 'wire' && this.wireDragStart) {
       const { sx, sy } = this.getCanvasCoords(e);
       const snapped = this.viewport.snapPoint(...Object.values(this.viewport.screenToWorld(sx, sy)) as [number, number]);
       const end = constrainOrthogonal(this.wireDragStart, snapped);
       if (Math.hypot(end.x - this.wireDragStart.x, end.y - this.wireDragStart.y) >= 10) {
         const created = this.state.addWireSegment(this.wireDragStart.x, this.wireDragStart.y, end.x, end.y);
-        this.state.wireStart = null;
         if (created) this.callbacks.onChange();
       }
+      this.state.wireStart = null;
       this.wireDragStart = null;
     }
   };
@@ -271,7 +264,8 @@ export class CanvasInteraction {
 
     if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')) this.state.copySelected();
     else if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V')) {
-      if (this.state.pasteClipboard()) this.callbacks.onChange();
+      const target = this.viewport.snapPoint(this.state.mouseWorld.x, this.state.mouseWorld.y);
+      if (this.state.pasteClipboard(target)) this.callbacks.onChange();
     } else if (e.key === 'w' || e.key === 'W') {
       this.state.tool = this.state.tool === 'wire' ? 'select' : 'wire';
       this.state.wireStart = null;

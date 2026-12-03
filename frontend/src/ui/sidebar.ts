@@ -3,12 +3,26 @@ import { t } from '../i18n';
 import type {
   AppSettings,
   Language,
+  ModuleId,
+  PaletteCategory,
   PaletteItem,
   SymbolStandard,
   ThemeMode,
 } from '../types/circuit';
 
 const ACCENTS = ['#38bdf8', '#10b981', '#f59e0b', '#a855f7', '#ef4444'];
+
+const CATEGORIES: Array<{ id: PaletteCategory; label: string }> = [
+  { id: 'all', label: 'Tümü' },
+  { id: 'sources', label: 'Güç Kaynakları' },
+  { id: 'buttons', label: 'Butonlar' },
+  { id: 'coils', label: 'Bobinler' },
+  { id: 'contacts', label: 'Kontaklar' },
+  { id: 'protection', label: 'Koruma' },
+  { id: 'passive', label: 'Pasif Elemanlar' },
+  { id: 'active', label: 'Aktif Elemanlar' },
+  { id: 'measurement', label: 'Ölçüm Elemanları' },
+];
 
 export interface SidebarCallbacks {
   onQuickAdd: (item: PaletteItem) => void;
@@ -19,18 +33,23 @@ export interface SidebarCallbacks {
 export class Sidebar {
   private root: HTMLElement;
   private expandBtn: HTMLButtonElement;
+  private moduleId: ModuleId;
   private settings: AppSettings;
   private callbacks: SidebarCallbacks;
   private activeTab: 'palette' | 'settings' = 'palette';
+  private searchQuery = '';
+  private category: PaletteCategory = 'all';
 
   constructor(
     root: HTMLElement,
     expandBtn: HTMLButtonElement,
+    moduleId: ModuleId,
     initialSettings: AppSettings,
     callbacks: SidebarCallbacks
   ) {
     this.root = root;
     this.expandBtn = expandBtn;
+    this.moduleId = moduleId;
     this.settings = { ...initialSettings };
     this.callbacks = callbacks;
 
@@ -74,46 +93,76 @@ export class Sidebar {
       this.activeTab = 'settings';
       this.render();
     });
-    this.root.querySelector('#btn-collapse')?.addEventListener('click', () => {
-      this.setCollapsed(true);
-    });
+    this.root.querySelector('#btn-collapse')?.addEventListener('click', () => this.setCollapsed(true));
 
     const body = this.root.querySelector('#sidebar-body') as HTMLElement;
-    if (this.activeTab === 'palette') {
-      this.renderPaletteTab(body);
-    } else {
-      this.renderSettingsTab(body);
-    }
+    if (this.activeTab === 'palette') this.renderPaletteTab(body);
+    else this.renderSettingsTab(body);
   }
 
   private renderPaletteTab(body: HTMLElement): void {
+    const filters = document.createElement('div');
+    filters.className = 'palette-filters';
+    filters.innerHTML = `
+      <input class="props-input" id="palette-search" type="text" placeholder="Eleman ara..." value="${this.searchQuery}" />
+      <select class="sim-select" id="palette-cat">
+        ${CATEGORIES.map(
+          (c) => `<option value="${c.id}" ${this.category === c.id ? 'selected' : ''}>${c.label}</option>`
+        ).join('')}
+      </select>
+    `;
+    body.appendChild(filters);
+
     const list = document.createElement('div');
     list.className = 'palette-list';
-
-    for (const item of PALETTE_ITEMS) {
-      const el = document.createElement('div');
-      el.className = 'palette-item';
-      el.draggable = true;
-      el.innerHTML = `
-        <div class="palette-item-title">${item.title}</div>
-        <div class="palette-item-sub">${item.subtitle}</div>
-      `;
-      el.addEventListener('dragstart', (e) => {
-        e.dataTransfer?.setData('text/plain', item.type);
-      });
-      el.addEventListener('dblclick', () => this.callbacks.onQuickAdd(item));
-      list.appendChild(el);
-    }
     body.appendChild(list);
+
+    const renderList = () => {
+      list.innerHTML = '';
+      const q = this.searchQuery.trim().toLowerCase();
+      const filtered = PALETTE_ITEMS.filter((item) => {
+        if (!item.modules.includes(this.moduleId)) return false;
+        if (this.category !== 'all' && item.category !== this.category) return false;
+        if (q && !item.title.toLowerCase().includes(q) && !item.subtitle.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        list.innerHTML = '<div class="palette-empty">Bu modül/filtrede eleman bulunamadı.</div>';
+        return;
+      }
+
+      for (const item of filtered) {
+        const el = document.createElement('div');
+        el.className = 'palette-item';
+        el.draggable = true;
+        el.innerHTML = `
+          <div class="palette-item-title">${item.title}</div>
+          <div class="palette-item-sub">${item.subtitle}</div>
+        `;
+        el.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/plain', item.type));
+        el.addEventListener('dblclick', () => this.callbacks.onQuickAdd(item));
+        list.appendChild(el);
+      }
+    };
+
+    filters.querySelector('#palette-search')?.addEventListener('input', (e) => {
+      this.searchQuery = (e.target as HTMLInputElement).value;
+      renderList();
+    });
+    filters.querySelector('#palette-cat')?.addEventListener('change', (e) => {
+      this.category = (e.target as HTMLSelectElement).value as PaletteCategory;
+      renderList();
+    });
+
+    renderList();
 
     const hints = document.createElement('div');
     hints.className = 'palette-hints';
     hints.innerHTML = `
-      <div><strong>W / Kablo:</strong> Dik kablo çiz</div>
+      <div><strong>W / Sürükle:</strong> Kablo çiz</div>
       <div><strong>Orta Tık / Space:</strong> Kaydır (Pan)</div>
-      <div><strong>Sağ Tık (Eleman):</strong> Özellikler</div>
-      <div><strong>Ctrl+C / V:</strong> Kopyala / Yapıştır</div>
-      <div><strong>R / Del / ESC:</strong> Döndür / Sil / Seçim</div>
+      <div><strong>Sağ Tık:</strong> Özellikler • <strong>Ctrl+V:</strong> İmlece Yapıştır</div>
     `;
     body.appendChild(hints);
   }
@@ -130,7 +179,6 @@ export class Sidebar {
             <option value="IEC" ${this.settings.standard === 'IEC' ? 'selected' : ''}>Uluslararası (IEC)</option>
           </select>
         </div>
-
         <div class="settings-group">
           <label>${labels.langTitle}</label>
           <select class="sim-select" id="set-lang">
@@ -138,7 +186,6 @@ export class Sidebar {
             <option value="en" ${this.settings.language === 'en' ? 'selected' : ''}>English</option>
           </select>
         </div>
-
         <div class="settings-group">
           <label>${labels.themeTitle}</label>
           <select class="sim-select" id="set-theme">
@@ -146,18 +193,14 @@ export class Sidebar {
             <option value="light" ${this.settings.theme === 'light' ? 'selected' : ''}>${labels.lightTheme}</option>
           </select>
         </div>
-
         <div class="settings-group">
           <label>${labels.accentTitle}</label>
           <div class="accent-swatches">
             ${ACCENTS.map(
-              (c) => `
-              <button class="accent-swatch ${this.settings.accent === c ? 'active' : ''}"
-                data-accent="${c}" style="background:${c}"></button>`
+              (c) => `<button class="accent-swatch ${this.settings.accent === c ? 'active' : ''}" data-accent="${c}" style="background:${c}"></button>`
             ).join('')}
           </div>
         </div>
-
         <label class="settings-toggle">
           <input type="checkbox" id="set-flow" ${this.settings.showCurrentFlow ? 'checked' : ''} />
           <span>${labels.currentFlow}</span>

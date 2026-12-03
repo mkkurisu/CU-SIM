@@ -26,6 +26,8 @@ export interface SimBarActions {
 export class SimBar {
   private telemetryEl: HTMLElement;
   private speedSelect: HTMLSelectElement;
+  private btnStart: HTMLButtonElement;
+  private btnPause: HTMLButtonElement;
   private btnSelect: HTMLButtonElement;
   private btnWire: HTMLButtonElement;
   private lang: Language = 'tr';
@@ -67,6 +69,8 @@ export class SimBar {
 
     this.telemetryEl = container.querySelector('#sim-telemetry') as HTMLElement;
     this.speedSelect = container.querySelector('#sel-speed') as HTMLSelectElement;
+    this.btnStart = container.querySelector('#btn-start') as HTMLButtonElement;
+    this.btnPause = container.querySelector('#btn-pause') as HTMLButtonElement;
     this.btnSelect = container.querySelector('#btn-tool-select') as HTMLButtonElement;
     this.btnWire = container.querySelector('#btn-tool-wire') as HTMLButtonElement;
 
@@ -109,5 +113,7 @@ export class SimBar {
     this.telemetryEl.textContent = `${statusLabel} | T:${snap.tick} | ${snap.simTime.toFixed(dec)}s`;
     this.telemetryEl.classList.toggle('running', snap.status === 'running');
     this.telemetryEl.classList.toggle('error', snap.status === 'error');
+    this.btnStart.classList.toggle('btn-primary', snap.status !== 'running');
+    this.btnPause.classList.toggle('btn-pause-active', snap.status === 'running');
   }
 }

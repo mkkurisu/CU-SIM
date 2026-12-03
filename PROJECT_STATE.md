@@ -1,7 +1,7 @@
 # ÇÜ-SİM — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2 TAMAMLANDI (Ortak Co-Simulation Motoru, Elektromekanik Koruma, Dinamik Sol Panel & Ayarlar, Tüm Hata Düzeltmeleri)  
-**Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (MNA Çözücü) ve Sanal Osiloskop
+**Güncel Durum:** FAZ 2.2 FİNAL TAMAMLANDI (IEC 60898-1 Sigorta Eğrileri & Icn, 3~ Motor Kalkış Akımı & Yörünge Animasyonu, Modül İzolasyonu, Arama/Kategori, Alt Osiloskop Çubuğu)  
+**Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (MNA Çözücü) ve Canlı Sanal Osiloskop Dalga Formları
 
 ---
 
@@ -34,6 +34,7 @@ Project_CU-SIM/
 │       ├── controller_test.go
 │       ├── electromech.go
 │       ├── electromech_test.go
+│       ├── motor.go
 │       ├── protection.go
 │       ├── protection_test.go
 │       ├── timers.go
@@ -71,6 +72,7 @@ Project_CU-SIM/
         │   └── circuit.ts
         └── ui/
             ├── launcher.ts
+            ├── oscilloscope.ts
             ├── properties.ts
             ├── sidebar.ts
             └── simbar.ts
@@ -99,14 +101,16 @@ Project_CU-SIM/
   "components": [
     {
       "id": "cmp_1",
-      "type": "thermal_relay",
+      "type": "fuse_3ph",
       "domain": "electromechanical",
-      "label": "FR1",
+      "label": "F1",
       "x": 120,
       "y": 100,
       "rotation": 0,
       "props": {
-        "nominalCurrent": 4.5
+        "ratedCurrent": 16,
+        "curve": "C",
+        "icnKa": 6
       },
       "pins": [
         {
@@ -137,12 +141,8 @@ Project_CU-SIM/
 
 ---
 
-## 3. FAZ 2 Tamamlanan Tüm Özellikler
-- **Koruma, Motor ve Sinyal Elemanları (`protection.go`, `electromech.go`):**
-  - **Termik Röle (`virtualHeat`):** Nominal akım (`In`) aşıldığında $I^2$ ile orantılı ısınma, normal/düşük akımda soğuma, %100 eşiğinde açma (`tripped`) ve aynı `label`'lı yardımcı kontakları (`95-96` NC / `97-98` NO) tetikleme; tıklanarak sıfırlanabilir.
-  - **Sigorta (`fuse`):** Kısa devre veya aşırı akımda devreyi keser ve tıklanarak yeniden kurulabilir.
-  - **Sinyal Lambası (`signal_lamp`):** Yeşil / Kırmızı / Sarı renk seçenekleri ve parlak yanma efekti.
-  - **JOG Butonları (`jog_4pin`, `jog_3pin`):** Basılı tutulduğunda NC açılıp NO kapanan çift kontak ve ortak uçlu butonlar.
-  - **3~ Asenkron Motor:** `L1-L2-L3` faz sırasına göre CW/CCW dönüş yönü, sağ tık güç/akım/`cos φ` hesabı ve faz kaybı aşırı akımıyla termik besleme.
-- **Dinamik Sol Panel & Ayarlar (`sidebar.ts`, `i18n.ts`):** Gizle/Göster (`«` / `»`) destekli sekmeli sol panel, norm seçici (`ANSI/DIN/IEC`), Türkçe/İngilizce (`ZA/ZK` ↔ `TO/TC`) altyapısı, Koyu/Açık mod, vurgu rengi seçici ve Falstad tarzı hareketli beyaz akım noktaları (`renderer_effects.ts`).
-- **Hata Düzeltmeleri:** Maximize geçiş koruması (`WindowIsMaximised`), `Q1` soldan sağa `L1-L2-L3`, 3'lü kontak sol kenar etiketi, kesişimli (crossing) box select, simülasyon çalışırken tuval kilidi, `Step` hız senkronizasyonu, zaman rölesi ilerleme yarım dairesi ve sade `ZK/ZA` kontak alt bilgisi.
+## 3. FAZ 2.2 Tamamlanan Özellikler
+- **IEC/EN 60898-1 Sigorta Eğrileri (`protection.go`):** Tekli ve 3'lü sigorta grubu (`fuse_3ph`) eklendi. `In` (`6A–63A`), `B/C` (ANSI/IEC) veya `L/G` (DIN) eğrileri ve `Icn` (`4.5 / 6 / 10 kA`) kesme kapasitesi sanal ısı (`FuseHeat`) ve kısa devre kontrolüyle aktif edildi (`10A` sigorta / `15A` motor açma hatası düzeltildi).
+- **3~ Motor Kalkış Akımı ve Yörünge Animasyonu (`motor.go`, `renderer.ts`):** Enerjilenen motor kalkışta `6.5x In` kalkış akımı çekip `kW` gücüne orantılı ivmelenir ve seri direnç gerilim düşümüne duyarlıdır. Motor dairesinin çevresindeki küçük daire faz sırasına göre (CW/CCW) vurgu rengiyle yörüngede döner.
+- **Sembol ve UX Düzeltmeleri:** Sadece sürükle-bırak ile kablo çizimi, imleç konumuna `Ctrl+V` yapıştırma, `Başlat`/`Duraklat` kırmızı durum geri bildirimi, 3 pinli ortak uçlu `JOG`, içi boş/dikey çizgili ANSI sigorta, kesikli çerçeveli ters-S ANSI termik röle, `LO` termik kontak etiketi ve eleman altı dinamik değer yazıları eklendi.
+- **Modül İzolasyonu, Arama/Kategori ve Alt Osiloskop (`sidebar.ts`, `oscilloscope.ts`):** Modül bazlı palet filtreleme, arama kutusu, kategori seçici, `Ölçüm Elemanları` probları ve boyutu sürüklenebilen Osiloskop alt paneli eklendi.

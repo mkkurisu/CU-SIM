@@ -6,6 +6,7 @@ import { Viewport } from './canvas/viewport';
 import { api } from './services/api';
 import type { AppSettings, ModuleId, Project, TickSnapshot } from './types/circuit';
 import { renderLauncher } from './ui/launcher';
+import { OscilloscopePanel } from './ui/oscilloscope';
 import { openPropertiesPopup } from './ui/properties';
 import { Sidebar } from './ui/sidebar';
 import { SimBar } from './ui/simbar';
@@ -50,11 +51,14 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       <header class="simbar" id="simbar"></header>
       <div class="workspace-body">
         <aside class="sidebar" id="sidebar"></aside>
-        <section class="canvas-host" id="canvas-host">
-          <button class="sidebar-expand-btn" id="btn-expand" title="Paneli Göster" hidden>»</button>
-          <div class="short-circuit-banner" id="short-banner" hidden></div>
-          <canvas id="circuit-canvas"></canvas>
-        </section>
+        <div class="canvas-column">
+          <section class="canvas-host" id="canvas-host">
+            <button class="sidebar-expand-btn" id="btn-expand" title="Paneli Göster" hidden>»</button>
+            <div class="short-circuit-banner" id="short-banner" hidden></div>
+            <canvas id="circuit-canvas"></canvas>
+          </section>
+          <section class="scope-drawer" id="scope-drawer"></section>
+        </div>
       </div>
     </div>
   `;
@@ -64,6 +68,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
   const expandBtn = document.getElementById('btn-expand') as HTMLButtonElement;
   const shortBannerEl = document.getElementById('short-banner') as HTMLElement;
   const canvasEl = document.getElementById('circuit-canvas') as HTMLCanvasElement;
+  const scopeEl = document.getElementById('scope-drawer') as HTMLElement;
 
   const viewport = new Viewport();
   viewport.loadState(initialProject.viewport);
@@ -73,6 +78,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
   applyThemeAndAccent(state.settings);
 
   const renderer = new CanvasRenderer(canvasEl, viewport, state);
+  const scopePanel = new OscilloscopePanel(scopeEl, () => renderer.resizeNow());
 
   const size = renderer.getSize();
   if (viewport.offsetX === 0 && viewport.offsetY === 0) {
@@ -84,6 +90,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
   const applySnapshot = (snap: TickSnapshot) => {
     state.latestTick = snap;
     simbar.updateSnapshot(snap);
+    scopePanel.update(state.project.components, snap);
     if (snap.shortCircuit && snap.shortCircuit.active) {
       shortBannerEl.textContent = `⚠ ${snap.shortCircuit.message}`;
       shortBannerEl.hidden = false;
@@ -106,7 +113,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       void api.resetDevice(id).then(applySnapshot);
     },
     onEditComponent: (comp, cx, cy) => {
-      openPropertiesPopup(comp, cx, cy, (updated) => {
+      openPropertiesPopup(comp, cx, cy, state.symbolStandard, (updated) => {
         comp.label = updated.label;
         comp.props = updated.props;
         syncToBackend();
@@ -114,7 +121,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
     },
   });
 
-  const sidebar = new Sidebar(sidebarEl, expandBtn, state.settings, {
+  const sidebar = new Sidebar(sidebarEl, expandBtn, moduleId, state.settings, {
     onQuickAdd: (item) => {
       if (state.latestTick.status === 'running') return;
       const hostSize = renderer.getSize();

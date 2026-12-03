@@ -10,6 +10,17 @@ export type ToolMode = 'select' | 'wire';
 export type ThemeMode = 'dark' | 'light';
 export type Language = 'tr' | 'en';
 
+export type PaletteCategory =
+  | 'all'
+  | 'sources'
+  | 'buttons'
+  | 'coils'
+  | 'contacts'
+  | 'protection'
+  | 'passive'
+  | 'active'
+  | 'measurement';
+
 export interface AppSettings {
   standard: SymbolStandard;
   language: Language;
@@ -112,6 +123,8 @@ export interface TickSnapshot {
   wireTypes: Record<string, string>;
   componentStates: Record<string, boolean>;
   motorDirections?: Record<string, -1 | 0 | 1>;
+  motorSpeeds?: Record<string, number>;
+  motorCurrents?: Record<string, number>;
   timerProgress?: Record<string, number>;
   thermalHeat?: Record<string, number>;
   trippedDevices?: Record<string, boolean>;
@@ -122,6 +135,8 @@ export interface TickSnapshot {
 export interface PaletteItem {
   type: string;
   domain: string;
+  category: PaletteCategory;
+  modules: ModuleId[];
   title: string;
   subtitle: string;
   defaultLabel: string;

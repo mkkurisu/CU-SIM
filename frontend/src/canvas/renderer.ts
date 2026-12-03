@@ -23,6 +23,8 @@ export class CanvasRenderer {
   private resizeObserver: ResizeObserver;
   private width = 0;
   private height = 0;
+  private motorAngles = new Map<string, number>();
+  private lastFrameMs = 0;
 
   constructor(canvas: HTMLCanvasElement, viewport: Viewport, state: CanvasState) {
     const ctx = canvas.getContext('2d');
@@ -88,7 +90,7 @@ export class CanvasRenderer {
     }
 
     this.drawActiveWire(ctx);
-    this.drawComponents(ctx, isLight);
+    this.drawComponents(ctx, isLight, timeMs);
     this.drawMarquee(ctx);
 
     ctx.restore();
@@ -176,16 +178,34 @@ export class CanvasRenderer {
     };
   }
 
-  private drawComponents(ctx: CanvasRenderingContext2D, isLight: boolean): void {
+  private isThermalContact(label: string, type: string): boolean {
+    if (type !== 'contact_no' && type !== 'contact_nc' && type !== 'contact_3no' && type !== 'contact_3nc') {
+      return false;
+    }
+    return this.state.project.components.some((c) => c.type === 'thermal_relay' && c.label === label);
+  }
+
+  private drawComponents(ctx: CanvasRenderingContext2D, isLight: boolean, timeMs: number): void {
+    const dtSec = this.lastFrameMs > 0 ? Math.min(0.05, (timeMs - this.lastFrameMs) / 1000) : 0;
+    this.lastFrameMs = timeMs;
+    const isRunning = this.state.latestTick.status === 'running';
+
     for (const comp of this.state.project.components) {
       const selected = this.state.selectedComponentIds.has(comp.id);
       const active =
         Boolean(this.state.latestTick.componentStates?.[comp.id]) ||
         this.state.pressedComponentId === comp.id;
       const rotationDir = (this.state.latestTick.motorDirections?.[comp.id] ?? 0) as -1 | 0 | 1;
+      const speedRatio = this.state.latestTick.motorSpeeds?.[comp.id] ?? 0;
       const elapsed = this.state.latestTick.timerProgress?.[comp.id] ?? 0;
       const rawDelay = comp.props?.delaySec;
       const delay = typeof rawDelay === 'number' && Number.isFinite(rawDelay) && rawDelay > 0 ? rawDelay : 3;
+
+      let orbitAngle = this.motorAngles.get(comp.id) ?? -Math.PI / 2;
+      if (comp.type === 'motor_3ph' && isRunning && rotationDir !== 0) {
+        orbitAngle += rotationDir * Math.max(0.15, speedRatio) * 5.2 * dtSec;
+        this.motorAngles.set(comp.id, orbitAngle);
+      }
 
       if (selected) {
         const { halfW, halfH } = getCompBounds(comp.type);
@@ -202,9 +222,12 @@ export class CanvasRenderer {
         standard: this.state.symbolStandard,
         language: this.state.settings.language,
         linkedTimer: this.findLinkedTimer(comp.label, comp.type),
+        isThermalContact: this.isThermalContact(comp.label, comp.type),
         extra: {
           active,
           rotationDir,
+          orbitAngle,
+          accentColor: this.state.settings.accent,
           timerRatio: elapsed / delay,
           thermalHeat: this.state.latestTick.thermalHeat?.[comp.id] ?? 0,
           tripped: Boolean(this.state.latestTick.trippedDevices?.[comp.id]),

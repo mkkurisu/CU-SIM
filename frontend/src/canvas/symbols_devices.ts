@@ -1,3 +1,5 @@
+import type { SymbolStandard } from '../types/circuit';
+
 export function drawUprightText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -75,7 +77,11 @@ export function drawSignalLamp(
   ctx.restore();
 }
 
-export function drawFuse(ctx: CanvasRenderingContext2D, tripped: boolean): void {
+export function drawFuse(
+  ctx: CanvasRenderingContext2D,
+  tripped: boolean,
+  standard: SymbolStandard
+): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
   ctx.lineTo(-18, 0);
@@ -93,6 +99,12 @@ export function drawFuse(ctx: CanvasRenderingContext2D, tripped: boolean): void 
     ctx.lineTo(-5, -7);
     ctx.moveTo(5, 7);
     ctx.lineTo(18, 0);
+  } else if (standard === 'ANSI') {
+    // ANSI hollow fuse body with two vertical interior lines near left & right edges
+    ctx.moveTo(-12, -9);
+    ctx.lineTo(-12, 9);
+    ctx.moveTo(12, -9);
+    ctx.lineTo(12, 9);
   } else {
     ctx.moveTo(-18, 0);
     ctx.lineTo(18, 0);
@@ -101,17 +113,40 @@ export function drawFuse(ctx: CanvasRenderingContext2D, tripped: boolean): void 
   ctx.restore();
 }
 
+export function drawFuse3Ph(
+  ctx: CanvasRenderingContext2D,
+  tripped: boolean,
+  standard: SymbolStandard
+): void {
+  for (const y of [-40, 0, 40]) {
+    ctx.save();
+    ctx.translate(0, y);
+    drawFuse(ctx, tripped, standard);
+    ctx.restore();
+  }
+  drawThreePoleTie(ctx);
+}
+
 export function drawThermalRelay(
   ctx: CanvasRenderingContext2D,
   heatPct: number,
   tripped: boolean,
-  rot: number
+  rot: number,
+  standard: SymbolStandard
 ): void {
+  // Dashed boundary frame around all 3 thermal elements
+  ctx.save();
+  ctx.strokeStyle = tripped ? '#ef4444' : 'rgba(148, 163, 184, 0.7)';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([4, 3]);
+  ctx.strokeRect(-26, -52, 52, 104);
+  ctx.restore();
+
   for (const y of [-40, 0, 40]) {
     ctx.beginPath();
     ctx.moveTo(-40, y);
-    ctx.lineTo(tripped ? -10 : -12, y);
-    ctx.moveTo(tripped ? 10 : 12, y);
+    ctx.lineTo(-14, y);
+    ctx.moveTo(14, y);
     ctx.lineTo(40, y);
     ctx.stroke();
 
@@ -119,34 +154,61 @@ export function drawThermalRelay(
     if (tripped) ctx.strokeStyle = '#ef4444';
     ctx.beginPath();
     if (tripped) {
-      ctx.moveTo(-10, y);
-      ctx.lineTo(6, y - 10);
+      ctx.moveTo(-14, y);
+      ctx.lineTo(8, y - 9);
+    } else if (standard === 'ANSI') {
+      // ANSI inverted-S thermal heater element
+      ctx.moveTo(-14, y);
+      ctx.bezierCurveTo(-9, y + 10, -2, y + 10, 0, y);
+      ctx.bezierCurveTo(2, y - 10, 9, y - 10, 14, y);
     } else {
-      ctx.moveTo(-12, y);
-      ctx.lineTo(-4, y);
-      ctx.lineTo(-4, y - 6);
-      ctx.lineTo(4, y - 6);
-      ctx.lineTo(4, y);
-      ctx.lineTo(12, y);
+      ctx.moveTo(-14, y);
+      ctx.lineTo(-5, y);
+      ctx.lineTo(-5, y - 6);
+      ctx.lineTo(5, y - 6);
+      ctx.lineTo(5, y);
+      ctx.lineTo(14, y);
     }
     ctx.stroke();
     ctx.restore();
   }
-  drawThreePoleTie(ctx);
 
+  // Heat gauge bar cleanly below dashed boundary (y=60)
   const pct = Math.min(100, Math.max(0, heatPct)) / 100;
   ctx.save();
   ctx.fillStyle = '#0f172a';
   ctx.strokeStyle = tripped ? '#ef4444' : '#64748b';
-  ctx.fillRect(-20, 50, 40, 8);
-  ctx.strokeRect(-20, 50, 40, 8);
+  ctx.fillRect(-20, 58, 40, 8);
+  ctx.strokeRect(-20, 58, 40, 8);
   if (pct > 0) {
     ctx.fillStyle = tripped ? '#ef4444' : pct > 0.7 ? '#f59e0b' : '#22c55e';
-    ctx.fillRect(-19, 51, 38 * pct, 6);
+    ctx.fillRect(-19, 59, 38 * pct, 6);
   }
   ctx.restore();
 
   if (tripped) {
-    drawUprightText(ctx, 'TRIP', 0, 68, rot, '700 10px Consolas, monospace', '#ef4444');
+    drawUprightText(ctx, 'TRIP', 0, 75, rot, '700 10px Consolas, monospace', '#ef4444');
   }
+}
+
+export function drawScopeProbe(
+  ctx: CanvasRenderingContext2D,
+  isGnd: boolean,
+  label: string,
+  rot: number
+): void {
+  const col = isGnd ? '#94a3b8' : '#38bdf8';
+  ctx.save();
+  ctx.strokeStyle = col;
+  ctx.fillStyle = isGnd ? '#1e293b' : '#0c4a6e';
+  ctx.beginPath();
+  ctx.moveTo(0, 20);
+  ctx.lineTo(0, 4);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, -6, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  drawUprightText(ctx, label, 0, -6, rot, '700 9.5px Consolas, monospace', col);
+  ctx.restore();
 }

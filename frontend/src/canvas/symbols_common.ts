@@ -1,6 +1,8 @@
-import type { Component } from '../types/circuit';
+import type { Component, SymbolStandard } from '../types/circuit';
 import {
   drawFuse,
+  drawFuse3Ph,
+  drawScopeProbe,
   drawSignalLamp,
   drawThermalRelay,
   drawThreePoleTie,
@@ -12,6 +14,8 @@ export { drawThreePoleTie, drawUprightText };
 export interface ExtraDrawState {
   active: boolean;
   rotationDir: -1 | 0 | 1;
+  orbitAngle: number;
+  accentColor: string;
   timerRatio: number;
   thermalHeat: number;
   tripped: boolean;
@@ -21,6 +25,7 @@ export interface ExtraDrawState {
 export function drawCommonElement(
   ctx: CanvasRenderingContext2D,
   comp: Component,
+  standard: SymbolStandard,
   extra: ExtraDrawState
 ): boolean {
   switch (comp.type) {
@@ -43,16 +48,25 @@ export function drawCommonElement(
       drawGroundPE(ctx);
       return true;
     case 'motor_3ph':
-      drawMotor3Ph(ctx, comp.rotation, extra.rotationDir, extra.isLight);
+      drawMotor3Ph(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight);
       return true;
     case 'signal_lamp':
       drawSignalLamp(ctx, extra.active, String(comp.props?.color || 'green'), extra.isLight);
       return true;
     case 'fuse':
-      drawFuse(ctx, extra.tripped);
+      drawFuse(ctx, extra.tripped, standard);
+      return true;
+    case 'fuse_3ph':
+      drawFuse3Ph(ctx, extra.tripped, standard);
       return true;
     case 'thermal_relay':
-      drawThermalRelay(ctx, extra.thermalHeat, extra.tripped, comp.rotation);
+      drawThermalRelay(ctx, extra.thermalHeat, extra.tripped, comp.rotation, standard);
+      return true;
+    case 'scope_probe':
+      drawScopeProbe(ctx, false, comp.label, comp.rotation);
+      return true;
+    case 'scope_gnd':
+      drawScopeProbe(ctx, true, comp.label, comp.rotation);
       return true;
     default:
       return false;
@@ -122,6 +136,8 @@ function drawMotor3Ph(
   ctx: CanvasRenderingContext2D,
   rotationDeg: number,
   rotationDir: -1 | 0 | 1,
+  orbitAngle: number,
+  accentColor: string,
   isLight: boolean
 ): void {
   ctx.beginPath();
@@ -149,38 +165,20 @@ function drawMotor3Ph(
     '700 13px "Segoe UI", sans-serif',
     isLight ? '#0f172a' : '#e2e8f0'
   );
-  drawMotorDirIndicator(ctx, 16, -36, rotationDir);
-}
 
-function drawMotorDirIndicator(ctx: CanvasRenderingContext2D, cx: number, cy: number, dir: -1 | 0 | 1): void {
+  // Small orbital circle revolving around the motor body when running
+  const rOrbit = 34;
+  const cx = 16 + rOrbit * Math.cos(orbitAngle);
+  const cy = rOrbit * Math.sin(orbitAngle);
+  const spinning = rotationDir !== 0;
+
   ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, cy, 8.5, 0, Math.PI * 2);
-  ctx.fillStyle = dir === 1 ? '#14532d' : dir === -1 ? '#0c4a6e' : '#1e293b';
-  ctx.strokeStyle = dir === 1 ? '#22c55e' : dir === -1 ? '#38bdf8' : '#64748b';
+  ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+  ctx.fillStyle = spinning ? accentColor : isLight ? '#cbd5e1' : '#1e293b';
+  ctx.strokeStyle = spinning ? '#ffffff' : '#64748b';
   ctx.lineWidth = 1.6;
   ctx.fill();
   ctx.stroke();
-
-  if (dir === 0) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, 2, 0, Math.PI * 2);
-    ctx.fillStyle = '#64748b';
-    ctx.fill();
-  } else {
-    ctx.strokeStyle = dir === 1 ? '#4ade80' : '#7dd3fc';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    if (dir === 1) {
-      ctx.arc(cx, cy, 4.5, Math.PI * 0.85, Math.PI * 0.15, false);
-      ctx.moveTo(cx + 4.5, cy);
-      ctx.lineTo(cx + 1.5, cy - 2);
-    } else {
-      ctx.arc(cx, cy, 4.5, Math.PI * 0.15, Math.PI * 0.85, true);
-      ctx.moveTo(cx - 4.5, cy);
-      ctx.lineTo(cx - 1.5, cy - 2);
-    }
-    ctx.stroke();
-  }
   ctx.restore();
 }

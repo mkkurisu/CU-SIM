@@ -46,8 +46,7 @@ func NewController(emitter Emitter) *Controller {
 
 // SetEmitter updates the event emitter callback.
 func (c *Controller) SetEmitter(emitter Emitter) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.Lock(); defer c.mu.Unlock()
 	c.emitter = emitter
 }
 
@@ -67,9 +66,7 @@ func (c *Controller) SetProject(p models.Project) models.TickSnapshot {
 	snap := c.snapshotLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
-	if shouldStop {
-		c.stopLoop()
-	}
+	if shouldStop { c.stopLoop() }
 	return snap
 }
 
@@ -86,9 +83,7 @@ func (c *Controller) SetComponentInput(id string, active bool) models.TickSnapsh
 	snap := c.snapshotLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
-	if shouldStop {
-		c.stopLoop()
-	}
+	if shouldStop { c.stopLoop() }
 	return snap
 }
 
@@ -269,6 +264,7 @@ func (c *Controller) snapshotLocked() models.TickSnapshot {
 		Status: c.status, Tick: c.tick, SimTime: c.simTime, Speed: c.speed,
 		PinStates: map[string]models.PinRuntimeState{}, WireTypes: copyMap(c.lastStep.Topology.WireTypes),
 		ComponentStates: copyMap(c.lastStep.ComponentStates), MotorDirections: copyMap(c.lastStep.MotorDirections),
+		MotorSpeeds: copyMap(c.lastStep.MotorSpeeds), MotorCurrents: copyMap(c.lastStep.MotorCurrents),
 		TimerProgress: copyMap(c.lastStep.TimerProgress), ThermalHeat: copyMap(c.lastStep.ThermalHeat),
 		TrippedDevices: copyMap(c.lastStep.TrippedDevices), ActiveWires: copyMap(c.lastStep.ActiveWires),
 		ShortCircuit: c.lastStep.Topology.ShortCircuit,
@@ -294,12 +290,8 @@ func copyMap[V any](src map[string]V) map[string]V {
 }
 
 func normalizeSpeed(speed float64) float64 {
-	if speed <= 0.15 {
-		return 0.1
-	} else if speed <= 1.5 {
-		return 1.0
-	} else if speed <= 3.5 {
-		return 2.0
-	}
+	if speed <= 0.15 { return 0.1 }
+	if speed <= 1.5 { return 1.0 }
+	if speed <= 3.5 { return 2.0 }
 	return 5.0
 }
