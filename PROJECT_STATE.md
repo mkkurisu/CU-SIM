@@ -1,7 +1,7 @@
 # ÇÜ-SİM — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2 Başlangıç Tamamlandı (Sağ Tık Özellikler, Toplu Seçim/Taşıma/Kopyala-Yapıştır, Bobin–Kontak İsim Eşleştirme, TON Zaman Rölesi, Motor Pin Mesafesi)  
-**Sonraki Aşama:** FAZ 2 Devam — Sigortalar, Ters Zaman Rölesi (TOF), Termik Röle (`virtualHeat`) ve Tam Motor Sürme
+**Güncel Durum:** FAZ 2.1 Revizyonu Tamamlandı (Birleşik Kontaklar, 3'lü Kontak Grupları, TON/TOF Zaman Röleleri, Düz Metinler, 45° Motor Uçları, Sağ Tık Ek Alanları)  
+**Sonraki Aşama:** FAZ 2 Devam — Sigortalar, Termik Röle (`virtualHeat`) ve Tam Güç/Kumanda Hesaplamaları
 
 ---
 
@@ -34,6 +34,7 @@ Project_CU-SIM/
 │       ├── controller_test.go
 │       ├── electromech.go
 │       ├── electromech_test.go
+│       ├── timers.go
 │       ├── topology.go
 │       └── topology_test.go
 ├── build/
@@ -47,6 +48,7 @@ Project_CU-SIM/
         ├── main.ts
         ├── canvas/
         │   ├── interaction.ts
+        │   ├── palette_items.ts
         │   ├── renderer.ts
         │   ├── state.ts
         │   ├── symbols.ts
@@ -92,9 +94,9 @@ Project_CU-SIM/
   "components": [
     {
       "id": "cmp_1",
-      "type": "timer_coil",
+      "type": "timer_tof_coil",
       "domain": "electromechanical",
-      "label": "T1",
+      "label": "TF1",
       "x": 120,
       "y": 80,
       "rotation": 0,
@@ -131,8 +133,9 @@ Project_CU-SIM/
 
 ---
 
-## 3. FAZ 2 Başlangıç Tamamlanan Özellikler
-- **AutoCAD Tarzı Fare Kontrolleri ve Sağ Tık Özellikler (`properties.ts`):** Orta tık (veya `Space + Sol Tık`) yalnızca Pan yapar; sağ tık eleman üzerinde **Özellikler (Edit)** penceresini açar (`L1/L2/L3/N/PE` sabit etiketli, diğer tüm elemanlar yeniden adlandırılabilir). Faz kaynakları için RMS Gerilim (`220 V`) ve Frekans (`50 Hz`), direnç için Ω/kΩ, bobin için çalışma gerilimi, zaman rölesi için gecikme süresi (`sn`), motor için nominal akım/güç düzenlenebilir.
-- **Toplu Seçim (Marquee) ve Toplu İşlemler:** Boş tuvalde sol tık sürükleyerek kesikli seçim dikdörtgeni ile çoklu eleman/kablo seçimi; toplu taşıma, `Delete` ile toplu silme ve `Ctrl+C` / `Ctrl+V` ile kopyala-yapıştır eklendi.
-- **3 Fazlı Asenkron Motor Pin Mesafesi:** Motor gövdesi `cx = 16` konumuna kaydırılarak sol bağlantı uçları (`U1/V1/W1`) ile yön göstergesi arasındaki boşluk artırıldı; faz sırasına göre (`L1-L2-L3` CW `+1`, ters sıra CCW `-1`) yön göstergesi aktif edildi.
-- **Elektromekanik Kontaklar ve İsim Bazlı Eşleştirme (`electromech.go`):** Kontaktör NO/NC kontakları, Düz Zaman Rölesi (`TON`) bobini ve zamanlı NO/NC kontakları 3 normda (`ANSI`, `DIN`, `IEC`) eklendi. Go backend sabit-nokta çözücüsü ile aynı `label` değerine sahip bobin–kontak eşleştirmesi (mühürleme devresi dahil) ve zaman rölesi sayacı canlı çalışmaktadır.
+## 3. FAZ 2.1 Tamamlanan Özellikler
+- **Birleşik Kontak Mimarisi & 3'lü Gruplar:** Paletten ayrı zaman kontakları kaldırıldı; tekil `NO Kontak` / `NC Kontak` ve 3 fazlı **`Üçlü NO Kontak (3x NO)`** / **`Üçlü NC Kontak (3x NC)`** eklendi. Kontak hangi bobine (Kontaktör, TON veya TOF) ait `label` taşıyorsa otomatik olarak o mantıkla çalışır.
+- **TON ve TOF Zaman Röleleri (`timers.go`):** Düz (TON) ve Ters (TOF) zaman rölesi bobinleri eklendi. Zaman rölesine bağlı kontakların altında çalışma tipi ve süresi (`3s • TON (Zamanla Kapanır)` vb.) gösterilir.
+- **Bobin İsim Kuralı & Görsel Düzeltmeler:** Kontaktör ve zaman rölesi bobin isimleri maks. 3 karakter ile sınırlandırılıp doğrudan daire/kutu içine ortalandı. Kapalı ANSI NO kontak çapraz çizgiyle vurgulanır.
+- **3 Faz Kaynak & 3~ Motor Hizalaması:** `3 Faz Kaynak Bloğu` (`L1/L2/L3`), `3'lü Kontak Grubu` ve `3~ Asenkron Motor` pin aralıkları `40px` (`-40, 0, +40`) olarak hizalandı; motor dış uçları 45° kırık çizgiyle gövdeye birleştirildi; elemanlar döndürüldüğünde iç metinler (`drawUprightText`) her zaman yatay ve okunaklı kalır.
+- **Sağ Tık Özellikler Genişlemesi:** Faz kaynaklarına `Faz Açısı (°)` (`0°/-120°/+120°`), dirence `mΩ / Ω / kΩ / MΩ`, 3~ motora `cos φ` (varsayılan `0.85`) eklendi.

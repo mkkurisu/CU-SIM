@@ -1,37 +1,47 @@
-import { drawCommonSourceOrMotor } from './symbols_common';
+import type { Component } from '../types/circuit';
+import {
+  drawCommonSourceOrMotor,
+  drawThreePoleTie,
+  drawTimingArc,
+  drawUprightText,
+} from './symbols_common';
 
 export function drawDinSymbol(
   ctx: CanvasRenderingContext2D,
-  type: string,
+  comp: Component,
   active: boolean,
-  rotationDir: -1 | 0 | 1
+  rotationDir: -1 | 0 | 1,
+  timerKind: 'TON' | 'TOF' | null
 ): void {
-  if (drawCommonSourceOrMotor(ctx, type, rotationDir)) return;
+  if (drawCommonSourceOrMotor(ctx, comp.type, comp.rotation, rotationDir)) return;
 
-  switch (type) {
+  switch (comp.type) {
     case 'push_button':
-      drawDinNO(ctx, active, true, false);
+      drawDinNO(ctx, active, true, null);
       break;
     case 'push_button_nc':
-      drawDinNC(ctx, active, true, false);
+      drawDinNC(ctx, active, true, null);
       break;
     case 'contact_no':
-      drawDinNO(ctx, active, false, false);
+      drawDinNO(ctx, active, false, timerKind);
       break;
     case 'contact_nc':
-      drawDinNC(ctx, active, false, false);
+      drawDinNC(ctx, active, false, timerKind);
       break;
-    case 'timer_contact_no':
-      drawDinNO(ctx, active, false, true);
+    case 'contact_3no':
+      drawThreePoles(ctx, () => drawDinNO(ctx, active, false, timerKind));
       break;
-    case 'timer_contact_nc':
-      drawDinNC(ctx, active, false, true);
+    case 'contact_3nc':
+      drawThreePoles(ctx, () => drawDinNC(ctx, active, false, timerKind));
       break;
     case 'contactor_coil':
-      drawDinCoil(ctx, active, false);
+      drawDinCoil(ctx, comp.label, comp.rotation, active, null);
       break;
     case 'timer_coil':
-      drawDinCoil(ctx, active, true);
+      drawDinCoil(ctx, comp.label, comp.rotation, active, 'TON');
+      break;
+    case 'timer_tof_coil':
+      drawDinCoil(ctx, comp.label, comp.rotation, active, 'TOF');
       break;
     case 'resistor':
       drawDinResistor(ctx);
@@ -42,11 +52,21 @@ export function drawDinSymbol(
   }
 }
 
+function drawThreePoles(ctx: CanvasRenderingContext2D, drawOne: () => void): void {
+  for (const yOff of [-40, 0, 40]) {
+    ctx.save();
+    ctx.translate(0, yOff);
+    drawOne();
+    ctx.restore();
+  }
+  drawThreePoleTie(ctx);
+}
+
 function drawDinNO(
   ctx: CanvasRenderingContext2D,
   closed: boolean,
   isButton: boolean,
-  timed: boolean
+  timerKind: 'TON' | 'TOF' | null
 ): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
@@ -60,23 +80,24 @@ function drawDinNO(
   ctx.beginPath();
   if (closed) {
     ctx.moveTo(-14, 0);
+    ctx.lineTo(14, -4);
     ctx.lineTo(14, 0);
   } else {
     ctx.moveTo(-14, 0);
-    ctx.lineTo(12, -10);
+    ctx.lineTo(12, -11);
   }
   ctx.stroke();
   ctx.restore();
 
   if (isButton) drawActuatorPlunger(ctx, closed ? -2 : -6);
-  if (timed) drawTimingUmbrella(ctx);
+  drawTimingArc(ctx, timerKind);
 }
 
 function drawDinNC(
   ctx: CanvasRenderingContext2D,
   opened: boolean,
   isButton: boolean,
-  timed: boolean
+  timerKind: 'TON' | 'TOF' | null
 ): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
@@ -101,7 +122,7 @@ function drawDinNC(
   ctx.restore();
 
   if (isButton) drawActuatorPlunger(ctx, opened ? -7 : -5);
-  if (timed) drawTimingUmbrella(ctx);
+  drawTimingArc(ctx, timerKind);
 }
 
 function drawActuatorPlunger(ctx: CanvasRenderingContext2D, baseY: number): void {
@@ -121,23 +142,17 @@ function drawActuatorPlunger(ctx: CanvasRenderingContext2D, baseY: number): void
   ctx.stroke();
 }
 
-function drawTimingUmbrella(ctx: CanvasRenderingContext2D): void {
-  ctx.beginPath();
-  ctx.moveTo(0, -3);
-  ctx.lineTo(0, 12);
-  ctx.arc(0, 16, 7, Math.PI, 0, false);
-  ctx.stroke();
-}
-
 function drawDinCoil(
   ctx: CanvasRenderingContext2D,
+  label: string,
+  rotationDeg: number,
   energized: boolean,
-  isTimer: boolean
+  timerKind: 'TON' | 'TOF' | null
 ): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
-  ctx.lineTo(-22, 0);
-  ctx.moveTo(22, 0);
+  ctx.lineTo(-24, 0);
+  ctx.moveTo(24, 0);
   ctx.lineTo(40, 0);
   ctx.stroke();
 
@@ -146,27 +161,34 @@ function drawDinCoil(
     ctx.fillStyle = '#14532d';
     ctx.strokeStyle = '#22c55e';
   }
-  ctx.fillRect(-22, -14, 44, 28);
-  ctx.strokeRect(-22, -14, 44, 28);
+  ctx.fillRect(-24, -14, 48, 28);
+  ctx.strokeRect(-24, -14, 48, 28);
 
-  if (isTimer) {
+  if (timerKind === 'TON') {
     ctx.beginPath();
-    ctx.moveTo(-10, -14);
-    ctx.lineTo(-10, 14);
-    ctx.moveTo(-22, -14);
-    ctx.lineTo(-10, 14);
-    ctx.moveTo(-22, 14);
-    ctx.lineTo(-10, -14);
+    ctx.moveTo(-13, -14);
+    ctx.lineTo(-13, 14);
+    ctx.moveTo(-24, -14);
+    ctx.lineTo(-13, 14);
+    ctx.moveTo(-24, 14);
+    ctx.lineTo(-13, -14);
     ctx.stroke();
-  } else {
-    ctx.beginPath();
-    ctx.moveTo(-16, -14);
-    ctx.lineTo(-16, 14);
-    ctx.moveTo(16, -14);
-    ctx.lineTo(16, 14);
-    ctx.stroke();
+  } else if (timerKind === 'TOF') {
+    ctx.fillStyle = energized ? '#22c55e' : '#475569';
+    ctx.fillRect(-24, -14, 11, 28);
+    ctx.strokeRect(-24, -14, 11, 28);
   }
   ctx.restore();
+
+  drawUprightText(
+    ctx,
+    label,
+    timerKind ? 6 : 0,
+    0,
+    rotationDeg,
+    '700 12px "Segoe UI", sans-serif',
+    energized ? '#86efac' : '#f1f5f9'
+  );
 }
 
 function drawDinResistor(ctx: CanvasRenderingContext2D): void {

@@ -1,4 +1,4 @@
-import { drawComponentSymbol } from './symbols';
+import { drawComponentSymbol, type LinkedTimerInfo } from './symbols';
 import type { CanvasState } from './state';
 import type { Viewport } from './viewport';
 import { constrainOrthogonal, findJunctionDots } from './wire_geometry';
@@ -128,48 +128,32 @@ export class CanvasRenderer {
     ctx.stroke();
   }
 
+  private strokeSeg(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, color: string, width: number): void {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+
   private drawWires(ctx: CanvasRenderingContext2D): void {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    for (const wire of this.state.project.wires) {
-      const selected = this.state.selectedWireIds.has(wire.id);
-      const netType = this.state.latestTick.wireTypes?.[wire.id] || 'NONE';
-
-      if (selected) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        ctx.moveTo(wire.x1, wire.y1);
-        ctx.lineTo(wire.x2, wire.y2);
-        ctx.stroke();
+    for (const w of this.state.project.wires) {
+      const netType = this.state.latestTick.wireTypes?.[w.id] || 'NONE';
+      if (this.state.selectedWireIds.has(w.id)) {
+        this.strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, 'rgba(56, 189, 248, 0.45)', 7);
       }
-
       if (netType === 'L2') {
-        ctx.strokeStyle = '#94a3b8';
-        ctx.lineWidth = 4.5;
-        ctx.beginPath();
-        ctx.moveTo(wire.x1, wire.y1);
-        ctx.lineTo(wire.x2, wire.y2);
-        ctx.stroke();
+        this.strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, '#94a3b8', 4.5);
       }
-
-      ctx.strokeStyle = NET_COLORS[netType] || NET_COLORS.NONE;
-      ctx.lineWidth = netType === 'SHORT' ? 3.5 : 2.5;
-      ctx.beginPath();
-      ctx.moveTo(wire.x1, wire.y1);
-      ctx.lineTo(wire.x2, wire.y2);
-      ctx.stroke();
-
+      this.strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, NET_COLORS[netType] || NET_COLORS.NONE, netType === 'SHORT' ? 3.5 : 2.5);
       if (netType === 'PE') {
         ctx.save();
-        ctx.strokeStyle = '#00C853';
-        ctx.lineWidth = 2.5;
         ctx.setLineDash([8, 8]);
-        ctx.beginPath();
-        ctx.moveTo(wire.x1, wire.y1);
-        ctx.lineTo(wire.x2, wire.y2);
-        ctx.stroke();
+        this.strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, '#00C853', 2.5);
         ctx.restore();
       }
     }
@@ -214,6 +198,29 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
+  private findLinkedTimer(label: string, type: string): LinkedTimerInfo | null {
+    if (
+      type !== 'contact_no' &&
+      type !== 'contact_nc' &&
+      type !== 'contact_3no' &&
+      type !== 'contact_3nc'
+    ) {
+      return null;
+    }
+    const timer = this.state.project.components.find(
+      (c) =>
+        (c.type === 'timer_coil' || c.type === 'timer_tof_coil') &&
+        c.label === label
+    );
+    if (!timer) return null;
+    const raw = timer.props?.delaySec;
+    const delaySec = typeof raw === 'number' && Number.isFinite(raw) ? raw : 3;
+    return {
+      kind: timer.type === 'timer_tof_coil' ? 'TOF' : 'TON',
+      delaySec,
+    };
+  }
+
   private drawComponents(ctx: CanvasRenderingContext2D): void {
     for (const comp of this.state.project.components) {
       const selected = this.state.selectedComponentIds.has(comp.id);
@@ -222,9 +229,15 @@ export class CanvasRenderer {
         this.state.pressedComponentId === comp.id;
       const rotDir = (this.state.latestTick.motorDirections?.[comp.id] ?? 0) as -1 | 0 | 1;
       const elapsed = this.state.latestTick.timerProgress?.[comp.id] ?? 0;
+      const linkedTimer = this.findLinkedTimer(comp.label, comp.type);
 
       if (selected) {
-        const h = comp.type === 'src_3ph' ? 72 : 60;
+        const tall =
+          comp.type === 'src_3ph' ||
+          comp.type === 'contact_3no' ||
+          comp.type === 'contact_3nc' ||
+          comp.type === 'motor_3ph';
+        const h = tall ? 112 : 60;
         ctx.save();
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
         ctx.lineWidth = 1.5;
@@ -240,7 +253,8 @@ export class CanvasRenderer {
         this.state.symbolStandard,
         active,
         rotDir,
-        elapsed
+        elapsed,
+        linkedTimer
       );
 
       for (const pin of comp.pins) {

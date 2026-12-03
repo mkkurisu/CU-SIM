@@ -1,14 +1,21 @@
-import { drawCommonSourceOrMotor } from './symbols_common';
+import type { Component } from '../types/circuit';
+import {
+  drawCommonSourceOrMotor,
+  drawThreePoleTie,
+  drawTimingArc,
+  drawUprightText,
+} from './symbols_common';
 
 export function drawAnsiSymbol(
   ctx: CanvasRenderingContext2D,
-  type: string,
+  comp: Component,
   active: boolean,
-  rotationDir: -1 | 0 | 1
+  rotationDir: -1 | 0 | 1,
+  timerKind: 'TON' | 'TOF' | null
 ): void {
-  if (drawCommonSourceOrMotor(ctx, type, rotationDir)) return;
+  if (drawCommonSourceOrMotor(ctx, comp.type, comp.rotation, rotationDir)) return;
 
-  switch (type) {
+  switch (comp.type) {
     case 'push_button':
       drawAnsiNOButton(ctx, active);
       break;
@@ -16,22 +23,25 @@ export function drawAnsiSymbol(
       drawAnsiNCButton(ctx, active);
       break;
     case 'contact_no':
-      drawAnsiContactNO(ctx, active, false);
+      drawAnsiContactNO(ctx, active, timerKind);
       break;
     case 'contact_nc':
-      drawAnsiContactNC(ctx, active, false);
+      drawAnsiContactNC(ctx, active, timerKind);
       break;
-    case 'timer_contact_no':
-      drawAnsiContactNO(ctx, active, true);
+    case 'contact_3no':
+      drawThreePoles(ctx, () => drawAnsiContactNO(ctx, active, timerKind));
       break;
-    case 'timer_contact_nc':
-      drawAnsiContactNC(ctx, active, true);
+    case 'contact_3nc':
+      drawThreePoles(ctx, () => drawAnsiContactNC(ctx, active, timerKind));
       break;
     case 'contactor_coil':
-      drawAnsiCoil(ctx, active, '');
+      drawAnsiCoil(ctx, comp.label, comp.rotation, active, null);
       break;
     case 'timer_coil':
-      drawAnsiCoil(ctx, active, 'TON');
+      drawAnsiCoil(ctx, comp.label, comp.rotation, active, 'TON');
+      break;
+    case 'timer_tof_coil':
+      drawAnsiCoil(ctx, comp.label, comp.rotation, active, 'TOF');
       break;
     case 'resistor':
       drawAnsiResistor(ctx);
@@ -40,6 +50,16 @@ export function drawAnsiSymbol(
       ctx.fillRect(-24, -18, 48, 36);
       ctx.strokeRect(-24, -18, 48, 36);
   }
+}
+
+function drawThreePoles(ctx: CanvasRenderingContext2D, drawOne: () => void): void {
+  for (const yOff of [-40, 0, 40]) {
+    ctx.save();
+    ctx.translate(0, yOff);
+    drawOne();
+    ctx.restore();
+  }
+  drawThreePoleTie(ctx);
 }
 
 function drawAnsiNOButton(ctx: CanvasRenderingContext2D, pressed: boolean): void {
@@ -81,78 +101,88 @@ function drawAnsiNCButton(ctx: CanvasRenderingContext2D, pressed: boolean): void
 function drawAnsiContactNO(
   ctx: CanvasRenderingContext2D,
   closed: boolean,
-  timed: boolean
+  timerKind: 'TON' | 'TOF' | null
 ): void {
   drawLeads(ctx, 10);
   ctx.save();
   if (closed) ctx.strokeStyle = '#22c55e';
   ctx.beginPath();
-  ctx.moveTo(-10, -12);
-  ctx.lineTo(-10, 12);
-  ctx.moveTo(10, -12);
-  ctx.lineTo(10, 12);
+  ctx.moveTo(-10, -11);
+  ctx.lineTo(-10, 11);
+  ctx.moveTo(10, -11);
+  ctx.lineTo(10, 11);
   if (closed) {
-    ctx.moveTo(-10, 0);
-    ctx.lineTo(10, 0);
+    // Diagonal closing line when NO contact closes
+    ctx.moveTo(-13, 10);
+    ctx.lineTo(13, -10);
   }
   ctx.stroke();
   ctx.restore();
-  if (timed) drawOnDelayUmbrella(ctx);
+  drawTimingArc(ctx, timerKind);
 }
 
 function drawAnsiContactNC(
   ctx: CanvasRenderingContext2D,
   opened: boolean,
-  timed: boolean
+  timerKind: 'TON' | 'TOF' | null
 ): void {
   drawLeads(ctx, 10);
   ctx.save();
   if (opened) ctx.strokeStyle = '#f59e0b';
   ctx.beginPath();
-  ctx.moveTo(-10, -12);
-  ctx.lineTo(-10, 12);
-  ctx.moveTo(10, -12);
-  ctx.lineTo(10, 12);
+  ctx.moveTo(-10, -11);
+  ctx.lineTo(-10, 11);
+  ctx.moveTo(10, -11);
+  ctx.lineTo(10, 11);
   if (!opened) {
-    ctx.moveTo(-15, 11);
-    ctx.lineTo(15, -11);
+    ctx.moveTo(-14, 10);
+    ctx.lineTo(14, -10);
   }
   ctx.stroke();
   ctx.restore();
-  if (timed) drawOnDelayUmbrella(ctx);
-}
-
-function drawOnDelayUmbrella(ctx: CanvasRenderingContext2D): void {
-  ctx.beginPath();
-  ctx.moveTo(0, 4);
-  ctx.lineTo(0, 14);
-  ctx.arc(0, 18, 7, Math.PI, 0, false);
-  ctx.stroke();
+  drawTimingArc(ctx, timerKind);
 }
 
 function drawAnsiCoil(
   ctx: CanvasRenderingContext2D,
+  label: string,
+  rotationDeg: number,
   energized: boolean,
-  tag: string
+  timerKind: 'TON' | 'TOF' | null
 ): void {
-  drawLeads(ctx, 18);
+  drawLeads(ctx, 19);
   ctx.save();
   if (energized) {
     ctx.fillStyle = '#14532d';
     ctx.strokeStyle = '#22c55e';
   }
   ctx.beginPath();
-  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.arc(0, 0, 19, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  if (tag) {
-    ctx.fillStyle = energized ? '#86efac' : '#cbd5e1';
-    ctx.font = '700 10px Consolas, monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(tag, 0, 1);
+
+  if (timerKind === 'TON') {
+    ctx.strokeStyle = energized ? '#4ade80' : '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(0, 0, 15, -Math.PI * 0.8, -Math.PI * 0.2);
+    ctx.stroke();
+  } else if (timerKind === 'TOF') {
+    ctx.strokeStyle = energized ? '#4ade80' : '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(0, 0, 15, Math.PI * 0.2, Math.PI * 0.8);
+    ctx.stroke();
   }
   ctx.restore();
+
+  drawUprightText(
+    ctx,
+    label,
+    0,
+    0,
+    rotationDeg,
+    '700 12px "Segoe UI", sans-serif',
+    energized ? '#86efac' : '#f1f5f9'
+  );
 }
 
 function drawAnsiResistor(ctx: CanvasRenderingContext2D): void {

@@ -1,33 +1,84 @@
 export function drawCommonSourceOrMotor(
   ctx: CanvasRenderingContext2D,
   type: string,
+  rotationDeg: number,
   rotationDir: -1 | 0 | 1
 ): boolean {
   switch (type) {
     case 'src_l1':
-      drawRoundTerminal(ctx, 'L1', '#A0522D', '#29170f', '#f5cba7');
+      drawRoundTerminal(ctx, 'L1', '#A0522D', '#29170f', '#f5cba7', rotationDeg);
       return true;
     case 'src_l2':
-      drawRoundTerminal(ctx, 'L2', '#94a3b8', '#2C2F36', '#e2e8f0');
+      drawRoundTerminal(ctx, 'L2', '#94a3b8', '#2C2F36', '#e2e8f0', rotationDeg);
       return true;
     case 'src_l3':
-      drawRoundTerminal(ctx, 'L3', '#9E9E9E', '#1e293b', '#e5e7eb');
+      drawRoundTerminal(ctx, 'L3', '#9E9E9E', '#1e293b', '#e5e7eb', rotationDeg);
       return true;
     case 'src_n':
-      drawRoundTerminal(ctx, 'N', '#2196F3', '#0f253d', '#93c5fd');
+      drawRoundTerminal(ctx, 'N', '#2196F3', '#0f253d', '#93c5fd', rotationDeg);
       return true;
     case 'src_3ph':
-      draw3PhSource(ctx);
+      draw3PhSource(ctx, rotationDeg);
       return true;
     case 'ground_pe':
       drawGroundPE(ctx);
       return true;
     case 'motor_3ph':
-      drawMotor3Ph(ctx, rotationDir);
+      drawMotor3Ph(ctx, rotationDeg, rotationDir);
       return true;
     default:
       return false;
   }
+}
+
+// Draws text always horizontally upright regardless of parent component rotation.
+export function drawUprightText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  rotationDeg: number,
+  font: string,
+  color: string,
+  align: CanvasTextAlign = 'center'
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate((-rotationDeg * Math.PI) / 180);
+  ctx.fillStyle = color;
+  ctx.font = font;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, 1);
+  ctx.restore();
+}
+
+export function drawThreePoleTie(ctx: CanvasRenderingContext2D): void {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.7)';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(0, -40);
+  ctx.lineTo(0, 40);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawTimingArc(
+  ctx: CanvasRenderingContext2D,
+  kind: 'TON' | 'TOF' | null
+): void {
+  if (!kind) return;
+  ctx.beginPath();
+  ctx.moveTo(0, 2);
+  ctx.lineTo(0, 13);
+  if (kind === 'TON') {
+    ctx.arc(0, 17, 7, Math.PI, 0, false);
+  } else {
+    ctx.arc(0, 11, 7, 0, Math.PI, false);
+  }
+  ctx.stroke();
 }
 
 function drawRoundTerminal(
@@ -35,7 +86,8 @@ function drawRoundTerminal(
   name: string,
   strokeColor: string,
   fillColor: string,
-  textColor: string
+  textColor: string,
+  rotationDeg: number
 ): void {
   ctx.beginPath();
   ctx.moveTo(8, 0);
@@ -50,31 +102,40 @@ function drawRoundTerminal(
   ctx.arc(-6, 0, 14, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-
-  ctx.fillStyle = textColor;
-  ctx.font = '700 11px "Segoe UI", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(name, -6, 1);
   ctx.restore();
+
+  drawUprightText(
+    ctx,
+    name,
+    -6,
+    0,
+    rotationDeg,
+    '700 11px "Segoe UI", sans-serif',
+    textColor
+  );
 }
 
-function draw3PhSource(ctx: CanvasRenderingContext2D): void {
-  ctx.fillRect(-28, -32, 48, 64);
-  ctx.strokeRect(-28, -32, 48, 64);
+// 3-phase source block with 40px spacing (L1=-40, L2=0, L3=+40).
+function draw3PhSource(ctx: CanvasRenderingContext2D, rotationDeg: number): void {
+  ctx.fillRect(-28, -54, 48, 108);
+  ctx.strokeRect(-28, -54, 48, 108);
 
   const labels = ['L1', 'L2', 'L3'];
-  const ys = [-20, 0, 20];
-  ctx.font = '700 10px Consolas, monospace';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
+  const ys = [-40, 0, 40];
   for (let i = 0; i < labels.length; i++) {
     ctx.beginPath();
     ctx.moveTo(20, ys[i]);
     ctx.lineTo(40, ys[i]);
     ctx.stroke();
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(labels[i], -20, ys[i]);
+    drawUprightText(
+      ctx,
+      labels[i],
+      -10,
+      ys[i],
+      rotationDeg,
+      '700 11px Consolas, monospace',
+      '#e2e8f0'
+    );
   }
 }
 
@@ -96,31 +157,41 @@ function drawGroundPE(ctx: CanvasRenderingContext2D): void {
   ctx.restore();
 }
 
+// 3-phase motor with 40px pin spacing and 45-degree angled outer leads to circle edge.
 function drawMotor3Ph(
   ctx: CanvasRenderingContext2D,
+  rotationDeg: number,
   rotationDir: -1 | 0 | 1
 ): void {
+  // Circle at (16, 0), radius 26 => 45-deg edge points at (16 - 18.38, ±18.38) = (-2.38, ±18.38)
   ctx.beginPath();
-  ctx.moveTo(-40, -20);
-  ctx.lineTo(-10, -20);
+  ctx.moveTo(-40, -40);
+  ctx.lineTo(-24, -40);
+  ctx.lineTo(-2.38, -18.38);
+
   ctx.moveTo(-40, 0);
   ctx.lineTo(-10, 0);
-  ctx.moveTo(-40, 20);
-  ctx.lineTo(-10, 20);
+
+  ctx.moveTo(-40, 40);
+  ctx.lineTo(-24, 40);
+  ctx.lineTo(-2.38, 18.38);
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(16, 0, 24, 0, Math.PI * 2);
+  ctx.arc(16, 0, 26, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '700 13px "Segoe UI", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('M 3~', 16, 1);
-
-  drawMotorDirIndicator(ctx, 16, -32, rotationDir);
+  drawUprightText(
+    ctx,
+    'M 3~',
+    16,
+    0,
+    rotationDeg,
+    '700 13px "Segoe UI", sans-serif',
+    '#e2e8f0'
+  );
+  drawMotorDirIndicator(ctx, 16, -36, rotationDir);
 }
 
 function drawMotorDirIndicator(

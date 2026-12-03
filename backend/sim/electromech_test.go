@@ -90,6 +90,94 @@ func TestTimerCoilTONDelayAndReset(t *testing.T) {
 	}
 }
 
+func TestTimerCoilTOFOffDelayAndUnifiedContact(t *testing.T) {
+	p := models.NewEmptyProject("electromechanical")
+	p.Components = []models.Component{
+		makeComp("l1", "src_l1", 0, 0, []models.Pin{{ID: "p1", Name: "L1", RelX: 20, RelY: 0}}),
+		makeComp("s1", "push_button", 60, 0, twoPin("3", "4")),
+		{
+			ID: "tf1", Type: "timer_tof_coil", Label: "TF", X: 140, Y: 0,
+			Props: map[string]any{"delaySec": 0.03},
+			Pins:  twoPin("A1", "A2"),
+		},
+		makeComp("n1", "src_n", 200, 0, []models.Pin{{ID: "p1", Name: "N", RelX: -20, RelY: 0}}),
+		// Unified contact_no matched by label "TF"
+		{ID: "tf_no", Type: "contact_no", Label: "TF", X: 60, Y: 60, Pins: twoPin("13", "14")},
+	}
+
+	c := NewController(nil)
+	c.SetProject(p)
+	c.Start()
+	snap := c.SetComponentInput("s1", true)
+	if !snap.ComponentStates["tf_no"] {
+		t.Fatalf("expected TOF unified NO contact to close immediately when powered")
+	}
+
+	// Release button -> stays closed during 0.03s off-delay
+	c.SetComponentInput("s1", false)
+	snap = c.Step()
+	if !snap.ComponentStates["tf_no"] {
+		t.Fatalf("expected TOF contact to stay closed at 0.01s off-delay")
+	}
+	snap = c.Step()
+	if !snap.ComponentStates["tf_no"] {
+		t.Fatalf("expected TOF contact to stay closed at 0.02s off-delay")
+	}
+	snap = c.Step()
+	if snap.ComponentStates["tf_no"] {
+		t.Fatalf("expected TOF contact to open after 0.03s off-delay")
+	}
+}
+
+func TestThreePoleContactGroupDrivesMotor(t *testing.T) {
+	p := models.NewEmptyProject("electromechanical")
+	p.Components = []models.Component{
+		makeComp("q1", "src_3ph", 0, 0, []models.Pin{
+			{ID: "p1", Name: "L1", RelX: 40, RelY: -40},
+			{ID: "p2", Name: "L2", RelX: 40, RelY: 0},
+			{ID: "p3", Name: "L3", RelX: 40, RelY: 40},
+		}),
+		{
+			ID: "k_3no", Type: "contact_3no", Label: "M", X: 100, Y: 0,
+			Pins: []models.Pin{
+				{ID: "p1", Name: "1", RelX: -40, RelY: -40}, {ID: "p2", Name: "2", RelX: 40, RelY: -40},
+				{ID: "p3", Name: "3", RelX: -40, RelY: 0}, {ID: "p4", Name: "4", RelX: 40, RelY: 0},
+				{ID: "p5", Name: "5", RelX: -40, RelY: 40}, {ID: "p6", Name: "6", RelX: 40, RelY: 40},
+			},
+		},
+		makeComp("m1", "motor_3ph", 200, 0, []models.Pin{
+			{ID: "p1", Name: "U1", RelX: -40, RelY: -40},
+			{ID: "p2", Name: "V1", RelX: -40, RelY: 0},
+			{ID: "p3", Name: "W1", RelX: -40, RelY: 40},
+		}),
+		makeComp("l1_ctrl", "src_l1", 0, 120, []models.Pin{{ID: "p1", Name: "L1", RelX: 20, RelY: 0}}),
+		makeComp("s1", "push_button", 60, 120, twoPin("3", "4")),
+		{ID: "m_coil", Type: "contactor_coil", Label: "M", X: 140, Y: 120, Pins: twoPin("A1", "A2")},
+		makeComp("n_ctrl", "src_n", 200, 120, []models.Pin{{ID: "p1", Name: "N", RelX: -20, RelY: 0}}),
+	}
+	p.Wires = []models.Wire{
+		{ID: "w1", X1: 40, Y1: -40, X2: 60, Y2: -40},
+		{ID: "w2", X1: 40, Y1: 0, X2: 60, Y2: 0},
+		{ID: "w3", X1: 40, Y1: 40, X2: 60, Y2: 40},
+		{ID: "w4", X1: 140, Y1: -40, X2: 160, Y2: -40},
+		{ID: "w5", X1: 140, Y1: 0, X2: 160, Y2: 0},
+		{ID: "w6", X1: 140, Y1: 40, X2: 160, Y2: 40},
+	}
+
+	c := NewController(nil)
+	c.SetProject(p)
+	c.Start()
+	snap := c.SetComponentInput("s1", false)
+	if snap.MotorDirections["m1"] != 0 {
+		t.Fatalf("expected motor stopped while 3-pole contact open, got %+v", snap.MotorDirections)
+	}
+	snap = c.SetComponentInput("s1", true)
+	if snap.MotorDirections["m1"] != 1 {
+		t.Fatalf("expected motor CW (+1) when 3-pole NO contact closes, got %+v", snap.MotorDirections)
+	}
+	c.Stop()
+}
+
 func TestMotorPhaseSequenceDirection(t *testing.T) {
 	p := models.NewEmptyProject("electromechanical")
 	p.Components = []models.Component{

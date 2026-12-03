@@ -124,11 +124,18 @@ func AnalyzeTopologyWithContacts(p models.Project, closedComps map[string]bool) 
 		uf.union(groundIndices[0], groundIndices[i])
 	}
 
-	// Union closed switches, buttons, and relay/contactor contacts.
+	// Union closed switches, buttons, and 1-pole / 3-pole contacts.
 	for _, c := range p.Components {
 		idxs := compPinIdx[c.ID]
-		if len(idxs) >= 2 && closedComps[c.ID] {
+		if !closedComps[c.ID] {
+			continue
+		}
+		if len(idxs) == 2 {
 			uf.union(idxs[0], idxs[1])
+		} else if len(idxs) == 6 {
+			uf.union(idxs[0], idxs[1])
+			uf.union(idxs[2], idxs[3])
+			uf.union(idxs[4], idxs[5])
 		}
 	}
 

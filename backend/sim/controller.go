@@ -104,8 +104,7 @@ func (c *Controller) SetComponentInput(id string, active bool) models.TickSnapsh
 
 // Snapshot returns the current simulation state.
 func (c *Controller) Snapshot() models.TickSnapshot {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.Lock(); defer c.mu.Unlock()
 	return c.snapshotLocked()
 }
 

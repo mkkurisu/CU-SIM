@@ -1,37 +1,47 @@
-import { drawCommonSourceOrMotor } from './symbols_common';
+import type { Component } from '../types/circuit';
+import {
+  drawCommonSourceOrMotor,
+  drawThreePoleTie,
+  drawTimingArc,
+  drawUprightText,
+} from './symbols_common';
 
 export function drawIecSymbol(
   ctx: CanvasRenderingContext2D,
-  type: string,
+  comp: Component,
   active: boolean,
-  rotationDir: -1 | 0 | 1
+  rotationDir: -1 | 0 | 1,
+  timerKind: 'TON' | 'TOF' | null
 ): void {
-  if (drawCommonSourceOrMotor(ctx, type, rotationDir)) return;
+  if (drawCommonSourceOrMotor(ctx, comp.type, comp.rotation, rotationDir)) return;
 
-  switch (type) {
+  switch (comp.type) {
     case 'push_button':
-      drawIecNO(ctx, active, true, false);
+      drawIecNO(ctx, active, true, null);
       break;
     case 'push_button_nc':
-      drawIecNC(ctx, active, true, false);
+      drawIecNC(ctx, active, true, null);
       break;
     case 'contact_no':
-      drawIecNO(ctx, active, false, false);
+      drawIecNO(ctx, active, false, timerKind);
       break;
     case 'contact_nc':
-      drawIecNC(ctx, active, false, false);
+      drawIecNC(ctx, active, false, timerKind);
       break;
-    case 'timer_contact_no':
-      drawIecNO(ctx, active, false, true);
+    case 'contact_3no':
+      drawThreePoles(ctx, () => drawIecNO(ctx, active, false, timerKind));
       break;
-    case 'timer_contact_nc':
-      drawIecNC(ctx, active, false, true);
+    case 'contact_3nc':
+      drawThreePoles(ctx, () => drawIecNC(ctx, active, false, timerKind));
       break;
     case 'contactor_coil':
-      drawIecCoil(ctx, active, false);
+      drawIecCoil(ctx, comp.label, comp.rotation, active, null);
       break;
     case 'timer_coil':
-      drawIecCoil(ctx, active, true);
+      drawIecCoil(ctx, comp.label, comp.rotation, active, 'TON');
+      break;
+    case 'timer_tof_coil':
+      drawIecCoil(ctx, comp.label, comp.rotation, active, 'TOF');
       break;
     case 'resistor':
       drawIecResistor(ctx);
@@ -42,11 +52,21 @@ export function drawIecSymbol(
   }
 }
 
+function drawThreePoles(ctx: CanvasRenderingContext2D, drawOne: () => void): void {
+  for (const yOff of [-40, 0, 40]) {
+    ctx.save();
+    ctx.translate(0, yOff);
+    drawOne();
+    ctx.restore();
+  }
+  drawThreePoleTie(ctx);
+}
+
 function drawIecNO(
   ctx: CanvasRenderingContext2D,
   closed: boolean,
   isButton: boolean,
-  timed: boolean
+  timerKind: 'TON' | 'TOF' | null
 ): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
@@ -60,6 +80,7 @@ function drawIecNO(
   ctx.beginPath();
   if (closed) {
     ctx.moveTo(-14, 0);
+    ctx.lineTo(14, -4);
     ctx.lineTo(14, 0);
   } else {
     ctx.moveTo(-14, 0);
@@ -69,14 +90,14 @@ function drawIecNO(
   ctx.restore();
 
   if (isButton) drawIecPushHead(ctx, closed ? -1 : -6);
-  if (timed) drawIecTimingUmbrella(ctx);
+  drawTimingArc(ctx, timerKind);
 }
 
 function drawIecNC(
   ctx: CanvasRenderingContext2D,
   opened: boolean,
   isButton: boolean,
-  timed: boolean
+  timerKind: 'TON' | 'TOF' | null
 ): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
@@ -101,7 +122,7 @@ function drawIecNC(
   ctx.restore();
 
   if (isButton) drawIecPushHead(ctx, opened ? -7 : -4);
-  if (timed) drawIecTimingUmbrella(ctx);
+  drawTimingArc(ctx, timerKind);
 }
 
 function drawIecPushHead(ctx: CanvasRenderingContext2D, bladeY: number): void {
@@ -124,23 +145,17 @@ function drawIecPushHead(ctx: CanvasRenderingContext2D, bladeY: number): void {
   ctx.stroke();
 }
 
-function drawIecTimingUmbrella(ctx: CanvasRenderingContext2D): void {
-  ctx.beginPath();
-  ctx.moveTo(0, -3);
-  ctx.lineTo(0, 12);
-  ctx.arc(0, 16, 7, Math.PI, 0, false);
-  ctx.stroke();
-}
-
 function drawIecCoil(
   ctx: CanvasRenderingContext2D,
+  label: string,
+  rotationDeg: number,
   energized: boolean,
-  isTimer: boolean
+  timerKind: 'TON' | 'TOF' | null
 ): void {
   ctx.beginPath();
   ctx.moveTo(-40, 0);
-  ctx.lineTo(-22, 0);
-  ctx.moveTo(22, 0);
+  ctx.lineTo(-24, 0);
+  ctx.moveTo(24, 0);
   ctx.lineTo(40, 0);
   ctx.stroke();
 
@@ -149,20 +164,34 @@ function drawIecCoil(
     ctx.fillStyle = '#14532d';
     ctx.strokeStyle = '#22c55e';
   }
-  ctx.fillRect(-22, -14, 44, 28);
-  ctx.strokeRect(-22, -14, 44, 28);
+  ctx.fillRect(-24, -14, 48, 28);
+  ctx.strokeRect(-24, -14, 48, 28);
 
-  if (isTimer) {
+  if (timerKind === 'TON') {
     ctx.beginPath();
-    ctx.moveTo(-10, -14);
-    ctx.lineTo(-10, 14);
-    ctx.moveTo(-22, -14);
-    ctx.lineTo(-10, 14);
-    ctx.moveTo(-22, 14);
-    ctx.lineTo(-10, -14);
+    ctx.moveTo(-13, -14);
+    ctx.lineTo(-13, 14);
+    ctx.moveTo(-24, -14);
+    ctx.lineTo(-13, 14);
+    ctx.moveTo(-24, 14);
+    ctx.lineTo(-13, -14);
     ctx.stroke();
+  } else if (timerKind === 'TOF') {
+    ctx.fillStyle = energized ? '#22c55e' : '#475569';
+    ctx.fillRect(-24, -14, 11, 28);
+    ctx.strokeRect(-24, -14, 11, 28);
   }
   ctx.restore();
+
+  drawUprightText(
+    ctx,
+    label,
+    timerKind ? 6 : 0,
+    0,
+    rotationDeg,
+    '700 12px "Segoe UI", sans-serif',
+    energized ? '#86efac' : '#f1f5f9'
+  );
 }
 
 function drawIecResistor(ctx: CanvasRenderingContext2D): void {

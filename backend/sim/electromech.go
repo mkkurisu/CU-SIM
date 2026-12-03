@@ -2,12 +2,10 @@ package sim
 
 import "github.com/mkkurisu/cu-sim/backend/models"
 
-// ElectroState maintains coil energization and TON timer accumulators by component label.
+// ElectroState maintains coil energization and TON/TOF timer states by label.
 type ElectroState struct {
 	EnergizedCoils map[string]bool
-	TimerPowered   map[string]bool
-	TimerElapsed   map[string]float64
-	TimerDone      map[string]bool
+	Timers         map[string]*TimerEntry
 }
 
 // ElectroStepResult contains the computed topology, contact states, motor spin, and timers.
@@ -25,15 +23,23 @@ func NewElectroState() *ElectroState {
 	return e
 }
 
-// Reset clears all energized coils and TON timers.
+// Reset clears all energized coils and TON/TOF timers.
 func (e *ElectroState) Reset() {
 	e.EnergizedCoils = make(map[string]bool)
-	e.TimerPowered = make(map[string]bool)
-	e.TimerElapsed = make(map[string]float64)
-	e.TimerDone = make(map[string]bool)
+	e.Timers = make(map[string]*TimerEntry)
 }
 
-// Step evaluates contacts, coil energization, TON timers, and 3-phase motor directions.
+func (e *ElectroState) isLabelActive(label string) bool {
+	if e.EnergizedCoils[label] {
+		return true
+	}
+	if t := e.Timers[label]; t != nil {
+		return t.Active
+	}
+	return false
+}
+
+// Step evaluates contacts, coil energization, TON/TOF timers, and 3-phase motor directions.
 func (e *ElectroState) Step(
 	p models.Project,
 	inputs map[string]bool,
@@ -52,6 +58,7 @@ func (e *ElectroState) Step(
 	}
 
 	var topo TopologyResult
+	nextTimers := make(map[string]bool)
 	for iter := 0; iter < 8; iter++ {
 		closed := e.buildClosedMap(p, inputs, true)
 		topo = AnalyzeTopologyWithContacts(p, closed)
@@ -65,9 +72,9 @@ func (e *ElectroState) Step(
 		}
 
 		nextCoils := make(map[string]bool)
-		nextTimers := make(map[string]bool)
+		nextTimers = make(map[string]bool)
 		for _, c := range p.Components {
-			if c.Type != "contactor_coil" && c.Type != "timer_coil" {
+			if c.Type != "contactor_coil" && c.Type != "timer_coil" && c.Type != "timer_tof_coil" {
 				continue
 			}
 			if isTwoPinPowered(topo.PinNetTags[c.ID]) {
@@ -79,16 +86,15 @@ func (e *ElectroState) Step(
 			}
 		}
 
-		changed := !boolMapsEqual(e.EnergizedCoils, nextCoils) || !boolMapsEqual(e.TimerPowered, nextTimers)
+		changed := !boolMapsEqual(e.EnergizedCoils, nextCoils) || advanceTimerEntries(p, e.Timers, nextTimers, 0)
 		e.EnergizedCoils = nextCoils
-		e.TimerPowered = nextTimers
 		if !changed {
 			break
 		}
 	}
 
 	if dt > 0 {
-		if e.advanceTimers(p, dt) {
+		if advanceTimerEntries(p, e.Timers, nextTimers, dt) {
 			closed := e.buildClosedMap(p, inputs, true)
 			topo = AnalyzeTopologyWithContacts(p, closed)
 		}
@@ -114,53 +120,13 @@ func (e *ElectroState) buildClosedMap(
 			closed[c.ID] = activeSim && inputs[c.ID]
 		case "push_button_nc":
 			closed[c.ID] = !(activeSim && inputs[c.ID])
-		case "contact_no":
-			closed[c.ID] = activeSim && e.EnergizedCoils[c.Label]
-		case "contact_nc":
-			closed[c.ID] = !(activeSim && e.EnergizedCoils[c.Label])
-		case "timer_contact_no":
-			closed[c.ID] = activeSim && e.TimerDone[c.Label]
-		case "timer_contact_nc":
-			closed[c.ID] = !(activeSim && e.TimerDone[c.Label])
+		case "contact_no", "contact_3no", "timer_contact_no":
+			closed[c.ID] = activeSim && e.isLabelActive(c.Label)
+		case "contact_nc", "contact_3nc", "timer_contact_nc":
+			closed[c.ID] = !(activeSim && e.isLabelActive(c.Label))
 		}
 	}
 	return closed
-}
-
-func (e *ElectroState) advanceTimers(p models.Project, dt float64) bool {
-	doneChanged := false
-	seen := make(map[string]bool)
-	for _, c := range p.Components {
-		if c.Type != "timer_coil" {
-			continue
-		}
-		seen[c.Label] = true
-		delay := getDelaySeconds(c)
-		if e.TimerPowered[c.Label] {
-			e.TimerElapsed[c.Label] += dt
-			if e.TimerElapsed[c.Label] > delay {
-				e.TimerElapsed[c.Label] = delay
-			}
-			nowDone := e.TimerElapsed[c.Label] >= delay
-			if e.TimerDone[c.Label] != nowDone {
-				e.TimerDone[c.Label] = nowDone
-				doneChanged = true
-			}
-		} else {
-			if e.TimerElapsed[c.Label] != 0 || e.TimerDone[c.Label] {
-				e.TimerElapsed[c.Label] = 0
-				e.TimerDone[c.Label] = false
-				doneChanged = true
-			}
-		}
-	}
-	for lbl := range e.TimerDone {
-		if !seen[lbl] {
-			delete(e.TimerDone, lbl)
-			delete(e.TimerElapsed, lbl)
-		}
-	}
-	return doneChanged
 }
 
 func (e *ElectroState) buildComponentStates(p models.Project, inputs map[string]bool) map[string]bool {
@@ -169,12 +135,14 @@ func (e *ElectroState) buildComponentStates(p models.Project, inputs map[string]
 		switch c.Type {
 		case "push_button", "push_button_nc":
 			states[c.ID] = inputs[c.ID]
-		case "contactor_coil", "contact_no", "contact_nc":
+		case "contactor_coil":
 			states[c.ID] = e.EnergizedCoils[c.Label]
-		case "timer_coil":
-			states[c.ID] = e.TimerPowered[c.Label]
-		case "timer_contact_no", "timer_contact_nc":
-			states[c.ID] = e.TimerDone[c.Label]
+		case "timer_coil", "timer_tof_coil":
+			if t := e.Timers[c.Label]; t != nil {
+				states[c.ID] = t.Powered || t.Active
+			}
+		case "contact_no", "contact_nc", "contact_3no", "contact_3nc", "timer_contact_no", "timer_contact_nc":
+			states[c.ID] = e.isLabelActive(c.Label)
 		}
 	}
 	return states
@@ -183,8 +151,10 @@ func (e *ElectroState) buildComponentStates(p models.Project, inputs map[string]
 func (e *ElectroState) buildTimerProgress(p models.Project) map[string]float64 {
 	progress := make(map[string]float64)
 	for _, c := range p.Components {
-		if c.Type == "timer_coil" {
-			progress[c.ID] = e.TimerElapsed[c.Label]
+		if c.Type == "timer_coil" || c.Type == "timer_tof_coil" {
+			if t := e.Timers[c.Label]; t != nil {
+				progress[c.ID] = t.Elapsed
+			}
 		}
 	}
 	return progress
@@ -236,8 +206,7 @@ func computeMotorDirections(p models.Project, topo TopologyResult) map[string]in
 			continue
 		}
 		p0, p1, p2 := singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2])
-		seq := p0 + "-" + p1 + "-" + p2
-		switch seq {
+		switch p0 + "-" + p1 + "-" + p2 {
 		case "L1-L2-L3", "L2-L3-L1", "L3-L1-L2":
 			dirs[c.ID] = 1
 		case "L1-L3-L2", "L3-L2-L1", "L2-L1-L3":

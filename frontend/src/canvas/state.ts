@@ -20,10 +20,10 @@ export interface PinHit {
 }
 
 const COIL_MATCH_DEFAULTS: Record<string, string[]> = {
-  contact_no: ['contactor_coil'],
-  contact_nc: ['contactor_coil'],
-  timer_contact_no: ['timer_coil'],
-  timer_contact_nc: ['timer_coil'],
+  contact_no: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
+  contact_nc: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
+  contact_3no: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
+  contact_3nc: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
 };
 
 export class CanvasState {
@@ -262,7 +262,12 @@ export class CanvasState {
   findComponentAt(wx: number, wy: number): Component | null {
     for (let i = this.project.components.length - 1; i >= 0; i--) {
       const comp = this.project.components[i];
-      const halfH = comp.type === 'src_3ph' ? 34 : 28;
+      const tall =
+        comp.type === 'src_3ph' ||
+        comp.type === 'contact_3no' ||
+        comp.type === 'contact_3nc' ||
+        comp.type === 'motor_3ph';
+      const halfH = tall ? 54 : 28;
       if (Math.abs(wx - comp.x) <= 44 && Math.abs(wy - comp.y) <= halfH) {
         return comp;
       }
