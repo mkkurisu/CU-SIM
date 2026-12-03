@@ -1,0 +1,222 @@
+package sim
+
+import (
+	"sync"
+	"time"
+
+	"github.com/mkkurisu/cu-sim/backend/models"
+)
+
+const (
+	baseDt          = 0.01                   // 10ms simulated time per tick (100 ticks/s at 1x)
+	baseTickDur     = 10 * time.Millisecond  // wall-clock interval at 1x speed
+	minEmitInterval = 33 * time.Millisecond  // ~30 FPS max IPC emit rate
+)
+
+// Emitter sends simulation events to the frontend (abstracted for testing).
+type Emitter func(event string, data any)
+
+// Controller manages simulation lifecycle, speed scaling, and throttled IPC emits.
+type Controller struct {
+	mu       sync.Mutex
+	status   models.SimStatus
+	tick     uint64
+	simTime  float64
+	speed    float64
+	project  models.Project
+	emitter  Emitter
+	lastEmit time.Time
+	stopCh   chan struct{}
+	doneCh   chan struct{}
+}
+
+// NewController creates a simulation controller in idle state at 1x speed.
+func NewController(emitter Emitter) *Controller {
+	return &Controller{
+		status:  models.SimIdle,
+		speed:   1.0,
+		emitter: emitter,
+	}
+}
+
+// SetEmitter updates the event emitter callback.
+func (c *Controller) SetEmitter(emitter Emitter) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.emitter = emitter
+}
+
+// SetProject stores the active circuit model for simulation ticks.
+func (c *Controller) SetProject(p models.Project) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.project = p
+}
+
+// Snapshot returns the current simulation state.
+func (c *Controller) Snapshot() models.TickSnapshot {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.snapshotLocked()
+}
+
+// Start begins or resumes the simulation loop.
+func (c *Controller) Start() models.TickSnapshot {
+	c.mu.Lock()
+	if c.status == models.SimRunning {
+		snap := c.snapshotLocked()
+		c.mu.Unlock()
+		return snap
+	}
+	c.status = models.SimRunning
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
+	c.stopCh = stopCh
+	c.doneCh = doneCh
+	snap := c.snapshotLocked()
+	c.emitLocked(snap, true)
+	c.mu.Unlock()
+
+	go c.runLoop(stopCh, doneCh)
+	return snap
+}
+
+// Pause halts the simulation loop while preserving tick and simTime.
+func (c *Controller) Pause() models.TickSnapshot {
+	c.stopLoop()
+	c.mu.Lock()
+	if c.status == models.SimRunning {
+		c.status = models.SimPaused
+	}
+	snap := c.snapshotLocked()
+	c.emitLocked(snap, true)
+	c.mu.Unlock()
+	return snap
+}
+
+// Step advances the simulation by a single tick when paused or idle.
+func (c *Controller) Step() models.TickSnapshot {
+	c.stopLoop()
+	c.mu.Lock()
+	c.status = models.SimPaused
+	c.advanceTickLocked()
+	snap := c.snapshotLocked()
+	c.emitLocked(snap, true)
+	c.mu.Unlock()
+	return snap
+}
+
+// Reset stops the simulation and zeroes tick and simTime.
+func (c *Controller) Reset() models.TickSnapshot {
+	c.stopLoop()
+	c.mu.Lock()
+	c.status = models.SimIdle
+	c.tick = 0
+	c.simTime = 0
+	snap := c.snapshotLocked()
+	c.emitLocked(snap, true)
+	c.mu.Unlock()
+	return snap
+}
+
+// SetSpeed sets the speed multiplier (0.1x, 1x, 2x, 5x).
+func (c *Controller) SetSpeed(speed float64) models.TickSnapshot {
+	c.mu.Lock()
+	c.speed = normalizeSpeed(speed)
+	snap := c.snapshotLocked()
+	c.emitLocked(snap, true)
+	c.mu.Unlock()
+	return snap
+}
+
+// Stop terminates any active background simulation loop.
+func (c *Controller) Stop() {
+	c.stopLoop()
+}
+
+func (c *Controller) stopLoop() {
+	c.mu.Lock()
+	stopCh := c.stopCh
+	doneCh := c.doneCh
+	c.stopCh = nil
+	c.doneCh = nil
+	c.mu.Unlock()
+
+	if stopCh != nil {
+		close(stopCh)
+		<-doneCh
+	}
+}
+
+func (c *Controller) runLoop(stopCh <-chan struct{}, doneCh chan<- struct{}) {
+	defer close(doneCh)
+	for {
+		c.mu.Lock()
+		if c.status != models.SimRunning {
+			c.mu.Unlock()
+			return
+		}
+		interval := time.Duration(float64(baseTickDur) / c.speed)
+		if interval < time.Millisecond {
+			interval = time.Millisecond
+		}
+		c.mu.Unlock()
+
+		timer := time.NewTimer(interval)
+		select {
+		case <-stopCh:
+			timer.Stop()
+			return
+		case <-timer.C:
+			c.mu.Lock()
+			if c.status != models.SimRunning {
+				c.mu.Unlock()
+				return
+			}
+			c.advanceTickLocked()
+			snap := c.snapshotLocked()
+			c.emitLocked(snap, false)
+			c.mu.Unlock()
+		}
+	}
+}
+
+func (c *Controller) advanceTickLocked() {
+	c.tick++
+	c.simTime += baseDt
+}
+
+func (c *Controller) snapshotLocked() models.TickSnapshot {
+	return models.TickSnapshot{
+		Status:    c.status,
+		Tick:      c.tick,
+		SimTime:   c.simTime,
+		Speed:     c.speed,
+		PinStates: map[string]models.PinRuntimeState{},
+	}
+}
+
+func (c *Controller) emitLocked(snap models.TickSnapshot, force bool) {
+	if c.emitter == nil {
+		return
+	}
+	now := time.Now()
+	if !force && !c.lastEmit.IsZero() && now.Sub(c.lastEmit) < minEmitInterval {
+		return
+	}
+	c.lastEmit = now
+	c.emitter("sim:tick", snap)
+}
+
+func normalizeSpeed(speed float64) float64 {
+	switch {
+	case speed <= 0.15:
+		return 0.1
+	case speed <= 1.5:
+		return 1.0
+	case speed <= 3.5:
+		return 2.0
+	default:
+		return 5.0
+	}
+}

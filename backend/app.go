@@ -1,0 +1,148 @@
+package backend
+
+import (
+	"context"
+
+	"github.com/mkkurisu/cu-sim/backend/models"
+	"github.com/mkkurisu/cu-sim/backend/project"
+	"github.com/mkkurisu/cu-sim/backend/sim"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// App exposes Go backend methods to the Wails frontend.
+type App struct {
+	ctx            context.Context
+	sim            *sim.Controller
+	currentProject models.Project
+	activeModule   string
+}
+
+// NewApp creates a new App instance with an initialized simulation controller.
+func NewApp() *App {
+	return &App{
+		sim:            sim.NewController(nil),
+		currentProject: models.NewEmptyProject("electromechanical"),
+		activeModule:   "launcher",
+	}
+}
+
+// Startup is called by Wails when the application starts.
+func (a *App) Startup(ctx context.Context) {
+	a.ctx = ctx
+	a.sim.SetEmitter(func(event string, data any) {
+		if a.ctx != nil {
+			runtime.EventsEmit(a.ctx, event, data)
+		}
+	})
+}
+
+// Shutdown is called by Wails when the application exits.
+func (a *App) Shutdown(ctx context.Context) {
+	a.sim.Stop()
+}
+
+// OpenModule unlocks window resizing, maximizes for workspace, and returns a new project.
+func (a *App) OpenModule(module string) models.Project {
+	a.activeModule = module
+	a.sim.Reset()
+	a.currentProject = models.NewEmptyProject(module)
+	a.sim.SetProject(a.currentProject)
+
+	if a.ctx != nil {
+		runtime.WindowSetMaxSize(a.ctx, 0, 0)
+		runtime.WindowSetMinSize(a.ctx, 1024, 600)
+		runtime.WindowSetSize(a.ctx, 1280, 768)
+		runtime.WindowMaximise(a.ctx)
+	}
+	return a.currentProject
+}
+
+// SetLauncherMode locks the window back to 1024x600 for the Launcher screen.
+func (a *App) SetLauncherMode() {
+	a.activeModule = "launcher"
+	a.sim.Reset()
+	if a.ctx != nil {
+		runtime.WindowUnmaximise(a.ctx)
+		runtime.WindowSetMinSize(a.ctx, 1024, 600)
+		runtime.WindowSetMaxSize(a.ctx, 1024, 600)
+		runtime.WindowSetSize(a.ctx, 1024, 600)
+		runtime.WindowCenter(a.ctx)
+	}
+}
+
+// SaveProject opens a native save dialog and writes the circuit as JSON.
+func (a *App) SaveProject(p models.Project) (string, error) {
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "Projeyi Kaydet",
+		DefaultFilename: "devre.json",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "ÇÜ-SİM Devre Dosyası (*.json)", Pattern: "*.json"},
+		},
+	})
+	if err != nil || path == "" {
+		return "", err
+	}
+	if err := project.SaveToPath(path, p); err != nil {
+		return "", err
+	}
+	a.currentProject = p
+	a.sim.SetProject(p)
+	return path, nil
+}
+
+// LoadProject opens a native file dialog and loads a circuit JSON file.
+func (a *App) LoadProject() (*models.Project, error) {
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Proje Yükle",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "ÇÜ-SİM Devre Dosyası (*.json)", Pattern: "*.json"},
+		},
+	})
+	if err != nil || path == "" {
+		return nil, err
+	}
+	loaded, err := project.LoadFromPath(path)
+	if err != nil {
+		return nil, err
+	}
+	a.currentProject = loaded
+	a.sim.Reset()
+	a.sim.SetProject(loaded)
+	return &loaded, nil
+}
+
+// SyncProject updates the backend project state from the frontend canvas.
+func (a *App) SyncProject(p models.Project) {
+	a.currentProject = p
+	a.sim.SetProject(p)
+}
+
+// SimStart starts or resumes the simulation.
+func (a *App) SimStart() models.TickSnapshot {
+	return a.sim.Start()
+}
+
+// SimPause pauses the simulation.
+func (a *App) SimPause() models.TickSnapshot {
+	return a.sim.Pause()
+}
+
+// SimStep advances the simulation by one tick.
+func (a *App) SimStep() models.TickSnapshot {
+	return a.sim.Step()
+}
+
+// SimReset resets the simulation tick and time to zero.
+func (a *App) SimReset() models.TickSnapshot {
+	return a.sim.Reset()
+}
+
+// SimSetSpeed updates the simulation speed multiplier.
+func (a *App) SimSetSpeed(speed float64) models.TickSnapshot {
+	return a.sim.SetSpeed(speed)
+}
+
+// SimGetSnapshot returns the latest simulation snapshot.
+func (a *App) SimGetSnapshot() models.TickSnapshot {
+	return a.sim.Snapshot()
+}

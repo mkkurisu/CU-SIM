@@ -1,0 +1,52 @@
+import {
+  LoadProject,
+  OpenModule,
+  SaveProject,
+  SetLauncherMode,
+  SimGetSnapshot,
+  SimPause,
+  SimReset,
+  SimSetSpeed,
+  SimStart,
+  SimStep,
+  SyncProject,
+} from '../../wailsjs/go/backend/App';
+import { EventsOn } from '../../wailsjs/runtime/runtime';
+import type { ModuleId, Project, TickSnapshot } from '../types/circuit';
+
+export const api = {
+  openModule: (module: ModuleId): Promise<Project> =>
+    OpenModule(module) as unknown as Promise<Project>,
+
+  setLauncherMode: (): Promise<void> => SetLauncherMode(),
+
+  saveProject: (project: Project): Promise<string> =>
+    SaveProject(project as never),
+
+  loadProject: (): Promise<Project | null> =>
+    LoadProject() as unknown as Promise<Project | null>,
+
+  syncProject: (project: Project): Promise<void> =>
+    SyncProject(project as never),
+
+  simStart: (): Promise<TickSnapshot> =>
+    SimStart() as unknown as Promise<TickSnapshot>,
+
+  simPause: (): Promise<TickSnapshot> =>
+    SimPause() as unknown as Promise<TickSnapshot>,
+
+  simStep: (): Promise<TickSnapshot> =>
+    SimStep() as unknown as Promise<TickSnapshot>,
+
+  simReset: (): Promise<TickSnapshot> =>
+    SimReset() as unknown as Promise<TickSnapshot>,
+
+  simSetSpeed: (speed: number): Promise<TickSnapshot> =>
+    SimSetSpeed(speed) as unknown as Promise<TickSnapshot>,
+
+  simGetSnapshot: (): Promise<TickSnapshot> =>
+    SimGetSnapshot() as unknown as Promise<TickSnapshot>,
+
+  onSimTick: (cb: (snap: TickSnapshot) => void): (() => void) =>
+    EventsOn('sim:tick', (data: unknown) => cb(data as TickSnapshot)),
+};
