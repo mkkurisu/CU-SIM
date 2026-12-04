@@ -24,7 +24,7 @@ export interface WorkspaceMountHandle {
 export interface WorkspaceMountCallbacks {
   onDirtyChange: () => void;
   onToolChange: (tool: ToolMode) => void;
-  onSnapshot: (snap: TickSnapshot) => void;
+  onSnapshot: (snap: TickSnapshot, prevStatus: TickSnapshot['status']) => void;
 }
 
 export function mountCircuitWorkspace(
@@ -76,9 +76,10 @@ export function mountCircuitWorkspace(
   let sidebar: Sidebar;
 
   const applySnapshot = (snap: TickSnapshot) => {
+    const prevStatus = session.lastSnapshot.status;
     state.latestTick = snap;
     session.lastSnapshot = snap;
-    cb.onSnapshot(snap);
+    cb.onSnapshot(snap, prevStatus);
     scopePanel.update(state.project.components, state.project.wires, snap);
 
     const buzzOn =
@@ -139,6 +140,7 @@ export function mountCircuitWorkspace(
   const handleContextMenu = (target: ContextTarget, cx: number, cy: number, worldPos: Point) => {
     openContextMenu(target, cx, cy, {
       hasClipboard: () => Boolean(state.clipboard),
+      isRunning: () => state.latestTick.status === 'running',
       onEdit: () => {
         if (target.kind === 'component') openEditForComponent(target.comp, cx, cy);
       },

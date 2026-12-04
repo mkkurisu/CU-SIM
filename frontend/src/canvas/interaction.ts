@@ -35,6 +35,7 @@ export class CanvasInteraction {
   private dragWireOrigin = new Map<string, { x1: number; y1: number; x2: number; y2: number }>();
   private marqueeStart: Point | null = null;
   private wireDragStart: Point | null = null;
+  private suppressNextContextMenu = false;
   private ac = new AbortController();
 
   constructor(
@@ -69,7 +70,28 @@ export class CanvasInteraction {
     return { sx: e.clientX - rect.left, sy: e.clientY - rect.top };
   }
 
-  private onContextMenu = (e: MouseEvent): void => { e.preventDefault(); this.callbacks.onHoverClear?.(); };
+  private onContextMenu = (e: MouseEvent): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    this.callbacks.onHoverClear?.();
+    if (this.suppressNextContextMenu) { this.suppressNextContextMenu = false; return; }
+    const { sx, sy } = this.getCanvasCoords(e);
+    const world = this.viewport.screenToWorld(sx, sy);
+
+    const wire = this.state.findWireAt(world.x, world.y, 7);
+    if (wire) {
+      if (!this.isLocked() && !this.state.selectedWireIds.has(wire.id)) this.state.selectSingleWire(wire.id);
+      this.callbacks.onContextMenu({ kind: 'wire', wire }, e.clientX, e.clientY, world);
+      return;
+    }
+    const comp = this.state.findComponentAt(world.x, world.y);
+    if (comp) {
+      if (!this.isLocked() && !this.state.selectedComponentIds.has(comp.id)) this.state.selectSingleComponent(comp.id);
+      this.callbacks.onContextMenu({ kind: 'component', comp }, e.clientX, e.clientY, world);
+      return;
+    }
+    this.callbacks.onContextMenu({ kind: 'canvas' }, e.clientX, e.clientY, world);
+  };
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
@@ -92,21 +114,7 @@ export class CanvasInteraction {
     }
 
     if (e.button === 2) {
-      if (this.state.wireStart) { this.state.wireStart = null; return; }
-      if (this.isLocked()) return;
-      const wire = this.state.findWireAt(world.x, world.y, 7);
-      if (wire) {
-        if (!this.state.selectedWireIds.has(wire.id)) this.state.selectSingleWire(wire.id);
-        this.callbacks.onContextMenu({ kind: 'wire', wire }, e.clientX, e.clientY, world);
-        return;
-      }
-      const comp = this.state.findComponentAt(world.x, world.y);
-      if (comp) {
-        if (!this.state.selectedComponentIds.has(comp.id)) this.state.selectSingleComponent(comp.id);
-        this.callbacks.onContextMenu({ kind: 'component', comp }, e.clientX, e.clientY, world);
-        return;
-      }
-      this.callbacks.onContextMenu({ kind: 'canvas' }, e.clientX, e.clientY, world);
+      if (this.state.wireStart) { this.state.wireStart = this.wireDragStart = null; this.suppressNextContextMenu = true; }
       return;
     }
     if (e.button !== 0) return;

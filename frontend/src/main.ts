@@ -72,6 +72,11 @@ const updateSettings = (next: AppSettings) => {
   applyThemeAndAccent(settings);
   audioEngine.setMuted(settings.muted);
   if (optChanged) {
+    if (settings.lowSystemOptimization) {
+      sessions.forEach((s) => {
+        if (s.id !== activeTabId && s.lastSnapshot.status === 'running') s.lastSnapshot = { ...s.lastSnapshot, status: 'paused' };
+      });
+    }
     void api.setLowSystemOptimization(settings.lowSystemOptimization);
   }
   menubar.setSettings(settings);
@@ -82,14 +87,19 @@ const updateSettings = (next: AppSettings) => {
 const unmountStage = () => {
   closeContextMenu();
   audioEngine.stopImmediate();
-  if (activeMount) {
-    activeMount.destroy();
-    activeMount = null;
-  }
+  activeMount?.destroy();
+  activeMount = null;
+};
+
+const markPrevPausedIfOptimized = () => {
+  if (!settings.lowSystemOptimization) return;
+  const prev = getActiveSession();
+  if (prev && prev.lastSnapshot.status === 'running') prev.lastSnapshot = { ...prev.lastSnapshot, status: 'paused' };
 };
 
 const switchToTab = async (tabId: string) => {
   if (tabId === activeTabId && (tabId === 'start' || activeMount)) return;
+  markPrevPausedIfOptimized();
   unmountStage();
   activeTabId = tabId;
 
@@ -100,13 +110,8 @@ const switchToTab = async (tabId: string) => {
     refreshTabBar();
     return;
   }
-
   const session = getActiveSession();
-  if (!session) {
-    await switchToTab('start');
-    return;
-  }
-
+  if (!session) { await switchToTab('start'); return; }
   if (session.moduleId === 'plc') {
     await api.activateTab('');
     menubar.setCircuitActive(false);
@@ -114,9 +119,7 @@ const switchToTab = async (tabId: string) => {
     refreshTabBar();
     return;
   }
-
-  const snap = await api.activateTab(session.id);
-  mountSession(session, snap);
+  mountSession(session, await api.activateTab(session.id));
 };
 
 const mountSession = (session: TabSession, snap: TickSnapshot) => {
@@ -124,9 +127,9 @@ const mountSession = (session: TabSession, snap: TickSnapshot) => {
   activeMount = mountCircuitWorkspace(stageEl, session, {
     onDirtyChange: refreshTabBar,
     onToolChange: (tool) => menubar.setTool(tool),
-    onSnapshot: (s) => {
+    onSnapshot: (s, prevStatus) => {
       menubar.updateSnapshot(s);
-      refreshTabBar();
+      if ((prevStatus === 'running') !== (s.status === 'running')) refreshTabBar();
     },
   });
   activeMount.applySnapshot(snap);
@@ -134,6 +137,7 @@ const mountSession = (session: TabSession, snap: TickSnapshot) => {
 };
 
 const openNewModuleTab = async (moduleId: ModuleId) => {
+  markPrevPausedIfOptimized();
   unmountStage();
   const id = `tab_${Date.now().toString(36)}_${tabCounter++}`;
   const title = nextTabTitle(moduleId, sessions);
@@ -158,6 +162,7 @@ const handleOpenFile = async () => {
   const loaded = await api.loadProject();
   if (!loaded) return;
 
+  markPrevPausedIfOptimized();
   unmountStage();
   const mod = (loaded.project.meta?.module as ModuleId) || 'electromechanical';
   const id = `tab_${Date.now().toString(36)}_${tabCounter++}`;
@@ -269,15 +274,16 @@ const tabbar = new TabBar(tabbarEl, settings.language, {
 
 api.onSimTick((snap) => {
   if (!snap.tabId) return;
-  const target = sessions.find((s) => s.id === snap.tabId);
-  if (target) {
-    const statusChanged = target.lastSnapshot.status !== snap.status;
-    target.lastSnapshot = snap;
-    if (statusChanged) refreshTabBar();
-  }
   // Strictly apply live ticks & buzzer audio only for the currently active tab.
   if (snap.tabId === activeTabId && activeMount) {
     activeMount.applySnapshot(snap);
+    return;
+  }
+  const target = sessions.find((s) => s.id === snap.tabId);
+  if (target) {
+    const runningChanged = (target.lastSnapshot.status === 'running') !== (snap.status === 'running');
+    target.lastSnapshot = snap;
+    if (runningChanged) refreshTabBar();
   }
 });
 

@@ -138,3 +138,36 @@ func TestTabManagerCloseStopsTab(t *testing.T) {
 		t.Fatalf("expected closed tab loop to stop advancing")
 	}
 }
+
+func TestTabManagerSwitchOpenCloseWhileRunning(t *testing.T) {
+	for _, opt := range []bool{true, false} {
+		tm := NewTabManager(nil)
+		tm.SetLowSystemOptimization(opt)
+
+		c1 := tm.OpenTab("tab1", models.NewEmptyProject("electromechanical"))
+		c1.Start()
+		time.Sleep(30 * time.Millisecond)
+
+		// Switch to Start tab while running
+		if _, ok := tm.ActivateTab(""); ok {
+			t.Fatalf("expected Start tab ActivateTab to report false")
+		}
+		if opt && c1.Status() != models.SimPaused {
+			t.Fatalf("opt=true: expected tab1 paused when switching to Start, got %s", c1.Status())
+		}
+		if !opt && c1.Status() != models.SimRunning {
+			t.Fatalf("opt=false: expected tab1 still running on Start, got %s", c1.Status())
+		}
+
+		// Open tab2 while tab1 is active/running, switch back, then close tab1 while running
+		c2 := tm.OpenTab("tab2", models.NewEmptyProject("electromechanical"))
+		c2.Start()
+		tm.ActivateTab("tab1")
+		c1.Start()
+		tm.CloseTab("tab1")
+		if tm.Get("tab1") != nil {
+			t.Fatalf("expected tab1 closed while running")
+		}
+		tm.StopAll()
+	}
+}

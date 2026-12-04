@@ -100,6 +100,7 @@ Project_CU-SIM/
         │   ├── dialogs.ts
         │   ├── launcher.ts
         │   ├── menubar.ts
+        │   ├── new_tab_modal.ts
         │   ├── oscilloscope.ts
         │   ├── oscilloscope_draw.ts
         │   ├── plc_placeholder.ts
@@ -190,11 +191,12 @@ Project_CU-SIM/
   - Üst menü barı **Dosya** (`Aç (.cusim / .cuecad)`, `Kaydet`, `Farklı Kaydet`, `Dışa Aktar .png/.jpg/.pdf`), **Simülasyon** (`Hız 0.1x/1x/2x/5x`, `Akım Gösterimi`, `Sesleri Kapat (Mute)`) ve doğrudan **Ayarlar (⚙)** butonuna sadeleştirildi; `Döndür`, `Sil` ve `Metin` butonları sağ tık bağlam menüsüne taşındı (`R`, `Del` kısayolları korundu).
 - **Antigravity Tarzı Ayarlar Penceresi (`ui/settings_modal.ts`, `services/settings_store.ts`):**
   - Sol kenar çubuğunda `Ayarlarda ara...` kutusu, `Genel`, `Görünüm`, `Simülasyon & Performans` (`Düşük Sistem Optimizasyonu` varsayılan **Açık**) ve `Kısayollar` kategorileri ile sol alt sabit `CU-ECAD` / `Versiyon: dev-0.0.1` kimlik kartı eklendi; tercihler `localStorage` üzerinde saklanır.
-- **AutoCAD Tarzı Sekmeli Yapı & Go Çoklu Sekme Motoru (`ui/tabbar.ts`, `workspace/tab_session.ts`, `backend/sim/tab_manager.go`):**
-  - Sabit `Başlangıç` sekmesi, modül sekmeleri (`Elektromekanik 1`, `Elektronik 1`), `+` ile yeni sekme ve kaydedilmemiş değişiklik uyarısı eklendi.
+- **AutoCAD Tarzı Sekmeli Yapı & Go Çoklu Sekme Motoru (`ui/tabbar.ts`, `ui/new_tab_modal.ts`, `workspace/tab_session.ts`, `backend/sim/tab_manager.go`):**
+  - Sabit `Başlangıç` sekmesi, modül sekmeleri (`Elektromekanik 1`, `Elektronik 1`), yalnızca açık proje sekmesi varken görünen `+` butonuyla ekran ortasında açılan **Yeni Sekme Aç** modalı ve kapatmada kaydedilmemiş değişiklik uyarısı eklendi.
+  - Sekme çubuğundaki dikey scroll kaldırıldı ve render-key diff koruması ile simülasyon çalışırken sekme geçişi/kapatma/açma kilitlenmesi giderildi.
   - `TabManager` her sekme için bağımsız `*Controller` yönetir: `Düşük Sistem Optimizasyonu` açıkken sekme değişiminde önceki sekme duraklatılır; kapalıyken açık sekmeler arka planda kendi goroutine'inde koşar ancak `sim:tick` IPC yayını ve Buzzer sesi **yalnızca aktif sekme** için üretilir. Aktif sekmenin sağına FAZ 2.4 Sanal Tesis paneli için `.virtual-plant-slot` alanı ayrıldı.
-- **Sağ Tık Bağlam Menüsü & Özel Min/Max Sürgü Ekleme (`ui/context_menu.ts`, `ui/slider_add_popup.ts`, `ui/sliders.ts`):**
-  - Eleman üzerinde: `Düzenle`, `Kopyala`, `Döndür (90°)`, `Sil`, `Sürgü Ekle` (özel `Min`/`Max`), `Osiloskopta İzle`, `Bilgi` (`Çok Yakında (Faz 6)`). Kablo üzerinde: `Kopyala`, `Sil`, `Osiloskopta İzle`. Boş tuvalde: `Yapıştır` (`Başlat`/`Duraklat`/`Sıfırla` ile pano temizlenir), `Metin`.
+- **Sağ Tık Bağlam Menüsü & Özel Min/Max Sürgü Ekleme (`ui/context_menu.ts`, `canvas/interaction.ts`, `ui/slider_add_popup.ts`, `ui/sliders.ts`):**
+  - `contextmenu` olayı üzerinden açılan ve `z-index: 9999` ile `document.body` üzerine konumlanan bağlam menüsü eklendi (eleman: `Düzenle`, `Kopyala`, `Döndür (90°)`, `Sil`, `Sürgü Ekle`, `Osiloskopta İzle`, `Bilgi`; kablo: `Kopyala`, `Sil`, `Osiloskopta İzle`; boş tuval: `Yapıştır`, `Metin`; `Başlat`/`Duraklat`/`Sıfırla` ile pano temizlenir).
   - Sürgü kartlarında `preventDefault` tekerlek hassas ayarı (`(Max - Min) / 100` normal adım, `Shift + Tekerlek` 10× ince ayar) eklendi.
 - **Probsuz Çok Segmentli Osiloskop, Sıkı Hitbox, Favoriler, `4.8A` Termik & Filigran:**
   - `probes.go` ve palet osiloskop probları tamamen kaldırıldı; alt osiloskop paneli seçilebilir çoklu segmentlere (`+ Yakınlaştır`, `- Uzaklaştır`, `⏸ Durdur / ▶ Devam Et` yalnızca seçili segmente uygulanır) dönüştürüldü.
