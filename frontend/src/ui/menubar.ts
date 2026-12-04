@@ -6,7 +6,7 @@ export interface MenuBarActions {
   onOpenFile: () => void;
   onSaveFile: () => void;
   onSaveAsFile: () => void;
-  onExport: (format: 'png' | 'jpg' | 'pdf') => void;
+  onExport: (format: 'png' | 'jpg' | 'pdf' | 'svg') => void;
   onToolSelect: (tool: ToolMode) => void;
   onStart: () => void;
   onPause: () => void;
@@ -118,6 +118,7 @@ export class MenuBar {
             <button type="button" class="menu-item" data-export="png" ${dis}>🖼 PNG Görseli (.png)</button>
             <button type="button" class="menu-item" data-export="jpg" ${dis}>🖼 JPEG Görseli (.jpg)</button>
             <button type="button" class="menu-item" data-export="pdf" ${dis}>📄 PDF Belgesi (.pdf)</button>
+            <button type="button" class="menu-item" data-export="svg" ${dis}>📐 SVG Vektörel (.svg)</button>
           </div>
         </div>
         <div class="menu-wrap">
@@ -207,7 +208,7 @@ export class MenuBar {
       btn.addEventListener('click', () => {
         this.openMenu = null;
         this.syncDropdowns();
-        const fmt = btn.dataset.export as 'png' | 'jpg' | 'pdf' | undefined;
+        const fmt = btn.dataset.export as 'png' | 'jpg' | 'pdf' | 'svg' | undefined;
         if (fmt) this.actions.onExport(fmt);
       });
     });

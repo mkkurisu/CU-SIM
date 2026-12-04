@@ -27,6 +27,7 @@ type Controller struct {
 	project  models.Project
 	inputs   map[string]bool
 	electro  *ElectroState
+	scenario *ScenarioEngine
 	lastStep ElectroStepResult
 	emitter  Emitter
 	lastEmit time.Time
@@ -37,11 +38,12 @@ type Controller struct {
 // NewController creates a simulation controller in idle state at 1x speed.
 func NewController(emitter Emitter) *Controller {
 	return &Controller{
-		status:  models.SimIdle,
-		speed:   1.0,
-		inputs:  make(map[string]bool),
-		electro: NewElectroState(),
-		emitter: emitter,
+		status:   models.SimIdle,
+		speed:    1.0,
+		inputs:   make(map[string]bool),
+		electro:  NewElectroState(),
+		scenario: NewScenarioEngine(),
+		emitter:  emitter,
 	}
 }
 
@@ -167,6 +169,28 @@ func (c *Controller) ResetDevice(id string) models.TickSnapshot {
 	return snap
 }
 
+// ConfigureScenario updates Virtual Plant scenario selection, enable state, and tag bindings.
+func (c *Controller) ConfigureScenario(cfg models.ScenarioConfig) models.TickSnapshot {
+	c.mu.Lock()
+	c.scenario.Configure(cfg)
+	c.analyzeLocked(0)
+	snap := c.snapshotLocked()
+	c.emitLocked(snap, true)
+	c.mu.Unlock()
+	return snap
+}
+
+// ScenarioAction applies a Virtual Plant control action (reset_box, set_obstacle, set_drain).
+func (c *Controller) ScenarioAction(action string, value float64) models.TickSnapshot {
+	c.mu.Lock()
+	c.scenario.ApplyAction(action, value)
+	c.analyzeLocked(0)
+	snap := c.snapshotLocked()
+	c.emitLocked(snap, true)
+	c.mu.Unlock()
+	return snap
+}
+
 // Snapshot returns the current simulation state.
 func (c *Controller) Snapshot() models.TickSnapshot {
 	c.mu.Lock()
@@ -238,6 +262,7 @@ func (c *Controller) Reset() models.TickSnapshot {
 	c.simTime = 0
 	c.inputs = make(map[string]bool)
 	c.electro.Reset()
+	c.scenario.ResetState()
 	c.analyzeLocked(0)
 	snap := c.snapshotLocked()
 	c.emitLocked(snap, true)

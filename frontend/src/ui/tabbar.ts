@@ -44,7 +44,7 @@ export class TabBar {
 
   private render(): void {
     const l = t(this.lang);
-    const showAdd = this.items.length > 0;
+    const showAdd = this.activeId !== 'start' && this.items.length > 0;
     this.container.innerHTML = `
       <div class="tabbar-strip">
         <button type="button" class="tab-item tab-pinned ${this.activeId === 'start' ? 'active' : ''}" data-tab="start">

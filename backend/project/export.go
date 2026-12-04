@@ -83,7 +83,19 @@ func WrapJPEGAsPDF(jpegData []byte, imgW, imgH int) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// ExportImageToPath writes PNG, JPG, or JPEG-wrapped PDF bytes to disk.
+// PrepareSVGPayload validates vector SVG content and ensures an XML header is present.
+func PrepareSVGPayload(raw []byte) ([]byte, error) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || !strings.Contains(trimmed, "<svg") || !strings.Contains(trimmed, "</svg>") {
+		return nil, errors.New("invalid SVG payload")
+	}
+	if !strings.HasPrefix(trimmed, "<?xml") {
+		trimmed = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + trimmed
+	}
+	return []byte(trimmed + "\n"), nil
+}
+
+// ExportImageToPath writes PNG, JPG, SVG, or JPEG-wrapped PDF bytes to disk.
 func ExportImageToPath(path, format string, raw []byte, imgW, imgH int) error {
 	if format == "pdf" {
 		pdfBytes, err := WrapJPEGAsPDF(raw, imgW, imgH)
@@ -91,6 +103,13 @@ func ExportImageToPath(path, format string, raw []byte, imgW, imgH int) error {
 			return err
 		}
 		return os.WriteFile(path, pdfBytes, 0644)
+	}
+	if format == "svg" {
+		svgBytes, err := PrepareSVGPayload(raw)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(path, svgBytes, 0644)
 	}
 	return os.WriteFile(path, raw, 0644)
 }

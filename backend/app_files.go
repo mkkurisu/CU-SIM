@@ -64,7 +64,7 @@ func (a *App) LoadProject() (*LoadedProject, error) {
 	return &LoadedProject{Project: loaded, Path: path}, nil
 }
 
-// ExportCanvas saves a base64-encoded PNG or JPEG canvas snapshot as PNG, JPG, or PDF.
+// ExportCanvas saves a PNG, JPG, PDF, or vector SVG canvas snapshot.
 func (a *App) ExportCanvas(format string, dataURL string, width int, height int) (string, error) {
 	ext := strings.ToLower(strings.TrimSpace(format))
 	filterLabel := "PNG Görseli (*.png)"
@@ -72,6 +72,8 @@ func (a *App) ExportCanvas(format string, dataURL string, width int, height int)
 		filterLabel = "JPEG Görseli (*.jpg)"
 	} else if ext == "pdf" {
 		filterLabel = "PDF Belgesi (*.pdf)"
+	} else if ext == "svg" {
+		filterLabel = "SVG Vektör Görseli (*.svg)"
 	} else {
 		ext = "png"
 	}
@@ -89,9 +91,14 @@ func (a *App) ExportCanvas(format string, dataURL string, width int, height int)
 	if !strings.HasSuffix(strings.ToLower(path), "."+ext) {
 		path += "." + ext
 	}
-	raw, err := project.DecodeDataURL(dataURL)
-	if err != nil {
-		return "", err
+	var raw []byte
+	if ext == "svg" && strings.HasPrefix(strings.TrimSpace(dataURL), "<") {
+		raw = []byte(dataURL)
+	} else {
+		raw, err = project.DecodeDataURL(dataURL)
+		if err != nil {
+			return "", err
+		}
 	}
 	if err := project.ExportImageToPath(path, ext, raw, width, height); err != nil {
 		return "", err

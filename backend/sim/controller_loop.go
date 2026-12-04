@@ -68,7 +68,13 @@ func (c *Controller) hasShortLocked() bool {
 
 func (c *Controller) analyzeLocked(dt float64) {
 	activeSim := c.status == models.SimRunning || c.status == models.SimPaused
+	c.electro.ScenarioTriggeredLabels = c.scenario.TriggeredLabels()
 	c.lastStep = c.electro.Step(c.project, c.inputs, dt, activeSim)
+	if c.scenario.Step(c.project, c.lastStep, dt, activeSim) && activeSim {
+		c.electro.ScenarioTriggeredLabels = c.scenario.TriggeredLabels()
+		c.lastStep = c.electro.Step(c.project, c.inputs, 0, activeSim)
+		c.scenario.UpdateIndicators(c.project, c.lastStep)
+	}
 }
 
 func (c *Controller) advanceTickLocked(dt float64) {
@@ -90,6 +96,7 @@ func (c *Controller) snapshotLocked() models.TickSnapshot {
 		WireCurrents: copyFloatMap3(c.lastStep.WireCurrents), WireVoltages: copyFloatMap3(c.lastStep.WireVoltages),
 		MeterValues: copyFloatMap3(c.lastStep.MeterValues), SwitchPositions: copyMap(c.lastStep.SwitchPositions),
 		ShortCircuit: c.lastStep.Topology.ShortCircuit,
+		Scenario:     c.scenario.Snapshot(),
 	}
 }
 

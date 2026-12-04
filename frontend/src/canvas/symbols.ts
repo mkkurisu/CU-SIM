@@ -116,6 +116,14 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     } else {
       dy = -44;
     }
+  } else if (comp.type === 'limit_switch') {
+    if (vertical) {
+      dx = 44;
+      dy = 4;
+      align = 'left';
+    } else {
+      dy = -54;
+    }
   } else if (comp.type === 'motor_3ph') {
     if (rot === 0) { dx = 16; dy = 48; }
     else if (rot === 180) { dx = -16; dy = 48; }

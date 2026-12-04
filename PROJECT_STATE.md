@@ -1,7 +1,7 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2.3.5 (CU-ECAD Markalama `dev-0.0.1`, Tam Türkçe Arayüz & Sade Üst Menü Barı, Antigravity Tarzı Ayarlar Penceresi, AutoCAD Tarzı Çoklu Sekme & Go TabManager Optimizasyonu, Sağ Tık Bağlam Menüsü, Probsuz Çok Segmentli Osiloskop, Sıkı Gövde Hitbox & Kablo Önceliği, Kalıcı Favoriler & Sürükle-Bırak Sıralama, Akıllı Tekerlek Sürgüleri, `4.8A` Termik Röle Varsayılanı ve Dışa Aktarma Filigranı) TAMAMLANDI  
-**Sonraki Aşama:** FAZ 2.4 (Sanal Tesis — aktif sekmenin sağında açılır-kapanır `.virtual-plant-slot`) ve FAZ 3 — Elektrik-Elektronik Modülü (Hibrit MNA Çözücü), 1 Fazlı Motor, Kondansatör / Kompanzasyon ve Canlı Sanal Osiloskop Dalga Formları
+**Güncel Durum:** FAZ 2 TAMAMLANDI (FAZ 3'E HAZIR) — FAZ 2.4 (Sınır Anahtarı `limit_switch`, Sağ Taraf Açılır-Kapanır Sanal Tesis / Senaryo Paneli & 4 Canlı Go Senaryosu, Başlangıç Sekmesinde `+` Gizleme ve Gerçek Vektörel `.svg` Dışa Aktarma) TAMAMLANDI  
+**Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (Hibrit MNA Çözücü), 1 Fazlı Motor, Kondansatör / Kompanzasyon ve Canlı Sanal Osiloskop Dalga Formları
 
 ---
 
@@ -24,8 +24,10 @@ Project_CU-SIM/
 ├── backend/
 │   ├── app.go
 │   ├── app_files.go
+│   ├── app_scenario.go
 │   ├── models/
 │   │   ├── circuit.go
+│   │   ├── scenario.go
 │   │   └── simulation.go
 │   ├── project/
 │   │   ├── export.go
@@ -49,6 +51,8 @@ Project_CU-SIM/
 │       ├── motor_6pin.go
 │       ├── protection.go
 │       ├── protection_test.go
+│       ├── scenarios.go
+│       ├── scenarios_test.go
 │       ├── tab_manager.go
 │       ├── tab_manager_test.go
 │       ├── timers.go
@@ -72,12 +76,14 @@ Project_CU-SIM/
         │   ├── renderer_effects.ts
         │   ├── state.ts
         │   ├── state_helpers.ts
+        │   ├── svg_context.ts
         │   ├── symbols.ts
         │   ├── symbols_ansi.ts
         │   ├── symbols_common.ts
         │   ├── symbols_devices.ts
         │   ├── symbols_din.ts
         │   ├── symbols_iec.ts
+        │   ├── symbols_limit.ts
         │   ├── symbols_new.ts
         │   ├── viewport.ts
         │   └── wire_geometry.ts
@@ -92,7 +98,8 @@ Project_CU-SIM/
         │   └── settings_store.ts
         ├── styles/
         │   ├── main.css
-        │   └── ui_faz235.css
+        │   ├── ui_faz235.css
+        │   └── virtual_plant.css
         ├── types/
         │   └── circuit.ts
         ├── ui/
@@ -112,7 +119,10 @@ Project_CU-SIM/
         │   ├── sliders.ts
         │   ├── tabbar.ts
         │   ├── toast.ts
-        │   └── tooltip.ts
+        │   ├── tooltip.ts
+        │   ├── virtual_plant.ts
+        │   ├── virtual_plant_draw.ts
+        │   └── virtual_plant_draw_extra.ts
         └── workspace/
             ├── tab_session.ts
             └── workspace_mount.ts
@@ -203,13 +213,16 @@ Project_CU-SIM/
   - `getCompBodyRect` ile seçim/tıklama hitbox'ı ana gövdeye daraltıldı ve kablo seçimine yüksek öncelik verildi.
   - Palet kategorilerine `★ Favoriler` eklendi; yıldız sıra numarası (`1, 2, 3...`), çıkarılınca otomatik kaydırma, `||` ile sürükle-bırak sıralama ve `localStorage` kalıcılığı sağlandı.
   - Termik röle varsayılan anma akımı `4.8A` yapıldı (`protection.go`, `palette_items.ts`, `properties_fields.ts`, `symbols.ts`, `tooltip.ts`).
-  - Tüm `.png`, `.jpg` ve `.pdf` dışa aktarmalarının sağ alt köşesine çakışmasız `CU-ECAD` / `dev-0.0.1` filigranı eklendi (`export_bounds.ts`, `renderer.ts`).
+  - **Tüm `.png`, `.jpg` ve `.pdf` dışa aktarmalarının sağ alt köşesine çakışmasız `CU-ECAD` / `dev-0.0.1` filigranı eklendi (`export_bounds.ts`, `renderer.ts`).**
+- **FAZ 2.4 — Sekme `+` Kuralı, Vektörel `.svg` Dışa Aktarma, Sınır Anahtarı (`limit_switch`) ve Sanal Tesis (`virtual_plant.ts`, `backend/sim/scenarios.go`):**
+  - `ui/tabbar.ts`: Aktif sekme `Başlangıç` ekranındayken `+` (yeni sekme) butonu tamamen gizlenir; yalnızca bir proje sekmesi aktifken görünür.
+  - Gerçek Vektörel `.svg` Dışa Aktarma (`canvas/svg_context.ts`, `canvas/export_bounds.ts`, `ui/menubar.ts`, `backend/project/export.go`, `backend/app_files.go`): `Dosya → Dışa Aktar` menüsüne `.svg` eklendi; tuvaldeki kablolar, semboller, metinler ve sağ alt `CU-ECAD` / `dev-0.0.1` filigranı gerçek vektörel `<svg>`, `<path>`, `<line>`, `<circle>`, `<rect>`, `<text>` olarak dışa aktarılır.
+  - Sınır Anahtarı / Limit Switch (`limit_switch` — `canvas/symbols_limit.ts`, `canvas/palette_items.ts`, `canvas/interaction.ts`, `ui/context_menu.ts`): `Butonlar` kategorisinde 3 pinli (`COM`, `NC`, `NO`), ANSI/DIN/IEC makaralı sembollü eleman eklendi. Simülasyon sırasında tıklanarak manuel test edilebilir (sağ tıktan veya özelliklerden `Yaylı / Momentary` veya `Kalıcı / Latching` seçilebilir) ve Sanal Tesis sensör etiketleriyle otomatik tetiklenir.
+  - Sağ Taraf Açılır-Kapanır Sanal Tesis / Senaryo Paneli (`.virtual-plant-slot`, `ui/virtual_plant.ts`, `ui/virtual_plant_draw.ts`, `ui/virtual_plant_draw_extra.ts`, `backend/sim/scenarios.go`): Varsayılan kapalı başlar, sağ kenardaki butonla açılır ve sol kenarından genişliği ayarlanır. Saf HTML5 2D Canvas 60 FPS görselleştirme ve serbest Etiket Eşleştirme (Tag Binding) sunar; tüm fizik hesapları Go `Controller` döngüsünde `dt` ve simülasyon hız çarpanına (`0.1x–5x`) tam senkronize çalışır (`elevator`, `conveyor`, `gate`, `water_tank`).
 
 ---
 
-## 4. Sonraki Aşamalar İçin Mimari Kararlar (FAZ 2.4, FAZ 3 ve FAZ 6)
-- **FAZ 2.4 (Sanal Tesis):**
-  - `workspace_mount.ts` içinde ayrılan `.virtual-plant-slot` alanına aktif sekmenin sağına açılır-kapanır Sanal Tesis paneli bağlanacaktır.
+## 4. Sonraki Aşamalar İçin Mimari Kararlar (FAZ 3 ve FAZ 6)
 - **FAZ 3 (Hibrit Çözücü + 1~ Motor + Kompanzasyon + Canlı Osiloskop):**
   - Mevcut KCL / [topology.go](file:///c:/Users/Kurisu/Documents/Project_CU-SIM/backend/sim/topology.go) + [branch_current.go](file:///c:/Users/Kurisu/Documents/Project_CU-SIM/backend/sim/branch_current.go) çözücüsü elektromekanik modül için korunacaktır; yalnızca `electronics` alt ağları MNA matris çözücüsüne bağlanıp kuplaj düğümleri üzerinden haberleşecektir.
   - 1 Fazlı Asenkron Motor (`motor_1ph`), kondansatörler, reaktif güç kompanzasyonu ve canlı osiloskop segmentlerinde gerçek zamanlı RMS/Frekans/`cos φ` ölçüm kutucukları eklenecektir.

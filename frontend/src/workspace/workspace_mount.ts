@@ -11,13 +11,14 @@ import { openSliderAddPopup } from '../ui/slider_add_popup';
 import { removePinnedSlider } from '../ui/sliders';
 import { showToast } from '../ui/toast';
 import { HoverTooltip } from '../ui/tooltip';
+import { VirtualPlantPanel } from '../ui/virtual_plant';
 import type { TabSession } from './tab_session';
 
 export interface WorkspaceMountHandle {
   applySnapshot: (snap: TickSnapshot) => void;
   applySettings: (next: AppSettings) => void;
   setTool: (tool: ToolMode) => void;
-  captureExport: (format: 'png' | 'jpg') => { dataUrl: string; width: number; height: number };
+  captureExport: (format: 'png' | 'jpg' | 'svg') => { dataUrl: string; width: number; height: number };
   destroy: () => void;
 }
 
@@ -39,6 +40,7 @@ export function mountCircuitWorkspace(
         <div class="canvas-column">
           <section class="canvas-host" id="canvas-host">
             <button class="sidebar-expand-btn" id="btn-expand" title="Paneli Göster" hidden>»</button>
+            <button class="vp-open-btn" id="btn-vp-open" title="Sanal Tesis / Senaryo Paneli">🏭 Sanal Tesis</button>
             <div class="short-circuit-banner" id="short-banner" hidden></div>
             <canvas id="circuit-canvas"></canvas>
           </section>
@@ -55,6 +57,8 @@ export function mountCircuitWorkspace(
   const canvasHostEl = stageEl.querySelector('#canvas-host') as HTMLElement;
   const canvasEl = stageEl.querySelector('#circuit-canvas') as HTMLCanvasElement;
   const scopeEl = stageEl.querySelector('#scope-drawer') as HTMLElement;
+  const vpSlotEl = stageEl.querySelector('#virtual-plant-slot') as HTMLElement;
+  const vpOpenBtn = stageEl.querySelector('#btn-vp-open') as HTMLButtonElement;
 
   const { state, viewport } = session;
   const renderer = new CanvasRenderer(canvasEl, viewport, state);
@@ -74,6 +78,7 @@ export function mountCircuitWorkspace(
   }
 
   let sidebar: Sidebar;
+  let virtualPlant: VirtualPlantPanel;
 
   const applySnapshot = (snap: TickSnapshot) => {
     const prevStatus = session.lastSnapshot.status;
@@ -81,6 +86,7 @@ export function mountCircuitWorkspace(
     session.lastSnapshot = snap;
     cb.onSnapshot(snap, prevStatus);
     scopePanel.update(state.project.components, state.project.wires, snap);
+    virtualPlant?.updateSnapshot(snap.scenario);
 
     const buzzOn =
       snap.status === 'running' &&
@@ -107,6 +113,7 @@ export function mountCircuitWorkspace(
   const syncToBackend = (dirty = true) => {
     if (dirty) markDirty();
     sidebar?.refreshSliders();
+    virtualPlant?.refreshComponentList();
     void api.syncProject(session.id, state.project).then(applySnapshot);
   };
 
@@ -164,6 +171,14 @@ export function mountCircuitWorkspace(
           const idx = state.project.wires.findIndex((w) => w.id === target.wire.id) + 1;
           scopePanel.addWatchWire(target.wire, `Kablo #${idx}`);
         }
+      },
+      onSetLimitMode: (mode) => {
+        if (target.kind !== 'component' || target.comp.type !== 'limit_switch') return;
+        target.comp.props = { ...(target.comp.props || {}), actuationMode: mode };
+        if (mode === 'momentary' && state.latestTick.componentStates?.[target.comp.id]) {
+          void api.setComponentInput(session.id, target.comp.id, false).then(applySnapshot);
+        }
+        syncToBackend(true);
       },
       onInfo: () => showToast('Çok Yakında (Faz 6)'),
       onPaste: () => {
@@ -228,6 +243,19 @@ export function mountCircuitWorkspace(
     },
   });
 
+  virtualPlant = new VirtualPlantPanel(
+    vpSlotEl,
+    vpOpenBtn,
+    { open: session.plantOpen, widthPx: session.plantWidthPx, scenario: session.plantScenario, bindings: session.plantBindings },
+    {
+      getComponents: () => state.project.components,
+      isLight: () => state.settings.theme === 'light',
+      onConfigure: (cfg) => { void api.configureScenario(session.id, cfg).then(applySnapshot); },
+      onAction: (act, val) => { void api.scenarioAction(session.id, act, val).then(applySnapshot); },
+      onLayoutChange: () => renderer.resizeNow(),
+    }
+  );
+
   renderer.start();
   requestAnimationFrame(() => renderer.resizeNow());
 
@@ -250,8 +278,14 @@ export function mountCircuitWorkspace(
       session.scopeOpen = st.open;
       session.scopeHeightPx = st.heightPx;
       session.scopeSegments = st.segments;
+      const vp = virtualPlant.getState();
+      session.plantOpen = vp.open;
+      session.plantWidthPx = vp.widthPx;
+      session.plantScenario = vp.scenario;
+      session.plantBindings = vp.bindings;
       closeContextMenu();
       audioEngine.stopImmediate();
+      virtualPlant.destroy();
       scopePanel.destroy();
       tooltip.destroy();
       interaction.destroy();

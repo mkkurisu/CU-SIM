@@ -2,13 +2,14 @@ package sim
 
 import "github.com/mkkurisu/cu-sim/backend/models"
 
-// ElectroState maintains coil, timer, motor, and protection states.
+// ElectroState maintains coil, timer, motor, protection, and scenario trigger states.
 type ElectroState struct {
-	EnergizedCoils  map[string]bool
-	Timers          map[string]*TimerEntry
-	Motors          *MotorEngine
-	Protection      *ProtectionState
-	SwitchPositions map[string]int
+	EnergizedCoils          map[string]bool
+	Timers                  map[string]*TimerEntry
+	Motors                  *MotorEngine
+	Protection              *ProtectionState
+	SwitchPositions         map[string]int
+	ScenarioTriggeredLabels map[string]bool
 }
 
 // ElectroStepResult contains computed topology, states, motor spin/current, timers, heat, and flow.
@@ -42,12 +43,13 @@ func (e *ElectroState) Reset() {
 	e.EnergizedCoils = make(map[string]bool)
 	e.Timers = make(map[string]*TimerEntry)
 	e.SwitchPositions = make(map[string]int)
+	e.ScenarioTriggeredLabels = make(map[string]bool)
 	e.Motors.Reset()
 	e.Protection.Reset()
 }
 
 func (e *ElectroState) isLabelActive(label string) bool {
-	if e.EnergizedCoils[label] || e.Protection.TrippedLabels[label] {
+	if e.EnergizedCoils[label] || e.Protection.TrippedLabels[label] || e.ScenarioTriggeredLabels[label] {
 		return true
 	}
 	if t := e.Timers[label]; t != nil {
@@ -200,11 +202,11 @@ func (e *ElectroState) buildClosedPairs(p models.Project, inputs map[string]bool
 	for _, c := range p.Components {
 		switch c.Type {
 		case "push_button":
-			if activeSim && inputs[c.ID] {
+			if activeSim && (inputs[c.ID] || e.ScenarioTriggeredLabels[c.Label]) {
 				closed[c.ID] = [][2]int{{0, 1}}
 			}
 		case "push_button_nc", "emergency_stop":
-			if !(activeSim && inputs[c.ID]) {
+			if !(activeSim && (inputs[c.ID] || e.ScenarioTriggeredLabels[c.Label])) {
 				closed[c.ID] = [][2]int{{0, 1}}
 			}
 		case "cam_switch":
@@ -221,8 +223,9 @@ func (e *ElectroState) buildClosedPairs(p models.Project, inputs map[string]bool
 			} else {
 				closed[c.ID] = [][2]int{{0, 1}}
 			}
-		case "jog_3pin":
-			if activeSim && inputs[c.ID] {
+		case "jog_3pin", "limit_switch":
+			act := inputs[c.ID] || (c.Type == "limit_switch" && e.ScenarioTriggeredLabels[c.Label])
+			if activeSim && act {
 				closed[c.ID] = [][2]int{{0, 2}}
 			} else {
 				closed[c.ID] = [][2]int{{0, 1}}
@@ -265,6 +268,8 @@ func (e *ElectroState) buildComponentStates(p models.Project, inputs map[string]
 		switch c.Type {
 		case "push_button", "push_button_nc", "emergency_stop", "jog_4pin", "jog_3pin":
 			states[c.ID] = inputs[c.ID]
+		case "limit_switch":
+			states[c.ID] = inputs[c.ID] || e.ScenarioTriggeredLabels[c.Label]
 		case "contactor_coil":
 			states[c.ID] = e.EnergizedCoils[c.Label]
 		case "timer_coil", "timer_tof_coil":

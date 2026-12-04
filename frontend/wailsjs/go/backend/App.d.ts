@@ -7,6 +7,8 @@ export function ActivateTab(arg1:string):Promise<models.TickSnapshot>;
 
 export function CloseTab(arg1:string):Promise<void>;
 
+export function ConfigureScenario(arg1:string,arg2:models.ScenarioConfig):Promise<models.TickSnapshot>;
+
 export function ExportCanvas(arg1:string,arg2:string,arg3:number,arg4:number):Promise<string>;
 
 export function LoadProject():Promise<backend.LoadedProject>;
@@ -18,6 +20,8 @@ export function OpenTab(arg1:string,arg2:string):Promise<models.Project>;
 export function ResetDevice(arg1:string,arg2:string):Promise<models.TickSnapshot>;
 
 export function SaveProject(arg1:string,arg2:models.Project,arg3:string,arg4:boolean):Promise<string>;
+
+export function ScenarioAction(arg1:string,arg2:string,arg3:number):Promise<models.TickSnapshot>;
 
 export function SetComponentInput(arg1:string,arg2:string,arg3:boolean):Promise<models.TickSnapshot>;
 

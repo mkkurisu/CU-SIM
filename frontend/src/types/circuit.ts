@@ -133,6 +133,32 @@ export interface PinRuntimeState {
   logic: boolean;
 }
 
+export type ScenarioType = 'elevator' | 'conveyor' | 'gate' | 'water_tank';
+
+export interface ScenarioConfig {
+  type: ScenarioType;
+  enabled: boolean;
+  bindings: Record<string, string>;
+}
+
+export interface ScenarioSnapshot {
+  type: ScenarioType;
+  enabled: boolean;
+  bindings: Record<string, string>;
+  position: number;
+  level: number;
+  velocity: number;
+  motor1Dir: number;
+  motor1Speed: number;
+  motor2Speed: number;
+  obstacleActive: boolean;
+  drainRate: number;
+  lampOn: boolean;
+  buzzerOn: boolean;
+  activeSensors: Record<string, boolean>;
+  triggeredLabels: Record<string, boolean>;
+}
+
 export interface ShortCircuitInfo {
   active: boolean;
   message: string;
@@ -162,6 +188,7 @@ export interface TickSnapshot {
   meterValues?: Record<string, number>;
   switchPositions?: Record<string, number>;
   shortCircuit: ShortCircuitInfo | null;
+  scenario?: ScenarioSnapshot;
 }
 
 export interface PaletteItem {

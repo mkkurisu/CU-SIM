@@ -152,6 +152,9 @@ export class CanvasInteraction {
     if (INTERACTIVE_BUTTONS.has(comp.type)) {
       this.state.pressedComponentId = comp.id;
       this.callbacks.onComponentInput(comp.id, true);
+    } else if (comp.type === 'limit_switch') {
+      if (comp.props?.actuationMode === 'latching') this.callbacks.onComponentInput(comp.id, !this.state.latestTick.componentStates?.[comp.id]);
+      else { this.state.pressedComponentId = comp.id; this.callbacks.onComponentInput(comp.id, true); }
     } else if (comp.type === 'emergency_stop') {
       this.callbacks.onComponentInput(comp.id, !this.state.latestTick.componentStates?.[comp.id]);
     } else if (comp.type === 'cam_switch') {

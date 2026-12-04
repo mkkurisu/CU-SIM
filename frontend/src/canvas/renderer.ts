@@ -1,7 +1,8 @@
 import {
   computeCircuitBounds,
   drawExportGrid,
-  drawExportWatermark,
+  renderRasterExport,
+  renderVectorSvgExport,
   type WorldBounds,
 } from './export_bounds';
 import {
@@ -79,7 +80,7 @@ export class CanvasRenderer {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  captureExportImage(format: 'png' | 'jpg'): { dataUrl: string; width: number; height: number } {
+  captureExportImage(format: 'png' | 'jpg' | 'svg'): { dataUrl: string; width: number; height: number } {
     const w = Math.max(1, this.width);
     const h = Math.max(1, this.height);
     const bounds = computeCircuitBounds(
@@ -88,29 +89,12 @@ export class CanvasRenderer {
       this.viewport.screenToWorld(0, 0),
       this.viewport.screenToWorld(w, h)
     );
-    const worldW = Math.max(120, bounds.maxX - bounds.minX);
-    const worldH = Math.max(120, bounds.maxY - bounds.minY);
-    const scale = Math.max(1.5, Math.min(3, 4096 / Math.max(worldW, worldH)));
-    const pixelW = Math.max(320, Math.round(worldW * scale));
-    const pixelH = Math.max(240, Math.round(worldH * scale));
-
-    const off = document.createElement('canvas');
-    off.width = pixelW;
-    off.height = pixelH;
-    const offCtx = off.getContext('2d');
-    if (!offCtx) throw new Error('Offscreen 2D context unavailable');
     const isLight = this.state.settings.theme === 'light';
-    offCtx.fillStyle = isLight ? '#f8fafc' : '#0b1120';
-    offCtx.fillRect(0, 0, pixelW, pixelH);
-
-    offCtx.save();
-    offCtx.setTransform(scale, 0, 0, scale, -bounds.minX * scale, -bounds.minY * scale);
-    this.renderWorld(offCtx, isLight, performance.now(), false, bounds, scale);
-    offCtx.restore();
-    drawExportWatermark(offCtx, pixelW, pixelH, scale, isLight);
-
-    const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
-    return { dataUrl: off.toDataURL(mime, 0.96), width: pixelW, height: pixelH };
+    const drawFn = this.renderWorld.bind(this);
+    if (format === 'svg') {
+      return renderVectorSvgExport(bounds, isLight, drawFn);
+    }
+    return renderRasterExport(bounds, isLight, format, drawFn);
   }
 
   private render(timeMs: number): void {

@@ -9,6 +9,7 @@ export interface ContextMenuCallbacks {
   onDelete: () => void;
   onAddSlider: () => void;
   onWatchOscilloscope: () => void;
+  onSetLimitMode?: (mode: 'momentary' | 'latching') => void;
   onInfo: () => void;
   onPaste: () => void;
   onAddText: () => void;
@@ -48,6 +49,14 @@ export function openContextMenu(
       { label: 'Osiloskopta İzle', action: cb.onWatchOscilloscope },
       { label: 'Bilgi', muted: true, action: cb.onInfo }
     );
+    if (target.comp.type === 'limit_switch' && cb.onSetLimitMode) {
+      const mode = target.comp.props?.actuationMode === 'latching' ? 'latching' : 'momentary';
+      const setMode = cb.onSetLimitMode;
+      items.splice(5, 0,
+        { label: `${mode === 'momentary' ? '●' : '○'} Yaylı (Momentary)`, action: () => setMode('momentary') },
+        { label: `${mode === 'latching' ? '●' : '○'} Kalıcı (Latching)`, action: () => setMode('latching') }
+      );
+    }
   } else if (target.kind === 'wire') {
     items.push(
       { label: 'Kopyala', disabled: locked, action: cb.onCopy },

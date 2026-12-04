@@ -237,6 +237,62 @@ export namespace models {
 		}
 	}
 	
+	export class ScenarioConfig {
+	    type: string;
+	    enabled: boolean;
+	    bindings: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScenarioConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.type = source["type"];
+	        this.enabled = source["enabled"];
+	        this.bindings = source["bindings"];
+	    }
+	}
+	export class ScenarioSnapshot {
+	    type: string;
+	    enabled: boolean;
+	    bindings: Record<string, string>;
+	    position: number;
+	    level: number;
+	    velocity: number;
+	    motor1Dir: number;
+	    motor1Speed: number;
+	    motor2Speed: number;
+	    obstacleActive: boolean;
+	    drainRate: number;
+	    lampOn: boolean;
+	    buzzerOn: boolean;
+	    activeSensors: Record<string, boolean>;
+	    triggeredLabels: Record<string, boolean>;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScenarioSnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.type = source["type"];
+	        this.enabled = source["enabled"];
+	        this.bindings = source["bindings"];
+	        this.position = source["position"];
+	        this.level = source["level"];
+	        this.velocity = source["velocity"];
+	        this.motor1Dir = source["motor1Dir"];
+	        this.motor1Speed = source["motor1Speed"];
+	        this.motor2Speed = source["motor2Speed"];
+	        this.obstacleActive = source["obstacleActive"];
+	        this.drainRate = source["drainRate"];
+	        this.lampOn = source["lampOn"];
+	        this.buzzerOn = source["buzzerOn"];
+	        this.activeSensors = source["activeSensors"];
+	        this.triggeredLabels = source["triggeredLabels"];
+	    }
+	}
 	export class ShortCircuitInfo {
 	    active: boolean;
 	    message: string;
@@ -276,6 +332,7 @@ export namespace models {
 	    meterValues: Record<string, number>;
 	    switchPositions: Record<string, number>;
 	    shortCircuit?: ShortCircuitInfo;
+	    scenario?: ScenarioSnapshot;
 	
 	    static createFrom(source: any = {}) {
 	        return new TickSnapshot(source);
@@ -305,6 +362,7 @@ export namespace models {
 	        this.meterValues = source["meterValues"];
 	        this.switchPositions = source["switchPositions"];
 	        this.shortCircuit = this.convertValues(source["shortCircuit"], ShortCircuitInfo);
+	        this.scenario = this.convertValues(source["scenario"], ScenarioSnapshot);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

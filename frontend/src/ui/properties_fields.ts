@@ -186,6 +186,16 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
           </select>
         </div>`;
     }
+    case 'limit_switch': {
+      const mode = p.actuationMode === 'latching' ? 'latching' : 'momentary';
+      return `
+        <div class="props-row"><label>Çalışma Tipi (Manuel Test)</label>
+          <select class="props-select" id="prop-limit-mode">
+            <option value="momentary" ${mode === 'momentary' ? 'selected' : ''}>Yaylı (Momentary)</option>
+            <option value="latching" ${mode === 'latching' ? 'selected' : ''}>Kalıcı (Latching)</option>
+          </select>
+        </div>`;
+    }
     default:
       return '';
   }
@@ -257,6 +267,9 @@ export function collectSpecificProps(comp: Component, modal: HTMLElement): Recor
   } else if (comp.type === 'cam_switch') {
     const modeEl = modal.querySelector('#prop-cam-mode') as HTMLSelectElement | null;
     if (modeEl) next.mode = modeEl.value;
+  } else if (comp.type === 'limit_switch') {
+    const modeEl = modal.querySelector('#prop-limit-mode') as HTMLSelectElement | null;
+    if (modeEl) next.actuationMode = modeEl.value;
   }
   return next;
 }

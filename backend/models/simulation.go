@@ -48,4 +48,5 @@ type TickSnapshot struct {
 	MeterValues         map[string]float64         `json:"meterValues"`
 	SwitchPositions     map[string]int             `json:"switchPositions"`
 	ShortCircuit        *ShortCircuitInfo          `json:"shortCircuit"`
+	Scenario            *ScenarioSnapshot          `json:"scenario,omitempty"`
 }

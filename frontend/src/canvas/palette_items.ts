@@ -109,6 +109,16 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     ],
   },
   {
+    type: 'limit_switch', domain: 'electromechanical', category: 'buttons', modules: EM_ALL,
+    title: 'Sınır Anahtarı (Limit Switch)', subtitle: 'Makaralı 3 Pin (COM / NC / NO)', defaultLabel: 'LS1',
+    defaultProps: { actuationMode: 'momentary' },
+    pins: [
+      { id: 'p1', name: 'COM', relX: -40, relY: -20 },
+      { id: 'p2', name: 'NC', relX: 40, relY: -20 },
+      { id: 'p3', name: 'NO', relX: 40, relY: 20 },
+    ],
+  },
+  {
     type: 'contactor_coil', domain: 'electromechanical', category: 'coils', modules: EM_ALL,
     title: 'Kontaktör Bobini', subtitle: 'A1 / A2 (220V AC)', defaultLabel: 'K1',
     defaultProps: { coilVoltage: 220 },

@@ -10,6 +10,10 @@ export function CloseTab(arg1) {
   return window['go']['backend']['App']['CloseTab'](arg1);
 }
 
+export function ConfigureScenario(arg1, arg2) {
+  return window['go']['backend']['App']['ConfigureScenario'](arg1, arg2);
+}
+
 export function ExportCanvas(arg1, arg2, arg3, arg4) {
   return window['go']['backend']['App']['ExportCanvas'](arg1, arg2, arg3, arg4);
 }
@@ -32,6 +36,10 @@ export function ResetDevice(arg1, arg2) {
 
 export function SaveProject(arg1, arg2, arg3, arg4) {
   return window['go']['backend']['App']['SaveProject'](arg1, arg2, arg3, arg4);
+}
+
+export function ScenarioAction(arg1, arg2, arg3) {
+  return window['go']['backend']['App']['ScenarioAction'](arg1, arg2, arg3);
 }
 
 export function SetComponentInput(arg1, arg2, arg3) {

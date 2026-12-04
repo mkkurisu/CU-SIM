@@ -1,5 +1,6 @@
 import './styles/main.css';
 import './styles/ui_faz235.css';
+import './styles/virtual_plant.css';
 import { api } from './services/api';
 import { audioEngine } from './services/audio';
 import { loadSettings, saveSettings } from './services/settings_store';
@@ -215,7 +216,8 @@ const menubar = new MenuBar(menubarEl, settings, {
   onSaveAsFile: () => { void handleSaveFile(true); },
   onExport: async (fmt) => {
     if (!activeMount) return;
-    const shot = activeMount.captureExport(fmt === 'png' ? 'png' : 'jpg');
+    const capFmt = fmt === 'svg' ? 'svg' : fmt === 'png' ? 'png' : 'jpg';
+    const shot = activeMount.captureExport(capFmt);
     await api.exportCanvas(fmt, shot.dataUrl, shot.width, shot.height);
   },
   onToolSelect: (tool) => {

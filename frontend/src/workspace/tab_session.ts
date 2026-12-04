@@ -1,7 +1,7 @@
 import { CanvasState } from '../canvas/state';
 import { createInitialTickSnapshot } from '../canvas/state_helpers';
 import { Viewport } from '../canvas/viewport';
-import type { AppSettings, ModuleId, Project, ScopeSegment, TickSnapshot } from '../types/circuit';
+import type { AppSettings, ModuleId, Project, ScenarioType, ScopeSegment, TickSnapshot } from '../types/circuit';
 
 const MODULE_TAB_PREFIX: Record<ModuleId, string> = {
   electromechanical: 'Elektromekanik',
@@ -21,6 +21,10 @@ export interface TabSession {
   scopeSegments: ScopeSegment[];
   scopeOpen: boolean;
   scopeHeightPx: number;
+  plantOpen: boolean;
+  plantWidthPx: number;
+  plantScenario: ScenarioType;
+  plantBindings: Record<string, string>;
   lastSnapshot: TickSnapshot;
 }
 
@@ -48,6 +52,10 @@ export function createTabSession(
     scopeSegments: [],
     scopeOpen: false,
     scopeHeightPx: 210,
+    plantOpen: false,
+    plantWidthPx: 320,
+    plantScenario: 'elevator',
+    plantBindings: {},
     lastSnapshot: { ...createInitialTickSnapshot(), tabId: id },
   };
 }

@@ -1,6 +1,7 @@
 import { APP_NAME, APP_VERSION } from '../config/app_info';
 import type { Component, Pin, Point, Project } from '../types/circuit';
 import { getCompBounds } from './state_helpers';
+import { SvgRecordingContext } from './svg_context';
 
 export interface WorldBounds {
   minX: number;
@@ -124,4 +125,65 @@ export function drawExportWatermark(
   ctx.font = `600 ${verPx}px Consolas, monospace`;
   ctx.fillText(APP_VERSION, rx, verY);
   ctx.restore();
+}
+
+export type RenderWorldFn = (
+  ctx: CanvasRenderingContext2D,
+  isLight: boolean,
+  timeMs: number,
+  interactiveUi: boolean,
+  exportBounds: WorldBounds | null,
+  scale: number
+) => void;
+
+export function renderRasterExport(
+  bounds: WorldBounds,
+  isLight: boolean,
+  format: 'png' | 'jpg',
+  renderWorld: RenderWorldFn
+): { dataUrl: string; width: number; height: number } {
+  const worldW = Math.max(120, bounds.maxX - bounds.minX);
+  const worldH = Math.max(120, bounds.maxY - bounds.minY);
+  const scale = Math.max(1.5, Math.min(3, 4096 / Math.max(worldW, worldH)));
+  const pixelW = Math.max(320, Math.round(worldW * scale));
+  const pixelH = Math.max(240, Math.round(worldH * scale));
+
+  const off = document.createElement('canvas');
+  off.width = pixelW;
+  off.height = pixelH;
+  const offCtx = off.getContext('2d');
+  if (!offCtx) throw new Error('Offscreen 2D context unavailable');
+  offCtx.fillStyle = isLight ? '#f8fafc' : '#0b1120';
+  offCtx.fillRect(0, 0, pixelW, pixelH);
+
+  offCtx.save();
+  offCtx.setTransform(scale, 0, 0, scale, -bounds.minX * scale, -bounds.minY * scale);
+  renderWorld(offCtx, isLight, performance.now(), false, bounds, scale);
+  offCtx.restore();
+  drawExportWatermark(offCtx, pixelW, pixelH, scale, isLight);
+
+  const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+  return { dataUrl: off.toDataURL(mime, 0.96), width: pixelW, height: pixelH };
+}
+
+export function renderVectorSvgExport(
+  bounds: WorldBounds,
+  isLight: boolean,
+  renderWorld: RenderWorldFn
+): { dataUrl: string; width: number; height: number } {
+  const worldW = Math.max(320, bounds.maxX - bounds.minX);
+  const worldH = Math.max(240, bounds.maxY - bounds.minY);
+  const svgCtx = new SvgRecordingContext(worldW, worldH);
+  const ctx = svgCtx as unknown as CanvasRenderingContext2D;
+
+  ctx.fillStyle = isLight ? '#f8fafc' : '#0b1120';
+  ctx.fillRect(0, 0, worldW, worldH);
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, -bounds.minX, -bounds.minY);
+  renderWorld(ctx, isLight, performance.now(), false, bounds, 1);
+  ctx.restore();
+  drawExportWatermark(ctx, worldW, worldH, 1, isLight);
+
+  return { dataUrl: svgCtx.toSvgString(), width: Math.round(worldW), height: Math.round(worldH) };
 }

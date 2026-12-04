@@ -9,6 +9,7 @@ import {
   drawUprightText,
 } from './symbols_devices';
 
+import { drawLimitSwitch } from './symbols_limit';
 import {
   drawBuzzer,
   drawCamSwitch,
@@ -70,6 +71,9 @@ export function drawCommonElement(
       return true;
     case 'emergency_stop':
       drawEmergencyStop(ctx, extra.active, standard);
+      return true;
+    case 'limit_switch':
+      drawLimitSwitch(ctx, extra.active, standard, comp.props?.actuationMode === 'latching', extra.isLight);
       return true;
     case 'buzzer':
       drawBuzzer(ctx, extra.active, extra.isLight, extra.timeMs ?? 0);

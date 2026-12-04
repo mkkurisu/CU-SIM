@@ -177,6 +177,10 @@ export class HoverTooltip {
     } else if (c.type === 'emergency_stop') {
       rows.push('Mantar Kafa Kilitli (NC)');
       if (simActive) rows.push(`<div class="tooltip-live">${snap.componentStates?.[c.id] ? 'KİLİTLİ (Açık)' : 'Kurulu (Kapalı)'}</div>`);
+    } else if (c.type === 'limit_switch') {
+      const modeLbl = p.actuationMode === 'latching' ? 'Kalıcı (Latching)' : 'Yaylı (Momentary)';
+      rows.push(`3 Pin (COM / NC / NO) • <b>${modeLbl}</b>`);
+      if (simActive) rows.push(`<div class="tooltip-live">${snap.componentStates?.[c.id] ? 'TETİKLENDİ (NO Kapalı)' : 'Serbest (NC Kapalı)'}</div>`);
     } else if (c.type === 'buzzer') {
       rows.push(`Çalışma: <b>${num(p.voltage, 220)}V AC</b>`);
       if (simActive) rows.push(`<div class="tooltip-live">${snap.componentStates?.[c.id] ? 'Sesli Uyarı Aktif' : 'Beklemede'}</div>`);

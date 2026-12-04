@@ -69,6 +69,8 @@ function getLocalBodyBox(compOrType: Component | string): { cx: number; cy: numb
     case 'jog_4pin':
     case 'jog_3pin':
       return { cx: 0, cy: 0, halfW: 20, halfH: 32 };
+    case 'limit_switch':
+      return { cx: 0, cy: -5, halfW: 22, halfH: 40 };
     case 'contact_3no':
     case 'contact_3nc':
     case 'fuse_3ph':

@@ -1,12 +1,14 @@
 import {
   ActivateTab,
   CloseTab,
+  ConfigureScenario,
   ExportCanvas,
   LoadProject,
   OpenLoadedTab,
   OpenTab,
   ResetDevice,
   SaveProject,
+  ScenarioAction,
   SetComponentInput,
   SetLowSystemOptimization,
   SetSwitchPosition,
@@ -21,7 +23,7 @@ import {
   UpdateComponentProp,
 } from '../../wailsjs/go/backend/App';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
-import type { LoadedProject, ModuleId, Project, TickSnapshot } from '../types/circuit';
+import type { LoadedProject, ModuleId, Project, ScenarioConfig, TickSnapshot } from '../types/circuit';
 
 export const api = {
   openTab: (tabId: string, module: ModuleId): Promise<Project> =>
@@ -41,7 +43,7 @@ export const api = {
   setTabDirty: (tabId: string, dirty: boolean): Promise<void> =>
     SetTabDirty(tabId, dirty),
 
-  exportCanvas: (format: 'png' | 'jpg' | 'pdf', dataUrl: string, width: number, height: number): Promise<string> =>
+  exportCanvas: (format: 'png' | 'jpg' | 'pdf' | 'svg', dataUrl: string, width: number, height: number): Promise<string> =>
     ExportCanvas(format, dataUrl, width, height),
 
   saveProject: (tabId: string, project: Project, currentPath: string, saveAs: boolean): Promise<string> =>
@@ -82,6 +84,12 @@ export const api = {
 
   simGetSnapshot: (tabId: string): Promise<TickSnapshot> =>
     SimGetSnapshot(tabId) as unknown as Promise<TickSnapshot>,
+
+  configureScenario: (tabId: string, cfg: ScenarioConfig): Promise<TickSnapshot> =>
+    ConfigureScenario(tabId, cfg as never) as unknown as Promise<TickSnapshot>,
+
+  scenarioAction: (tabId: string, action: string, value = 0): Promise<TickSnapshot> =>
+    ScenarioAction(tabId, action, value) as unknown as Promise<TickSnapshot>,
 
   onSimTick: (cb: (snap: TickSnapshot) => void): (() => void) =>
     EventsOn('sim:tick', (data: unknown) => cb(data as TickSnapshot)),
