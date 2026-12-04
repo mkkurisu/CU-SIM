@@ -79,15 +79,16 @@ func (c *Controller) advanceTickLocked(dt float64) {
 
 func (c *Controller) snapshotLocked() models.TickSnapshot {
 	return models.TickSnapshot{
-		Status: c.status, Tick: c.tick, SimTime: c.simTime, Speed: c.speed,
+		Status: c.status, Tick: c.tick, SimTime: round3(c.simTime), Speed: c.speed,
 		PinStates: map[string]models.PinRuntimeState{}, WireTypes: copyMap(c.lastStep.Topology.WireTypes),
 		ComponentStates: copyMap(c.lastStep.ComponentStates), MotorDirections: copyMap(c.lastStep.MotorDirections),
-		MotorSpeeds: copyMap(c.lastStep.MotorSpeeds), MotorCurrents: copyMap(c.lastStep.MotorCurrents),
+		MotorLastDirections: copyMap(c.lastStep.MotorLastDirections),
+		MotorSpeeds:         copyFloatMap3(c.lastStep.MotorSpeeds), MotorCurrents: copyFloatMap3(c.lastStep.MotorCurrents),
 		MotorModes:    copyMap(c.lastStep.MotorModes),
-		TimerProgress: copyMap(c.lastStep.TimerProgress), ThermalHeat: copyMap(c.lastStep.ThermalHeat),
+		TimerProgress: copyFloatMap3(c.lastStep.TimerProgress), ThermalHeat: copyFloatMap3(c.lastStep.ThermalHeat),
 		TrippedDevices: copyMap(c.lastStep.TrippedDevices), ActiveWires: copyMap(c.lastStep.ActiveWires),
-		WireCurrents: copyMap(c.lastStep.WireCurrents), WireVoltages: copyMap(c.lastStep.WireVoltages),
-		MeterValues: copyMap(c.lastStep.MeterValues), SwitchPositions: copyMap(c.lastStep.SwitchPositions),
+		WireCurrents: copyFloatMap3(c.lastStep.WireCurrents), WireVoltages: copyFloatMap3(c.lastStep.WireVoltages),
+		MeterValues: copyFloatMap3(c.lastStep.MeterValues), SwitchPositions: copyMap(c.lastStep.SwitchPositions),
 		ShortCircuit: c.lastStep.Topology.ShortCircuit,
 	}
 }

@@ -111,6 +111,33 @@ func (c *Controller) SetSwitchPosition(id string, pos int) models.TickSnapshot {
 	return snap
 }
 
+// UpdateComponentProp updates a single numeric property live (e.g., from Sliders) and re-evaluates.
+func (c *Controller) UpdateComponentProp(id string, key string, value float64) models.TickSnapshot {
+	c.mu.Lock()
+	for i := range c.project.Components {
+		if c.project.Components[i].ID == id {
+			if c.project.Components[i].Props == nil {
+				c.project.Components[i].Props = make(map[string]any)
+			}
+			c.project.Components[i].Props[key] = value
+			break
+		}
+	}
+	c.analyzeLocked(0)
+	shouldStop := false
+	if c.hasShortLocked() && c.status == models.SimRunning {
+		c.status = models.SimError
+		shouldStop = true
+	}
+	snap := c.snapshotLocked()
+	c.emitLocked(snap, true)
+	c.mu.Unlock()
+	if shouldStop {
+		c.stopLoop()
+	}
+	return snap
+}
+
 // ResetDevice resets a tripped fuse or thermal relay during simulation.
 func (c *Controller) ResetDevice(id string) models.TickSnapshot {
 	c.mu.Lock()

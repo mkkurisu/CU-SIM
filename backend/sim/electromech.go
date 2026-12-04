@@ -13,20 +13,21 @@ type ElectroState struct {
 
 // ElectroStepResult contains computed topology, states, motor spin/current, timers, heat, and flow.
 type ElectroStepResult struct {
-	Topology        TopologyResult
-	ComponentStates map[string]bool
-	MotorDirections map[string]int
-	MotorSpeeds     map[string]float64
-	MotorCurrents   map[string]float64
-	MotorModes      map[string]string
-	TimerProgress   map[string]float64
-	ThermalHeat     map[string]float64
-	TrippedDevices  map[string]bool
-	ActiveWires     map[string]int
-	WireCurrents    map[string]float64
-	WireVoltages    map[string]float64
-	MeterValues     map[string]float64
-	SwitchPositions map[string]int
+	Topology            TopologyResult
+	ComponentStates     map[string]bool
+	MotorDirections     map[string]int
+	MotorLastDirections map[string]int
+	MotorSpeeds         map[string]float64
+	MotorCurrents       map[string]float64
+	MotorModes          map[string]string
+	TimerProgress       map[string]float64
+	ThermalHeat         map[string]float64
+	TrippedDevices      map[string]bool
+	ActiveWires         map[string]int
+	WireCurrents        map[string]float64
+	WireVoltages        map[string]float64
+	MeterValues         map[string]float64
+	SwitchPositions     map[string]int
 }
 
 // NewElectroState creates an initialized electromechanical simulation state.
@@ -66,31 +67,32 @@ func (e *ElectroState) Step(
 		closed := e.buildClosedPairs(p, inputs, false)
 		topo := AnalyzeTopologyWithContacts(p, closed)
 		return ElectroStepResult{
-			Topology:        topo,
-			ComponentStates: copyBoolMap(inputs),
-			MotorDirections: map[string]int{},
-			MotorSpeeds:     map[string]float64{},
-			MotorCurrents:   map[string]float64{},
-			MotorModes:      map[string]string{},
-			TimerProgress:   map[string]float64{},
-			ThermalHeat:     map[string]float64{},
-			TrippedDevices:  map[string]bool{},
-			ActiveWires:     map[string]int{},
-			WireCurrents:    map[string]float64{},
-			WireVoltages:    computeWireVoltages(p, topo),
-			MeterValues:     map[string]float64{},
-			SwitchPositions: map[string]int{},
+			Topology:            topo,
+			ComponentStates:     copyBoolMap(inputs),
+			MotorDirections:     map[string]int{},
+			MotorLastDirections: map[string]int{},
+			MotorSpeeds:         map[string]float64{},
+			MotorCurrents:       map[string]float64{},
+			MotorModes:          map[string]string{},
+			TimerProgress:       map[string]float64{},
+			ThermalHeat:         map[string]float64{},
+			TrippedDevices:      map[string]bool{},
+			ActiveWires:         map[string]int{},
+			WireCurrents:        map[string]float64{},
+			WireVoltages:        computeWireVoltages(p, topo),
+			MeterValues:         map[string]float64{},
+			SwitchPositions:     map[string]int{},
 		}
 	}
 
 	topo, closed, shorted := e.solveCoilsAndTopology(p, inputs)
 	if shorted {
-		return e.buildResult(p, inputs, topo, BranchCurrentResult{}, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
+		return e.buildResult(p, inputs, topo, BranchCurrentResult{}, map[string]int{}, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
 	}
 
 	if probeFault := validateScopeProbes(p, topo); probeFault != nil {
 		topo.ShortCircuit = probeFault
-		return e.buildResult(p, inputs, topo, BranchCurrentResult{}, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
+		return e.buildResult(p, inputs, topo, BranchCurrentResult{}, map[string]int{}, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
 	}
 
 	needReEval := false
@@ -98,7 +100,7 @@ func (e *ElectroState) Step(
 		needReEval = true
 	}
 
-	mDirs, mSpeeds, mCurrents, mModes := e.Motors.Step(p, topo, dt, true)
+	mDirs, mLastDirs, mSpeeds, mCurrents, mModes := e.Motors.Step(p, topo, dt, true)
 	branchCur := ComputeBranchCurrents(p, topo, closed, mCurrents, mModes)
 	if e.Protection.evaluate(p, topo, branchCur, dt) {
 		needReEval = true
@@ -106,7 +108,7 @@ func (e *ElectroState) Step(
 	if needReEval {
 		topo, closed, shorted = e.solveCoilsAndTopology(p, inputs)
 		if !shorted {
-			mDirs, mSpeeds, mCurrents, mModes = e.Motors.Step(p, topo, 0, true)
+			mDirs, mLastDirs, mSpeeds, mCurrents, mModes = e.Motors.Step(p, topo, 0, true)
 			branchCur = ComputeBranchCurrents(p, topo, closed, mCurrents, mModes)
 		} else {
 			branchCur = BranchCurrentResult{}
@@ -116,7 +118,7 @@ func (e *ElectroState) Step(
 		topo.ShortCircuit = &models.ShortCircuitInfo{Active: true, Message: e.Protection.CriticalFault}
 	}
 
-	return e.buildResult(p, inputs, topo, branchCur, mDirs, mSpeeds, mCurrents, mModes)
+	return e.buildResult(p, inputs, topo, branchCur, mDirs, mLastDirs, mSpeeds, mCurrents, mModes)
 }
 
 func (e *ElectroState) solveCoilsAndTopology(
@@ -174,25 +176,27 @@ func (e *ElectroState) buildResult(
 	topo TopologyResult,
 	branchCur BranchCurrentResult,
 	mDirs map[string]int,
+	mLastDirs map[string]int,
 	mSpeeds map[string]float64,
 	mCurrents map[string]float64,
 	mModes map[string]string,
 ) ElectroStepResult {
 	return ElectroStepResult{
-		Topology:        topo,
-		ComponentStates: e.buildComponentStates(p, inputs, topo),
-		MotorDirections: mDirs,
-		MotorSpeeds:     mSpeeds,
-		MotorCurrents:   mCurrents,
-		MotorModes:      mModes,
-		TimerProgress:   buildTimerProgress(p, e.Timers),
-		ThermalHeat:     e.Protection.ThermalHeatPercent(),
-		TrippedDevices:  copyBoolMap(e.Protection.Tripped),
-		ActiveWires:     computeActiveWires(p, topo),
-		WireCurrents:    copyFloatMap(branchCur.WireCurrents),
-		WireVoltages:    computeWireVoltages(p, topo),
-		MeterValues:     computeMeterReadings(p, topo, branchCur),
-		SwitchPositions: copyMap(e.SwitchPositions),
+		Topology:            topo,
+		ComponentStates:     e.buildComponentStates(p, inputs, topo),
+		MotorDirections:     mDirs,
+		MotorLastDirections: mLastDirs,
+		MotorSpeeds:         mSpeeds,
+		MotorCurrents:       mCurrents,
+		MotorModes:          mModes,
+		TimerProgress:       buildTimerProgress(p, e.Timers),
+		ThermalHeat:         e.Protection.ThermalHeatPercent(),
+		TrippedDevices:      copyBoolMap(e.Protection.Tripped),
+		ActiveWires:         computeActiveWires(p, topo),
+		WireCurrents:        copyFloatMap(branchCur.WireCurrents),
+		WireVoltages:        computeWireVoltages(p, topo),
+		MeterValues:         computeMeterReadings(p, topo, branchCur),
+		SwitchPositions:     copyMap(e.SwitchPositions),
 	}
 }
 

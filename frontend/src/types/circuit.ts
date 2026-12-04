@@ -124,6 +124,7 @@ export interface TickSnapshot {
   wireTypes: Record<string, string>;
   componentStates: Record<string, boolean>;
   motorDirections?: Record<string, -1 | 0 | 1>;
+  motorLastDirections?: Record<string, -1 | 0 | 1>;
   motorSpeeds?: Record<string, number>;
   motorCurrents?: Record<string, number>;
   motorModes?: Record<string, string>;

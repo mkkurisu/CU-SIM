@@ -135,6 +135,27 @@ func ComputeBranchCurrents(
 							phaseLoads[uf.find(pIdx)] += cur * 0.5
 						}
 					}
+				} else if mode == "STALL" {
+					windings := energizedWindings6Pin(tags)
+					if len(windings) > 0 {
+						for _, pair := range windings {
+							for _, idxPos := range pair {
+								t := singleTag(tags[idxPos])
+								r := uf.find(idxs[idxPos])
+								if isPhaseTag(t) {
+									phaseLoads[r] += cur
+								} else if t == "N" || t == "PE" {
+									neutralLoads[r] += cur
+								}
+							}
+						}
+					} else {
+						for i := 0; i < 3 && i < len(idxs); i++ {
+							if i < len(tags) && isPhaseTag(singleTag(tags[i])) {
+								phaseLoads[uf.find(idxs[i])] += cur
+							}
+						}
+					}
 				} else {
 					for i := 0; i < 3 && i < len(idxs); i++ {
 						if i < len(tags) && isPhaseTag(singleTag(tags[i])) {

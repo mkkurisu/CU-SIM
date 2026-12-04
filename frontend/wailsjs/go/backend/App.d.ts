@@ -33,3 +33,5 @@ export function SimStart():Promise<models.TickSnapshot>;
 export function SimStep():Promise<models.TickSnapshot>;
 
 export function SyncProject(arg1:models.Project):Promise<models.TickSnapshot>;
+
+export function UpdateComponentProp(arg1:string,arg2:string,arg3:number):Promise<models.TickSnapshot>;

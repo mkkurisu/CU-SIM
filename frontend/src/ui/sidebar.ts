@@ -2,6 +2,7 @@ import { PALETTE_ITEMS } from '../canvas/symbols';
 import { t } from '../i18n';
 import type {
   AppSettings,
+  Component,
   Language,
   ModuleId,
   PaletteCategory,
@@ -9,6 +10,7 @@ import type {
   SymbolStandard,
   ThemeMode,
 } from '../types/circuit';
+import { renderSlidersTab } from './sliders';
 
 const ACCENTS = ['#38bdf8', '#10b981', '#f59e0b', '#a855f7', '#ef4444'];
 
@@ -28,6 +30,9 @@ export interface SidebarCallbacks {
   onQuickAdd: (item: PaletteItem) => void;
   onSettingsChange: (next: AppSettings) => void;
   onCollapseChange: (collapsed: boolean) => void;
+  getComponents: () => Component[];
+  onSliderChange: (compId: string, key: string, value: number) => void;
+  onSliderRemove: (compId: string, key: string) => void;
 }
 
 export class Sidebar {
@@ -36,7 +41,7 @@ export class Sidebar {
   private moduleId: ModuleId;
   private settings: AppSettings;
   private callbacks: SidebarCallbacks;
-  private activeTab: 'palette' | 'settings' = 'palette';
+  private activeTab: 'palette' | 'sliders' | 'settings' = 'palette';
   private searchQuery = '';
   private category: PaletteCategory = 'all';
 
@@ -62,6 +67,16 @@ export class Sidebar {
     this.render();
   }
 
+  refreshSliders(): void {
+    if (this.activeTab === 'sliders') {
+      const body = this.root.querySelector('#sidebar-body') as HTMLElement | null;
+      if (body) {
+        body.innerHTML = '';
+        renderSlidersTab(body, this.callbacks.getComponents(), this.callbacks.onSliderChange, this.callbacks.onSliderRemove);
+      }
+    }
+  }
+
   setCollapsed(collapsed: boolean): void {
     this.root.classList.toggle('collapsed', collapsed);
     this.expandBtn.hidden = !collapsed;
@@ -76,6 +91,9 @@ export class Sidebar {
           <button class="sidebar-tab ${this.activeTab === 'palette' ? 'active' : ''}" id="tab-palette">
             ${labels.paletteTab}
           </button>
+          <button class="sidebar-tab ${this.activeTab === 'sliders' ? 'active' : ''}" id="tab-sliders">
+            ${labels.slidersTab}
+          </button>
           <button class="sidebar-tab ${this.activeTab === 'settings' ? 'active' : ''}" id="tab-settings">
             ${labels.settingsTab}
           </button>
@@ -89,6 +107,10 @@ export class Sidebar {
       this.activeTab = 'palette';
       this.render();
     });
+    this.root.querySelector('#tab-sliders')?.addEventListener('click', () => {
+      this.activeTab = 'sliders';
+      this.render();
+    });
     this.root.querySelector('#tab-settings')?.addEventListener('click', () => {
       this.activeTab = 'settings';
       this.render();
@@ -97,7 +119,9 @@ export class Sidebar {
 
     const body = this.root.querySelector('#sidebar-body') as HTMLElement;
     if (this.activeTab === 'palette') this.renderPaletteTab(body);
-    else this.renderSettingsTab(body);
+    else if (this.activeTab === 'sliders') {
+      renderSlidersTab(body, this.callbacks.getComponents(), this.callbacks.onSliderChange, this.callbacks.onSliderRemove);
+    } else this.renderSettingsTab(body);
   }
 
   private renderPaletteTab(body: HTMLElement): void {

@@ -8,7 +8,8 @@ export function drawMotor3Ph6PinRound(
   orbitAngle: number,
   accentColor: string,
   isLight: boolean,
-  motorMode: string
+  motorMode: string,
+  motorSpeed: number
 ): void {
   const txtCol = isLight ? '#0f172a' : '#e2e8f0';
   const pinLabelCol = isLight ? '#475569' : '#94a3b8';
@@ -49,11 +50,12 @@ export function drawMotor3Ph6PinRound(
   ctx.stroke();
 
   drawUprightText(ctx, 'M 3~', 0, -6, rotationDeg, '700 12px "Segoe UI", sans-serif', txtCol);
-  const badgeText = motorMode === 'D' ? 'Δ' : motorMode === 'Y' ? 'Y' : 'Y/Δ';
-  const badgeCol = motorMode ? accentColor : pinLabelCol;
+  const badgeText =
+    motorMode === 'D' ? 'Δ' : motorMode === 'Y' ? 'Y' : motorMode === 'STALL' ? '1~!' : 'Y/Δ';
+  const badgeCol = motorMode === 'STALL' ? '#ef4444' : motorMode ? accentColor : pinLabelCol;
   drawUprightText(ctx, badgeText, 0, 11, rotationDeg, '700 11px "Segoe UI", sans-serif', badgeCol);
 
-  const spinning = rotationDir !== 0;
+  const spinning = rotationDir !== 0 || motorSpeed > 0.001;
   const rOrbit = 33;
   const cx = rOrbit * Math.cos(orbitAngle);
   const cy = rOrbit * Math.sin(orbitAngle);

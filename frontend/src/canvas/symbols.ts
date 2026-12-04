@@ -194,14 +194,12 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     ctx.fillText(String(comp.props?.mode || '0-1'), valX, valY);
   } else if (comp.type === 'ammeter') {
     const val = opts.extra.simActive ? (opts.extra.meterValue ?? 0) : 0;
-    const txt = val > 0 && val < 1 ? `${val.toFixed(2)} A` : `${val.toFixed(1)} A`;
     ctx.fillStyle = opts.extra.simActive && val > 0 ? '#38bdf8' : subCol;
-    ctx.fillText(txt, valX, valY);
+    ctx.fillText(`${val.toFixed(3)} A`, valX, valY);
   } else if (comp.type === 'voltmeter') {
     const val = opts.extra.simActive ? (opts.extra.meterValue ?? 0) : 0;
-    const numTxt = Math.abs(val - Math.round(val)) < 0.05 ? String(Math.round(val)) : val.toFixed(1);
     ctx.fillStyle = opts.extra.simActive && val > 0 ? '#f59e0b' : subCol;
-    ctx.fillText(`${numTxt} V`, valX, valY);
+    ctx.fillText(`${val.toFixed(2)} V`, valX, valY);
   } else if (comp.type === 'thermal_relay') {
     const amp = numProp(comp, 'nominalCurrent', 4.5);
     const tc = String(comp.props?.tripClass || '10A');

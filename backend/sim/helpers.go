@@ -1,6 +1,8 @@
 package sim
 
 import (
+	"math"
+
 	"github.com/mkkurisu/cu-sim/backend/models"
 )
 
@@ -93,6 +95,13 @@ func computeActiveWires(p models.Project, topo TopologyResult) map[string]int {
 				for _, r := range roots {
 					liveRoots[r] = true
 				}
+			} else if c.Type == "motor_3ph_6pin" {
+				for _, pair := range energizedWindings6Pin(topo.PinNetTags[c.ID]) {
+					if pair[0] < len(roots) && pair[1] < len(roots) {
+						liveRoots[roots[pair[0]]] = true
+						liveRoots[roots[pair[1]]] = true
+					}
+				}
 			}
 		}
 	}
@@ -125,10 +134,22 @@ func copyBoolMap(src map[string]bool) map[string]bool {
 	return dst
 }
 
+func round3(v float64) float64 {
+	return math.Round(v*1000.0) / 1000.0
+}
+
 func copyFloatMap(src map[string]float64) map[string]float64 {
 	dst := make(map[string]float64, len(src))
 	for k, v := range src {
 		dst[k] = v
+	}
+	return dst
+}
+
+func copyFloatMap3(src map[string]float64) map[string]float64 {
+	dst := make(map[string]float64, len(src))
+	for k, v := range src {
+		dst[k] = round3(v)
 	}
 	return dst
 }

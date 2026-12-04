@@ -15,6 +15,7 @@ import {
   SimStart,
   SimStep,
   SyncProject,
+  UpdateComponentProp,
 } from '../../wailsjs/go/backend/App';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import type { ModuleId, Project, TickSnapshot } from '../types/circuit';
@@ -44,6 +45,9 @@ export const api = {
 
   setSwitchPosition: (id: string, pos: number): Promise<TickSnapshot> =>
     SetSwitchPosition(id, pos) as unknown as Promise<TickSnapshot>,
+
+  updateComponentProp: (id: string, key: string, value: number): Promise<TickSnapshot> =>
+    UpdateComponentProp(id, key, value) as unknown as Promise<TickSnapshot>,
 
   resetDevice: (id: string): Promise<TickSnapshot> =>
     ResetDevice(id) as unknown as Promise<TickSnapshot>,

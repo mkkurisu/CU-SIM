@@ -33,6 +33,7 @@ export interface ExtraDrawState {
   isLight: boolean;
   timeMs?: number;
   motorMode?: string;
+  motorSpeed?: number;
   switchPos?: number;
   meterValue?: number;
 }
@@ -63,10 +64,10 @@ export function drawCommonElement(
       drawGroundPE(ctx);
       return true;
     case 'motor_3ph':
-      drawMotor3Ph(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight);
+      drawMotor3Ph(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight, extra.motorSpeed ?? 0);
       return true;
     case 'motor_3ph_6pin':
-      drawMotor3Ph6PinRound(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight, extra.motorMode || '');
+      drawMotor3Ph6PinRound(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight, extra.motorMode || '', extra.motorSpeed ?? 0);
       return true;
     case 'emergency_stop':
       drawEmergencyStop(ctx, extra.active, standard);
@@ -174,7 +175,8 @@ function drawMotor3Ph(
   rotationDir: -1 | 0 | 1,
   orbitAngle: number,
   accentColor: string,
-  isLight: boolean
+  isLight: boolean,
+  motorSpeed: number
 ): void {
   ctx.beginPath();
   ctx.moveTo(-40, -40);
@@ -202,11 +204,11 @@ function drawMotor3Ph(
     isLight ? '#0f172a' : '#e2e8f0'
   );
 
-  // Small orbital circle revolving around the motor body when running
+  // Small orbital circle revolving around the motor body when running or coasting
   const rOrbit = 34;
   const cx = 16 + rOrbit * Math.cos(orbitAngle);
   const cy = rOrbit * Math.sin(orbitAngle);
-  const spinning = rotationDir !== 0;
+  const spinning = rotationDir !== 0 || motorSpeed > 0.001;
 
   ctx.save();
   ctx.beginPath();

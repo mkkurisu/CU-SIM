@@ -22,6 +22,7 @@ export class CanvasRenderer {
   private width = 0;
   private height = 0;
   private motorAngles = new Map<string, number>();
+  private lastMotorDirs = new Map<string, -1 | 1>();
   private lastFrameMs = 0;
   private visualSimTime = 0;
   private prevVisualSimTime = 0;
@@ -203,6 +204,9 @@ export class CanvasRenderer {
   ): void {
     const status = this.state.latestTick.status;
     const simActive = status === 'running' || status === 'paused';
+    if (status === 'idle') {
+      this.lastMotorDirs.clear();
+    }
 
     for (const comp of this.state.project.components) {
       const selected = interactiveUi && this.state.selectedComponentIds.has(comp.id);
@@ -210,16 +214,27 @@ export class CanvasRenderer {
         Boolean(this.state.latestTick.componentStates?.[comp.id]) ||
         this.state.pressedComponentId === comp.id;
       const rotationDir = (this.state.latestTick.motorDirections?.[comp.id] ?? 0) as -1 | 0 | 1;
+      const backendLastDir = (this.state.latestTick.motorLastDirections?.[comp.id] ?? 0) as -1 | 0 | 1;
       const speedRatio = this.state.latestTick.motorSpeeds?.[comp.id] ?? 0;
       const elapsed = this.state.latestTick.timerProgress?.[comp.id] ?? 0;
       const rawDelay = comp.props?.delaySec;
       const delay = typeof rawDelay === 'number' && Number.isFinite(rawDelay) && rawDelay > 0 ? rawDelay : 3;
 
+      if (rotationDir !== 0) this.lastMotorDirs.set(comp.id, rotationDir);
+      const spinDir: -1 | 0 | 1 =
+        backendLastDir !== 0
+          ? backendLastDir
+          : rotationDir !== 0
+          ? rotationDir
+          : speedRatio > 0
+          ? this.lastMotorDirs.get(comp.id) ?? 0
+          : 0;
+
       let orbitAngle =
         this.motorAngles.get(comp.id) ??
         (comp.type === 'motor_3ph_6pin' ? (3 * Math.PI) / 4 : -Math.PI / 2);
-      if ((comp.type === 'motor_3ph' || comp.type === 'motor_3ph_6pin') && simActive && rotationDir !== 0 && simDelta > 0) {
-        orbitAngle += rotationDir * Math.max(0.15, speedRatio) * 5.2 * simDelta;
+      if ((comp.type === 'motor_3ph' || comp.type === 'motor_3ph_6pin') && simActive && speedRatio > 0 && spinDir !== 0 && simDelta > 0) {
+        orbitAngle += spinDir * speedRatio * 6.0 * simDelta;
         this.motorAngles.set(comp.id, orbitAngle);
       }
 
@@ -252,6 +267,7 @@ export class CanvasRenderer {
           isLight,
           timeMs,
           motorMode: this.state.latestTick.motorModes?.[comp.id] ?? '',
+          motorSpeed: speedRatio,
           switchPos: this.state.latestTick.switchPositions?.[comp.id] ?? 0,
           meterValue: this.state.latestTick.meterValues?.[comp.id] ?? 0,
         },

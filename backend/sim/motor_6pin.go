@@ -51,15 +51,29 @@ func markShortRoots(topo *TopologyResult, roots []int, msg string) {
 	}
 }
 
+func energizedWindings6Pin(pinTags []map[string]bool) [][2]int {
+	if len(pinTags) < 6 {
+		return nil
+	}
+	var pairs [][2]int
+	for _, pair := range windingPairs6Pin {
+		if isTwoPinPowered([]map[string]bool{pinTags[pair[0]], pinTags[pair[1]]}) {
+			pairs = append(pairs, pair)
+		}
+	}
+	return pairs
+}
+
 func evalMotor6Pin(
 	st *MotorState,
 	pinTags []map[string]bool,
 	pinRoots []int,
-	scaledIn, kKalkis, cHedef, tKalkis, vFactor, dt float64,
+	scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, dt float64,
 ) {
 	if len(pinTags) < 6 || len(pinRoots) < 6 {
 		st.Mode = ""
 		st.Direction = 0
+		st.LastDir = 0
 		st.Current = 0
 		return
 	}
@@ -86,50 +100,48 @@ func evalMotor6Pin(
 
 	if starConnected && len(topPhases) == 3 {
 		st.Mode = "Y"
-		st.Direction = phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
+		driveDir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
 		r := st.Speed / 100.0
 		st.Current = (scaledIn * (cHedef + (kKalkis-cHedef)*(1.0-r*r*r)) * vFactor) / 3.0
-		if dt > 0 {
-			st.Speed = math.Min(100.0, st.Speed+(100.0/tKalkis)*(1.0/3.0)*math.Max(0.25, vFactor)*dt)
-		}
+		accelRate := (100.0 / tKalkis) * (1.0 / 3.0) * math.Max(0.25, vFactor)
+		applyMotorDrive(st, driveDir, accelRate, tCoast, dt)
 		return
 	}
 
 	if deltaConnected {
 		st.Mode = "D"
-		st.Direction = phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
+		driveDir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
 		r := st.Speed / 100.0
 		st.Current = scaledIn * (cHedef + (kKalkis-cHedef)*(1.0-r*r*r)) * vFactor
-		if dt > 0 {
-			st.Speed = math.Min(100.0, st.Speed+(100.0/tKalkis)*math.Max(0.25, vFactor)*dt)
-		}
+		accelRate := (100.0 / tKalkis) * math.Max(0.25, vFactor)
+		applyMotorDrive(st, driveDir, accelRate, tCoast, dt)
 		return
 	}
 
 	if starConnected && len(topPhases) == 2 {
-		st.Mode = "Y"
-		st.Direction = 0
-		if dt > 0 {
-			st.Speed = math.Max(0.0, st.Speed-(100.0/(tKalkis*0.7))*dt)
-		}
+		st.Mode = "STALL"
+		applyMotorCoast(st, tCoast*0.5, dt)
 		st.Current = (scaledIn * 2.2 * vFactor) / 3.0
 		return
 	}
 
 	if len(topPhases) == 2 && len(botPhases) >= 2 {
-		st.Mode = "D"
-		st.Direction = 0
-		if dt > 0 {
-			st.Speed = math.Max(0.0, st.Speed-(100.0/(tKalkis*0.7))*dt)
-		}
+		st.Mode = "STALL"
+		applyMotorCoast(st, tCoast*0.5, dt)
 		st.Current = scaledIn * 2.2 * vFactor
 		return
 	}
 
-	st.Mode = ""
-	st.Direction = 0
-	if dt > 0 {
-		st.Speed = math.Max(0.0, st.Speed-(100.0/(tKalkis*0.7))*dt)
+	if len(energizedWindings6Pin(pinTags)) > 0 {
+		st.Mode = "STALL"
+		st.Direction = 0
+		st.LastDir = 0
+		st.Speed = 0
+		st.Current = scaledIn * 3.5 * vFactor
+		return
 	}
+
+	st.Mode = ""
+	applyMotorCoast(st, tCoast, dt)
 	st.Current = 0
 }

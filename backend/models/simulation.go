@@ -26,24 +26,25 @@ type ShortCircuitInfo struct {
 
 // TickSnapshot is emitted to the frontend at a throttled rate for 60 FPS rendering.
 type TickSnapshot struct {
-	Status          SimStatus                  `json:"status"`
-	Tick            uint64                     `json:"tick"`
-	SimTime         float64                    `json:"simTime"`
-	Speed           float64                    `json:"speed"`
-	PinStates       map[string]PinRuntimeState `json:"pinStates"`
-	WireTypes       map[string]string          `json:"wireTypes"`
-	ComponentStates map[string]bool            `json:"componentStates"`
-	MotorDirections map[string]int             `json:"motorDirections"`
-	MotorSpeeds     map[string]float64         `json:"motorSpeeds"`
-	MotorCurrents   map[string]float64         `json:"motorCurrents"`
-	MotorModes      map[string]string          `json:"motorModes"`
-	TimerProgress   map[string]float64         `json:"timerProgress"`
-	ThermalHeat     map[string]float64         `json:"thermalHeat"`
-	TrippedDevices  map[string]bool            `json:"trippedDevices"`
-	ActiveWires     map[string]int             `json:"activeWires"`
-	WireCurrents    map[string]float64         `json:"wireCurrents"`
-	WireVoltages    map[string]float64         `json:"wireVoltages"`
-	MeterValues     map[string]float64         `json:"meterValues"`
-	SwitchPositions map[string]int             `json:"switchPositions"`
-	ShortCircuit    *ShortCircuitInfo          `json:"shortCircuit"`
+	Status              SimStatus                  `json:"status"`
+	Tick                uint64                     `json:"tick"`
+	SimTime             float64                    `json:"simTime"`
+	Speed               float64                    `json:"speed"`
+	PinStates           map[string]PinRuntimeState `json:"pinStates"`
+	WireTypes           map[string]string          `json:"wireTypes"`
+	ComponentStates     map[string]bool            `json:"componentStates"`
+	MotorDirections     map[string]int             `json:"motorDirections"`
+	MotorLastDirections map[string]int             `json:"motorLastDirections"`
+	MotorSpeeds         map[string]float64         `json:"motorSpeeds"`
+	MotorCurrents       map[string]float64         `json:"motorCurrents"`
+	MotorModes          map[string]string          `json:"motorModes"`
+	TimerProgress       map[string]float64         `json:"timerProgress"`
+	ThermalHeat         map[string]float64         `json:"thermalHeat"`
+	TrippedDevices      map[string]bool            `json:"trippedDevices"`
+	ActiveWires         map[string]int             `json:"activeWires"`
+	WireCurrents        map[string]float64         `json:"wireCurrents"`
+	WireVoltages        map[string]float64         `json:"wireVoltages"`
+	MeterValues         map[string]float64         `json:"meterValues"`
+	SwitchPositions     map[string]int             `json:"switchPositions"`
+	ShortCircuit        *ShortCircuitInfo          `json:"shortCircuit"`
 }

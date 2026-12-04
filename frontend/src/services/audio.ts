@@ -1,21 +1,71 @@
-export class AudioEngine {
+class AudioEngine {
   private ctx: AudioContext | null = null;
   private osc: OscillatorNode | null = null;
   private gain: GainNode | null = null;
-  private lfo: OscillatorNode | null = null;
-  private lfoGain: GainNode | null = null;
   private muted = false;
   private buzzerActive = false;
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    this.syncOutput();
+    if (muted) {
+      this.stopImmediate();
+    } else if (this.buzzerActive) {
+      this.startTone();
+    }
   }
 
   setBuzzerActive(active: boolean): void {
-    if (this.buzzerActive === active) return;
     this.buzzerActive = active;
-    this.syncOutput();
+    if (!active || this.muted) {
+      this.stopImmediate();
+      return;
+    }
+    this.startTone();
+  }
+
+  stopImmediate(): void {
+    const osc = this.osc;
+    const gain = this.gain;
+    const ctx = this.ctx;
+    this.osc = null;
+    this.gain = null;
+    if (!osc || !gain || !ctx) return;
+    try {
+      const now = ctx.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.linearRampToValueAtTime(0, now + 0.01);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // Ignore already disconnected nodes.
+        }
+      };
+      osc.stop(now + 0.012);
+    } catch {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore cleanup errors.
+      }
+    }
+  }
+
+  destroy(): void {
+    this.buzzerActive = false;
+    this.stopImmediate();
+    const ctx = this.ctx;
+    this.ctx = null;
+    if (ctx) {
+      try {
+        void ctx.close();
+      } catch {
+        // Ignore close errors.
+      }
+    }
   }
 
   private ensureContext(): boolean {
@@ -37,52 +87,25 @@ export class AudioEngine {
     }
   }
 
-  private syncOutput(): void {
-    const shouldPlay = this.buzzerActive && !this.muted;
-    if (!shouldPlay) {
-      if (this.gain && this.ctx) {
-        this.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
-      }
-      return;
-    }
+  private startTone(): void {
+    if (this.osc) return;
     if (!this.ensureContext() || !this.ctx) return;
 
-    if (!this.osc || !this.gain) {
-      this.gain = this.ctx.createGain();
-      this.gain.gain.value = 0;
-      this.gain.connect(this.ctx.destination);
+    const now = this.ctx.currentTime;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.05, now + 0.015);
+    gain.connect(this.ctx.destination);
 
-      this.osc = this.ctx.createOscillator();
-      this.osc.type = 'triangle';
-      this.osc.frequency.value = 880;
-      this.osc.connect(this.gain);
-      this.osc.start();
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(880, now);
+    osc.connect(gain);
+    osc.start(now);
 
-      // Gentle 4 Hz pulse modulation so the warning tone is noticeable without being harsh.
-      this.lfo = this.ctx.createOscillator();
-      this.lfoGain = this.ctx.createGain();
-      this.lfo.frequency.value = 4;
-      this.lfoGain.gain.value = 0.015;
-      this.lfo.connect(this.lfoGain);
-      this.lfoGain.connect(this.gain.gain);
-      this.lfo.start();
-    }
-    this.gain.gain.setTargetAtTime(0.045, this.ctx.currentTime, 0.02);
-  }
-
-  destroy(): void {
-    this.buzzerActive = false;
-    try {
-      this.osc?.stop();
-      this.lfo?.stop();
-      void this.ctx?.close();
-    } catch {
-      // Ignore cleanup errors on closed contexts.
-    }
-    this.osc = null;
-    this.lfo = null;
-    this.lfoGain = null;
-    this.gain = null;
-    this.ctx = null;
+    this.gain = gain;
+    this.osc = osc;
   }
 }
+
+export const audioEngine = new AudioEngine();

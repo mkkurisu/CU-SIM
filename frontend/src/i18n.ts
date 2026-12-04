@@ -2,6 +2,7 @@ import type { Language } from './types/circuit';
 
 interface Labels {
   paletteTab: string;
+  slidersTab: string;
   settingsTab: string;
   normTitle: string;
   langTitle: string;
@@ -21,7 +22,8 @@ interface Labels {
 
 const DICT: Record<Language, Labels> = {
   tr: {
-    paletteTab: 'Eleman Paleti',
+    paletteTab: 'Palet',
+    slidersTab: 'Sürgüler',
     settingsTab: 'Ayarlar',
     normTitle: 'Sembol Standardı (Norm)',
     langTitle: 'Arayüz Dili',
@@ -39,7 +41,8 @@ const DICT: Record<Language, Labels> = {
     statusError: 'KISA DEVRE!',
   },
   en: {
-    paletteTab: 'Components',
+    paletteTab: 'Palette',
+    slidersTab: 'Sliders',
     settingsTab: 'Settings',
     normTitle: 'Symbol Standard',
     langTitle: 'Language',

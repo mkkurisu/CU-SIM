@@ -3,7 +3,7 @@ import type { CanvasState } from '../canvas/state';
 import { findMotorPreset } from '../data/motor_presets';
 import type { Component, Wire } from '../types/circuit';
 
-const COMP_DWELL_MS = 900;
+const COMP_DWELL_MS = 500;
 const WIRE_DWELL_MS = 300;
 const MOVE_RESET_PX = 4;
 
@@ -147,11 +147,17 @@ export class HoverTooltip {
       if (app) rows.push(`<div class="tooltip-note">Uygulama: ${esc(app)}</div>`);
       if (note) rows.push(`<div class="tooltip-note">Koruma: ${esc(note)}</div>`);
       if (simActive) {
-        const spd = Math.round((snap.motorSpeeds?.[c.id] ?? 0) * 100);
-        const cur = (snap.motorCurrents?.[c.id] ?? 0).toFixed(2);
+        const spdRatio = snap.motorSpeeds?.[c.id] ?? 0;
+        const spd = (spdRatio * 100).toFixed(1);
+        const cur = (snap.motorCurrents?.[c.id] ?? 0).toFixed(3);
         const mode = snap.motorModes?.[c.id];
-        const modeTxt = mode === 'D' ? ' • Üçgen (Δ)' : mode === 'Y' ? ' • Yıldız (Y)' : '';
-        rows.push(`<div class="tooltip-live">Hız: %${spd} • Akım: ${cur} A${modeTxt}</div>`);
+        if (mode === 'STALL') {
+          rows.push(`<div class="tooltip-live" style="color:#f87171">Durum: Tek Faz / Kilitli Rotor • Akım: ${cur} A</div>`);
+        } else {
+          const modeTxt = mode === 'D' ? ' • Üçgen (Δ)' : mode === 'Y' ? ' • Yıldız (Y)' : '';
+          const coastTxt = spdRatio > 0 && (snap.motorDirections?.[c.id] ?? 0) === 0 ? ' • Ataletle Yavaşlıyor' : '';
+          rows.push(`<div class="tooltip-live">Hız: %${spd} • Akım: ${cur} A${modeTxt}${coastTxt}</div>`);
+        }
       }
     } else if (c.type === 'fuse' || c.type === 'fuse_3ph') {
       rows.push(`Anma: <b>${num(p.ratedCurrent, 10)} A</b> • Eğri: <b>${esc(String(p.curve || 'B'))}</b> • Icn: <b>${num(p.icnKa, 6)} kA</b>`);
@@ -163,7 +169,7 @@ export class HoverTooltip {
       const val = simActive ? snap.meterValues?.[c.id] ?? 0 : 0;
       const unit = c.type === 'ammeter' ? 'A' : 'V';
       rows.push(c.type === 'ammeter' ? 'Seri RMS Akım Ölçer' : 'Paralel Potansiyel Fark Ölçer');
-      if (simActive) rows.push(`<div class="tooltip-live">Ölçüm: ${val.toFixed(c.type === 'ammeter' ? 2 : 1)} ${unit}</div>`);
+      if (simActive) rows.push(`<div class="tooltip-live">Ölçüm: ${val.toFixed(c.type === 'ammeter' ? 3 : 2)} ${unit}</div>`);
     } else if (c.type === 'cam_switch') {
       const mode = String(p.mode || '0-1');
       rows.push(`Mod: <b>${esc(mode)}</b>`);
@@ -196,7 +202,7 @@ export class HoverTooltip {
     const netLabel = netType === 'NONE' ? 'Enerjisiz' : netType === 'SHORT' ? 'KISA DEVRE!' : `Hat: ${netType}`;
     return `
       <div class="tooltip-header"><span>İletken Hat</span><span class="tooltip-type">${esc(netLabel)}</span></div>
-      <div class="tooltip-live">Akım: ${cur.toFixed(2)} A • Gerilim: ${volt.toFixed(0)} V</div>
+      <div class="tooltip-live">Akım: ${cur.toFixed(3)} A • Gerilim: ${volt.toFixed(2)} V</div>
     `;
   }
 }

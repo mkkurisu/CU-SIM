@@ -4,7 +4,7 @@ import { CanvasRenderer } from './canvas/renderer';
 import { CanvasState } from './canvas/state';
 import { Viewport } from './canvas/viewport';
 import { api } from './services/api';
-import { AudioEngine } from './services/audio';
+import { audioEngine } from './services/audio';
 import type { AppSettings, ModuleId, Project, TickSnapshot } from './types/circuit';
 import { renderLauncher } from './ui/launcher';
 import { OscilloscopePanel } from './ui/oscilloscope';
@@ -13,6 +13,7 @@ import { showConfirmDialog } from './ui/dialogs';
 import { openPropertiesPopup } from './ui/properties';
 import { Sidebar } from './ui/sidebar';
 import { SimBar } from './ui/simbar';
+import { togglePinnedSlider } from './ui/sliders';
 import { HoverTooltip } from './ui/tooltip';
 
 const appRoot = document.getElementById('app') as HTMLElement;
@@ -34,6 +35,7 @@ function applyThemeAndAccent(s: AppSettings): void {
 }
 
 function showLauncher(): void {
+  audioEngine.stopImmediate();
   if (activeCleanup) {
     activeCleanup();
     activeCleanup = null;
@@ -94,8 +96,8 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
 
   const renderer = new CanvasRenderer(canvasEl, viewport, state);
   const scopePanel = new OscilloscopePanel(scopeEl, () => renderer.resizeNow());
-  const audio = new AudioEngine();
-  audio.setMuted(state.settings.muted);
+  audioEngine.setMuted(state.settings.muted);
+  audioEngine.setBuzzerActive(false);
   const tooltip = new HoverTooltip(canvasHostEl, state);
 
   const size = renderer.getSize();
@@ -112,7 +114,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
     const buzzOn =
       snap.status === 'running' &&
       state.project.components.some((c) => c.type === 'buzzer' && Boolean(snap.componentStates?.[c.id]));
-    audio.setBuzzerActive(buzzOn);
+    audioEngine.setBuzzerActive(buzzOn);
     tooltip.updateLive();
     if (snap.shortCircuit && snap.shortCircuit.active) {
       shortBannerEl.textContent = `⚠ ${snap.shortCircuit.message}`;
@@ -123,14 +125,13 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
   };
 
   const markDirty = () => {
-    if (!state.isDirty) {
-      state.isDirty = true;
-      void api.setDirty(true);
-    }
+    if (!state.isDirty) { state.isDirty = true; void api.setDirty(true); }
   };
 
+  let sidebar: Sidebar;
   const syncToBackend = (dirty = true) => {
     if (dirty) markDirty();
+    sidebar?.refreshSliders();
     void api.syncProject(state.project).then(applySnapshot);
   };
 
@@ -138,15 +139,9 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
     onChange: () => syncToBackend(true),
     onViewportChange: () => syncToBackend(false),
     onToolChange: () => simbar.setTool(state.tool),
-    onComponentInput: (id, active) => {
-      void api.setComponentInput(id, active).then(applySnapshot);
-    },
-    onSwitchPosition: (id, pos) => {
-      void api.setSwitchPosition(id, pos).then(applySnapshot);
-    },
-    onResetDevice: (id) => {
-      void api.resetDevice(id).then(applySnapshot);
-    },
+    onComponentInput: (id, active) => { void api.setComponentInput(id, active).then(applySnapshot); },
+    onSwitchPosition: (id, pos) => { void api.setSwitchPosition(id, pos).then(applySnapshot); },
+    onResetDevice: (id) => { void api.resetDevice(id).then(applySnapshot); },
     onHoverMove: (cx, cy, wx, wy) => tooltip.handlePointerMove(cx, cy, wx, wy),
     onHoverClear: () => tooltip.hide(),
     onEditComponent: (comp, cx, cy) => {
@@ -154,7 +149,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
         comp.label = updated.label;
         comp.props = updated.props;
         syncToBackend(true);
-      });
+      }, undefined, () => { markDirty(); sidebar.refreshSliders(); });
     },
     onPlaceText: (comp, cx, cy) => {
       openPropertiesPopup(
@@ -176,7 +171,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
     },
   });
 
-  const sidebar = new Sidebar(sidebarEl, expandBtn, moduleId, state.settings, {
+  sidebar = new Sidebar(sidebarEl, expandBtn, moduleId, state.settings, {
     onQuickAdd: (item) => {
       if (state.latestTick.status === 'running') return;
       const hostSize = renderer.getSize();
@@ -191,13 +186,22 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       state.symbolStandard = next.standard;
       state.project.meta.symbolStandard = next.standard;
       applyThemeAndAccent(next);
-      audio.setMuted(next.muted);
+      audioEngine.setMuted(next.muted);
       simbar.setLanguage(next.language);
       simbar.updateSnapshot(state.latestTick);
       syncToBackend(false);
     },
-    onCollapseChange: () => {
-      requestAnimationFrame(() => renderer.resizeNow());
+    onCollapseChange: () => { requestAnimationFrame(() => renderer.resizeNow()); },
+    getComponents: () => state.project.components,
+    onSliderChange: (compId, key, val) => {
+      const comp = state.project.components.find((c) => c.id === compId);
+      if (comp) { if (!comp.props) comp.props = {}; comp.props[key] = val; }
+      markDirty();
+      void api.updateComponentProp(compId, key, val).then(applySnapshot);
+    },
+    onSliderRemove: (compId, key) => {
+      const comp = state.project.components.find((c) => c.id === compId);
+      if (comp) { togglePinnedSlider(comp, key); syncToBackend(true); }
     },
   });
 
@@ -210,6 +214,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
         );
         if (!confirmed) return;
       }
+      audioEngine.stopImmediate();
       state.isDirty = false;
       await api.setDirty(false);
       await api.setLauncherMode();
@@ -226,9 +231,9 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       state.marqueeRect = null;
       applySnapshot(await api.simStart());
     },
-    onPause: async () => applySnapshot(await api.simPause()),
+    onPause: async () => { audioEngine.stopImmediate(); applySnapshot(await api.simPause()); },
     onStep: async () => applySnapshot(await api.simStep()),
-    onReset: async () => applySnapshot(await api.simReset()),
+    onReset: async () => { audioEngine.stopImmediate(); applySnapshot(await api.simReset()); },
     onSpeedChange: async (s) => applySnapshot(await api.simSetSpeed(s)),
     onRotate: () => {
       if (state.latestTick.status !== 'running' && state.rotateSelected()) syncToBackend(true);
@@ -252,6 +257,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       savedSettings.standard = state.symbolStandard;
       state.settings.standard = state.symbolStandard;
       sidebar.setSettings(state.settings);
+      sidebar.refreshSliders();
       applySnapshot(await api.simGetSnapshot());
     },
     onExport: async (format) => {
@@ -270,7 +276,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
 
   activeCleanup = () => {
     unsubTick();
-    audio.destroy();
+    audioEngine.stopImmediate();
     tooltip.destroy();
     simbar.destroy();
     interaction.destroy();

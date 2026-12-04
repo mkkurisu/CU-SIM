@@ -6,10 +6,11 @@ import (
 	"github.com/mkkurisu/cu-sim/backend/models"
 )
 
-// MotorState stores dynamic virtual speed (0..100), spin direction, live current, and Y/D mode.
+// MotorState stores dynamic virtual speed (0..100), spin direction, last direction, live current, and Y/D mode.
 type MotorState struct {
 	Speed     float64
 	Direction int
+	LastDir   int
 	Current   float64
 	Mode      string
 }
@@ -37,13 +38,14 @@ func (m *MotorEngine) Step(
 	topo TopologyResult,
 	dt float64,
 	activeSim bool,
-) (map[string]int, map[string]float64, map[string]float64, map[string]string) {
+) (map[string]int, map[string]int, map[string]float64, map[string]float64, map[string]string) {
 	dirs := make(map[string]int)
+	lastDirs := make(map[string]int)
 	speeds := make(map[string]float64)
 	currents := make(map[string]float64)
 	modes := make(map[string]string)
 	if !activeSim {
-		return dirs, speeds, currents, modes
+		return dirs, lastDirs, speeds, currents, modes
 	}
 
 	sourceVoltage := estimateSourceVoltage(p)
@@ -73,6 +75,7 @@ func (m *MotorEngine) Step(
 
 		kKalkis := math.Min(8.2, 5.0+0.7*math.Log(powerKw+1.0))
 		tKalkis := (0.8 + 0.6*math.Sqrt(powerKw)) * (1.0 + 0.5*loadRatio)
+		tCoast := (1.2 + 1.1*math.Sqrt(powerKw)) / (0.6 + 0.8*loadRatio)
 		cHedef := 0.35 + 0.65*loadRatio
 
 		vFactor := sourceVoltage / 220.0
@@ -88,25 +91,63 @@ func (m *MotorEngine) Step(
 		}
 
 		if c.Type == "motor_3ph_6pin" {
-			evalMotor6Pin(st, pinTags, pinRoots, scaledIn, kKalkis, cHedef, tKalkis, vFactor, dt)
+			evalMotor6Pin(st, pinTags, pinRoots, scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, dt)
 		} else {
-			evalMotor3Pin(st, pinTags, scaledIn, kKalkis, cHedef, tKalkis, vFactor, dt)
+			evalMotor3Pin(st, pinTags, scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, dt)
 		}
 
 		dirs[c.ID] = st.Direction
-		speeds[c.ID] = st.Speed / 100.0
-		currents[c.ID] = st.Current
+		lastDirs[c.ID] = st.LastDir
+		speeds[c.ID] = round3(st.Speed / 100.0)
+		currents[c.ID] = round3(st.Current)
 		if st.Mode != "" {
 			modes[c.ID] = st.Mode
 		}
 	}
-	return dirs, speeds, currents, modes
+	return dirs, lastDirs, speeds, currents, modes
+}
+
+func applyMotorDrive(st *MotorState, driveDir int, accelRate, tCoast, dt float64) {
+	st.Direction = driveDir
+	if driveDir == 0 {
+		applyMotorCoast(st, tCoast, dt)
+		return
+	}
+	if dt <= 0 {
+		if st.LastDir == 0 {
+			st.LastDir = driveDir
+		}
+		return
+	}
+	if st.LastDir != 0 && st.LastDir != driveDir && st.Speed > 0 {
+		// Plugging / counter-current braking slows rotor quickly before reversing.
+		brakeRate := math.Max(accelRate*2.2, 100.0/math.Max(0.25, tCoast*0.35))
+		st.Speed -= brakeRate * dt
+		if st.Speed <= 0 {
+			st.Speed = 0
+			st.LastDir = driveDir
+		}
+		return
+	}
+	st.LastDir = driveDir
+	st.Speed = math.Min(100.0, st.Speed+accelRate*dt)
+}
+
+func applyMotorCoast(st *MotorState, tCoast, dt float64) {
+	st.Direction = 0
+	if dt > 0 && st.Speed > 0 {
+		st.Speed = math.Max(0.0, st.Speed-(100.0/math.Max(0.3, tCoast))*dt)
+	}
+	if st.Speed <= 0 {
+		st.Speed = 0
+		st.LastDir = 0
+	}
 }
 
 func evalMotor3Pin(
 	st *MotorState,
 	pinTags []map[string]bool,
-	scaledIn, kKalkis, cHedef, tKalkis, vFactor, dt float64,
+	scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, dt float64,
 ) {
 	phases := map[string]bool{}
 	for i := 0; i < 3; i++ {
@@ -116,23 +157,16 @@ func evalMotor3Pin(
 	}
 
 	if len(phases) == 3 {
-		st.Direction = phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
+		driveDir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
 		r := st.Speed / 100.0
 		st.Current = scaledIn * (cHedef + (kKalkis-cHedef)*(1.0-r*r*r)) * vFactor
-		if dt > 0 {
-			st.Speed = math.Min(100.0, st.Speed+(100.0/tKalkis)*math.Max(0.25, vFactor)*dt)
-		}
+		accelRate := (100.0 / tKalkis) * math.Max(0.25, vFactor)
+		applyMotorDrive(st, driveDir, accelRate, tCoast, dt)
 	} else if len(phases) == 2 {
-		st.Direction = 0
-		if dt > 0 {
-			st.Speed = math.Max(0.0, st.Speed-(100.0/(tKalkis*0.7))*dt)
-		}
+		applyMotorCoast(st, tCoast*0.5, dt)
 		st.Current = scaledIn * 2.2 * vFactor
 	} else {
-		st.Direction = 0
-		if dt > 0 {
-			st.Speed = math.Max(0.0, st.Speed-(100.0/(tKalkis*0.7))*dt)
-		}
+		applyMotorCoast(st, tCoast, dt)
 		st.Current = 0
 	}
 }

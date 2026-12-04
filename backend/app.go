@@ -194,6 +194,20 @@ func (a *App) SetSwitchPosition(id string, pos int) models.TickSnapshot {
 	return a.sim.SetSwitchPosition(id, pos)
 }
 
+// UpdateComponentProp updates a live-adjustable numeric property during simulation.
+func (a *App) UpdateComponentProp(id string, key string, value float64) models.TickSnapshot {
+	for i := range a.currentProject.Components {
+		if a.currentProject.Components[i].ID == id {
+			if a.currentProject.Components[i].Props == nil {
+				a.currentProject.Components[i].Props = make(map[string]any)
+			}
+			a.currentProject.Components[i].Props[key] = value
+			break
+		}
+	}
+	return a.sim.UpdateComponentProp(id, key, value)
+}
+
 // ResetDevice resets a tripped fuse or thermal relay during simulation.
 func (a *App) ResetDevice(id string) models.TickSnapshot {
 	return a.sim.ResetDevice(id)

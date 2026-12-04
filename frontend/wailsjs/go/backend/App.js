@@ -65,3 +65,7 @@ export function SimStep() {
 export function SyncProject(arg1) {
   return window['go']['backend']['App']['SyncProject'](arg1);
 }
+
+export function UpdateComponentProp(arg1, arg2, arg3) {
+  return window['go']['backend']['App']['UpdateComponentProp'](arg1, arg2, arg3);
+}

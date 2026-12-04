@@ -1,6 +1,7 @@
 import { findMotorPreset } from '../data/motor_presets';
 import type { Component, SymbolStandard } from '../types/circuit';
 import { collectSpecificProps, renderSpecificFields } from './properties_fields';
+import { getSliderDefs, renderPropertiesSliderControls, togglePinnedSlider } from './sliders';
 
 const FIXED_LABEL_TYPES = new Set(['src_l1', 'src_l2', 'src_l3', 'src_n', 'ground_pe']);
 const COIL_TYPES = new Set(['contactor_coil', 'timer_coil', 'timer_tof_coil']);
@@ -26,7 +27,8 @@ export function openPropertiesPopup(
   standard: SymbolStandard,
   allComponents: Component[],
   onSave: (updated: PropertiesResult) => void,
-  onCancel?: () => void
+  onCancel?: () => void,
+  onSlidersChange?: () => void
 ): void {
   document.querySelector('.props-backdrop')?.remove();
 
@@ -88,6 +90,7 @@ export function openPropertiesPopup(
     <form id="props-form">
       ${labelBlock}
       ${renderSpecificFields(comp, standard)}
+      ${renderPropertiesSliderControls(comp)}
       <div class="props-actions">
         <button type="button" class="btn" id="prop-cancel">İptal</button>
         <button type="submit" class="btn btn-primary">Kaydet</button>
@@ -137,16 +140,17 @@ export function openPropertiesPopup(
   });
 
   const presetSel = modal.querySelector('#prop-motor-preset') as HTMLSelectElement | null;
+  const noteEl = modal.querySelector('#prop-motor-note') as HTMLElement | null;
+  const kwEl = modal.querySelector('#prop-kw') as HTMLInputElement | null;
+  const ampEl = modal.querySelector('#prop-amp') as HTMLInputElement | null;
+  const cosEl = modal.querySelector('#prop-cosphi') as HTMLInputElement | null;
+
   presetSel?.addEventListener('change', () => {
     const preset = findMotorPreset(presetSel.value);
-    const noteEl = modal.querySelector('#prop-motor-note') as HTMLElement | null;
     if (!preset) {
       if (noteEl) { noteEl.hidden = true; noteEl.innerHTML = ''; }
       return;
     }
-    const kwEl = modal.querySelector('#prop-kw') as HTMLInputElement | null;
-    const ampEl = modal.querySelector('#prop-amp') as HTMLInputElement | null;
-    const cosEl = modal.querySelector('#prop-cosphi') as HTMLInputElement | null;
     if (kwEl) kwEl.value = String(preset.powerKw);
     if (ampEl) ampEl.value = String(preset.nominalCurrent);
     if (cosEl) cosEl.value = String(preset.cosPhi);
@@ -154,6 +158,29 @@ export function openPropertiesPopup(
       noteEl.innerHTML = `<strong>Tavsiye Edilen Koruma:</strong> ${escapeHtml(preset.protectionNote)}`;
       noteEl.hidden = false;
     }
+  });
+
+  // Switch catalog to Custom/Manual automatically when fixed motor specs are manually edited.
+  for (const el of [kwEl, ampEl, cosEl]) {
+    el?.addEventListener('input', () => {
+      if (presetSel && presetSel.value !== '') {
+        presetSel.value = '';
+        if (noteEl) { noteEl.hidden = true; noteEl.innerHTML = ''; }
+      }
+    });
+  }
+
+  const sliderDefs = getSliderDefs(comp);
+  modal.querySelectorAll<HTMLButtonElement>('.props-slider-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.sliderKey;
+      const def = sliderDefs.find((d) => d.key === key);
+      if (!key || !def) return;
+      const pinned = togglePinnedSlider(comp, key);
+      btn.classList.toggle('pinned', pinned);
+      btn.textContent = pinned ? `Sürgüden Kaldır (${def.title})` : `Sürgülere Ekle (${def.title})`;
+      onSlidersChange?.();
+    });
   });
 
   if (textInput) {
