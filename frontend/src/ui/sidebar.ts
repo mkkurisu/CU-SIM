@@ -1,21 +1,12 @@
 import { PALETTE_ITEMS } from '../canvas/symbols';
 import { t } from '../i18n';
-import type {
-  AppSettings,
-  Component,
-  Language,
-  ModuleId,
-  PaletteCategory,
-  PaletteItem,
-  SymbolStandard,
-  ThemeMode,
-} from '../types/circuit';
+import { loadFavorites, reorderFavorite, toggleFavorite } from '../services/favorites_store';
+import type { AppSettings, Component, ModuleId, PaletteCategory, PaletteItem } from '../types/circuit';
 import { renderSlidersTab } from './sliders';
-
-const ACCENTS = ['#38bdf8', '#10b981', '#f59e0b', '#a855f7', '#ef4444'];
 
 const CATEGORIES: Array<{ id: PaletteCategory; label: string }> = [
   { id: 'all', label: 'Tümü' },
+  { id: 'favorites', label: '★ Favoriler' },
   { id: 'sources', label: 'Güç Kaynakları' },
   { id: 'buttons', label: 'Butonlar' },
   { id: 'coils', label: 'Bobinler' },
@@ -28,7 +19,6 @@ const CATEGORIES: Array<{ id: PaletteCategory; label: string }> = [
 
 export interface SidebarCallbacks {
   onQuickAdd: (item: PaletteItem) => void;
-  onSettingsChange: (next: AppSettings) => void;
   onCollapseChange: (collapsed: boolean) => void;
   getComponents: () => Component[];
   onSliderChange: (compId: string, key: string, value: number) => void;
@@ -41,9 +31,11 @@ export class Sidebar {
   private moduleId: ModuleId;
   private settings: AppSettings;
   private callbacks: SidebarCallbacks;
-  private activeTab: 'palette' | 'sliders' | 'settings' = 'palette';
+  private activeTab: 'palette' | 'sliders' = 'palette';
   private searchQuery = '';
   private category: PaletteCategory = 'all';
+  private favorites: string[] = loadFavorites();
+  private dragFavType: string | null = null;
 
   constructor(
     root: HTMLElement,
@@ -94,9 +86,6 @@ export class Sidebar {
           <button class="sidebar-tab ${this.activeTab === 'sliders' ? 'active' : ''}" id="tab-sliders">
             ${labels.slidersTab}
           </button>
-          <button class="sidebar-tab ${this.activeTab === 'settings' ? 'active' : ''}" id="tab-settings">
-            ${labels.settingsTab}
-          </button>
         </div>
         <button class="sidebar-collapse-btn" id="btn-collapse" title="Paneli Gizle">«</button>
       </div>
@@ -111,28 +100,27 @@ export class Sidebar {
       this.activeTab = 'sliders';
       this.render();
     });
-    this.root.querySelector('#tab-settings')?.addEventListener('click', () => {
-      this.activeTab = 'settings';
-      this.render();
-    });
     this.root.querySelector('#btn-collapse')?.addEventListener('click', () => this.setCollapsed(true));
 
     const body = this.root.querySelector('#sidebar-body') as HTMLElement;
-    if (this.activeTab === 'palette') this.renderPaletteTab(body);
-    else if (this.activeTab === 'sliders') {
+    if (this.activeTab === 'palette') {
+      this.renderPaletteTab(body);
+    } else {
       renderSlidersTab(body, this.callbacks.getComponents(), this.callbacks.onSliderChange, this.callbacks.onSliderRemove);
-    } else this.renderSettingsTab(body);
+    }
   }
 
   private renderPaletteTab(body: HTMLElement): void {
+    const labels = t(this.settings.language);
     const filters = document.createElement('div');
     filters.className = 'palette-filters';
     filters.innerHTML = `
-      <input class="props-input" id="palette-search" type="text" placeholder="Eleman ara..." value="${this.searchQuery}" />
+      <input class="props-input" id="palette-search" type="text" placeholder="Eleman ara..." value="${esc(this.searchQuery)}" />
       <select class="sim-select" id="palette-cat">
-        ${CATEGORIES.map(
-          (c) => `<option value="${c.id}" ${this.category === c.id ? 'selected' : ''}>${c.label}</option>`
-        ).join('')}
+        ${CATEGORIES.map((c) => {
+          const lbl = c.id === 'favorites' ? labels.favoritesCat : c.label;
+          return `<option value="${c.id}" ${this.category === c.id ? 'selected' : ''}>${lbl}</option>`;
+        }).join('')}
       </select>
     `;
     body.appendChild(filters);
@@ -144,28 +132,85 @@ export class Sidebar {
     const renderList = () => {
       list.innerHTML = '';
       const q = this.searchQuery.trim().toLowerCase();
-      const filtered = PALETTE_ITEMS.filter((item) => {
-        if (!item.modules.includes(this.moduleId)) return false;
-        if (this.category !== 'all' && item.category !== this.category) return false;
-        if (q && !item.title.toLowerCase().includes(q) && !item.subtitle.toLowerCase().includes(q)) return false;
-        return true;
-      });
+      const filtered = this.getFilteredItems(q);
 
       if (filtered.length === 0) {
-        list.innerHTML = '<div class="palette-empty">Bu modül/filtrede eleman bulunamadı.</div>';
+        list.innerHTML = `<div class="palette-empty">${
+          this.category === 'favorites'
+            ? 'Henüz favori eleman eklenmedi.<br/>Kart sağ üstündeki ★ simgesine tıklayın.'
+            : 'Bu modül/filtrede eleman bulunamadı.'
+        }</div>`;
         return;
       }
 
       for (const item of filtered) {
+        const favIdx = this.favorites.indexOf(item.type);
+        const isFav = favIdx >= 0;
+        const isFavView = this.category === 'favorites';
+
         const el = document.createElement('div');
-        el.className = 'palette-item';
+        el.className = `palette-item ${isFavView ? 'is-fav-view' : ''}`;
         el.draggable = true;
+        el.dataset.type = item.type;
         el.innerHTML = `
-          <div class="palette-item-title">${item.title}</div>
-          <div class="palette-item-sub">${item.subtitle}</div>
+          <div class="palette-item-main">
+            <div class="palette-item-title">${esc(item.title)}</div>
+            <div class="palette-item-sub">${esc(item.subtitle)}</div>
+          </div>
+          <div class="palette-item-controls">
+            <button type="button" class="palette-star ${isFav ? 'active' : ''}" title="${isFav ? 'Favoriden Çıkar' : 'Favoriye Ekle'}">
+              <svg viewBox="0 0 24 24" class="palette-star-svg" aria-hidden="true">
+                <path d="M12 2.2l2.9 6 6.6.9-4.8 4.6 1.2 6.6L12 17.2l-5.9 3.1 1.2-6.6L2.5 9.1l6.6-.9z"/>
+              </svg>
+              ${isFav ? `<span class="palette-star-rank">${favIdx + 1}</span>` : ''}
+            </button>
+            ${
+              isFavView
+                ? '<span class="palette-drag-handle" draggable="true" title="Sürükle-Bırak Sırala">||</span>'
+                : ''
+            }
+          </div>
         `;
-        el.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/plain', item.type));
+
+        el.querySelector('.palette-star')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.favorites = toggleFavorite(this.favorites, item.type);
+          renderList();
+        });
+
+        const handle = el.querySelector('.palette-drag-handle') as HTMLElement | null;
+        if (handle) {
+          handle.addEventListener('dragstart', (e) => {
+            e.stopPropagation();
+            this.dragFavType = item.type;
+            e.dataTransfer?.setData('application/x-cu-ecad-fav', item.type);
+          });
+          handle.addEventListener('dragend', () => { this.dragFavType = null; });
+        }
+
+        el.addEventListener('dragstart', (e) => {
+          if (this.dragFavType) return;
+          e.dataTransfer?.setData('text/plain', item.type);
+        });
         el.addEventListener('dblclick', () => this.callbacks.onQuickAdd(item));
+
+        if (isFavView) {
+          el.addEventListener('dragover', (e) => {
+            if (!this.dragFavType || this.dragFavType === item.type) return;
+            e.preventDefault();
+            el.classList.add('drag-over');
+          });
+          el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+          el.addEventListener('drop', (e) => {
+            el.classList.remove('drag-over');
+            if (!this.dragFavType || this.dragFavType === item.type) return;
+            e.preventDefault();
+            this.favorites = reorderFavorite(this.favorites, this.dragFavType, item.type);
+            this.dragFavType = null;
+            renderList();
+          });
+        }
+
         list.appendChild(el);
       }
     };
@@ -186,86 +231,31 @@ export class Sidebar {
     hints.innerHTML = `
       <div><strong>W / Sürükle:</strong> Kablo çiz</div>
       <div><strong>Orta Tık / Space:</strong> Kaydır (Pan)</div>
-      <div><strong>Sağ Tık:</strong> Özellikler • <strong>Ctrl+V:</strong> İmlece Yapıştır</div>
+      <div><strong>Sağ Tık:</strong> Bağlam Menüsü • <strong>R / Del:</strong> Döndür / Sil</div>
     `;
     body.appendChild(hints);
   }
 
-  private renderSettingsTab(body: HTMLElement): void {
-    const labels = t(this.settings.language);
-    body.innerHTML = `
-      <div class="settings-panel">
-        <div class="settings-group">
-          <label>${labels.normTitle}</label>
-          <select class="sim-select" id="set-standard">
-            <option value="ANSI" ${this.settings.standard === 'ANSI' ? 'selected' : ''}>Amerikan (ANSI/NEMA)</option>
-            <option value="DIN" ${this.settings.standard === 'DIN' ? 'selected' : ''}>Alman (DIN)</option>
-            <option value="IEC" ${this.settings.standard === 'IEC' ? 'selected' : ''}>Uluslararası (IEC)</option>
-          </select>
-        </div>
-        <div class="settings-group">
-          <label>${labels.langTitle}</label>
-          <select class="sim-select" id="set-lang">
-            <option value="tr" ${this.settings.language === 'tr' ? 'selected' : ''}>Türkçe</option>
-            <option value="en" ${this.settings.language === 'en' ? 'selected' : ''}>English</option>
-          </select>
-        </div>
-        <div class="settings-group">
-          <label>${labels.themeTitle}</label>
-          <select class="sim-select" id="set-theme">
-            <option value="dark" ${this.settings.theme === 'dark' ? 'selected' : ''}>${labels.darkTheme}</option>
-            <option value="light" ${this.settings.theme === 'light' ? 'selected' : ''}>${labels.lightTheme}</option>
-          </select>
-        </div>
-        <div class="settings-group">
-          <label>${labels.accentTitle}</label>
-          <div class="accent-swatches">
-            ${ACCENTS.map(
-              (c) => `<button class="accent-swatch ${this.settings.accent === c ? 'active' : ''}" data-accent="${c}" style="background:${c}"></button>`
-            ).join('')}
-          </div>
-        </div>
-        <label class="settings-toggle">
-          <input type="checkbox" id="set-flow" ${this.settings.showCurrentFlow ? 'checked' : ''} />
-          <span>${labels.currentFlow}</span>
-        </label>
-        <label class="settings-toggle">
-          <input type="checkbox" id="set-mute" ${this.settings.muted ? 'checked' : ''} />
-          <span>${labels.muteSounds}</span>
-        </label>
-      </div>
-    `;
-
-    body.querySelector('#set-standard')?.addEventListener('change', (e) => {
-      this.settings.standard = (e.target as HTMLSelectElement).value as SymbolStandard;
-      this.callbacks.onSettingsChange({ ...this.settings });
-    });
-    body.querySelector('#set-lang')?.addEventListener('change', (e) => {
-      this.settings.language = (e.target as HTMLSelectElement).value as Language;
-      this.callbacks.onSettingsChange({ ...this.settings });
-      this.render();
-    });
-    body.querySelector('#set-theme')?.addEventListener('change', (e) => {
-      this.settings.theme = (e.target as HTMLSelectElement).value as ThemeMode;
-      this.callbacks.onSettingsChange({ ...this.settings });
-    });
-    body.querySelector('#set-flow')?.addEventListener('change', (e) => {
-      this.settings.showCurrentFlow = (e.target as HTMLInputElement).checked;
-      this.callbacks.onSettingsChange({ ...this.settings });
-    });
-    body.querySelector('#set-mute')?.addEventListener('change', (e) => {
-      this.settings.muted = (e.target as HTMLInputElement).checked;
-      this.callbacks.onSettingsChange({ ...this.settings });
-    });
-    body.querySelectorAll<HTMLButtonElement>('.accent-swatch').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const c = btn.dataset.accent;
-        if (c) {
-          this.settings.accent = c;
-          this.callbacks.onSettingsChange({ ...this.settings });
-          this.render();
-        }
-      });
+  private getFilteredItems(q: string): PaletteItem[] {
+    if (this.category === 'favorites') {
+      const byType = new Map(PALETTE_ITEMS.map((i) => [i.type, i]));
+      return this.favorites
+        .map((type) => byType.get(type))
+        .filter((item): item is PaletteItem => {
+          if (!item || !item.modules.includes(this.moduleId)) return false;
+          if (q && !item.title.toLowerCase().includes(q) && !item.subtitle.toLowerCase().includes(q)) return false;
+          return true;
+        });
+    }
+    return PALETTE_ITEMS.filter((item) => {
+      if (!item.modules.includes(this.moduleId)) return false;
+      if (this.category !== 'all' && item.category !== this.category) return false;
+      if (q && !item.title.toLowerCase().includes(q) && !item.subtitle.toLowerCase().includes(q)) return false;
+      return true;
     });
   }
+}
+
+function esc(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 }

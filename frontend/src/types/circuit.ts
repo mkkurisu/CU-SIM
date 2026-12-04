@@ -12,6 +12,7 @@ export type Language = 'tr' | 'en';
 
 export type PaletteCategory =
   | 'all'
+  | 'favorites'
   | 'sources'
   | 'buttons'
   | 'coils'
@@ -28,6 +29,29 @@ export interface AppSettings {
   accent: string;
   showCurrentFlow: boolean;
   muted: boolean;
+  lowSystemOptimization: boolean;
+}
+
+export interface PinnedSliderEntry {
+  key: string;
+  min?: number;
+  max?: number;
+}
+
+export interface LoadedProject {
+  project: Project;
+  path: string;
+}
+
+export interface ScopeSegment {
+  id: string;
+  targetKind: 'component' | 'wire';
+  targetId: string;
+  label: string;
+  color: string;
+  msPerDiv: number;
+  frozen: boolean;
+  samples: Array<{ t: number; v: number; i: number }>;
 }
 
 export interface Point {
@@ -116,6 +140,7 @@ export interface ShortCircuitInfo {
 }
 
 export interface TickSnapshot {
+  tabId?: string;
   status: SimStatus;
   tick: number;
   simTime: number;

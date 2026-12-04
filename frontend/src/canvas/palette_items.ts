@@ -67,7 +67,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   {
     type: 'thermal_relay', domain: 'electromechanical', category: 'protection', modules: EM_ALL,
     title: 'Termik Röle (3 Faz)', subtitle: 'IEC 60947-4-1 Sanal Isı Koruması', defaultLabel: 'FR1',
-    defaultProps: { nominalCurrent: 4.5, tripClass: '10A' },
+    defaultProps: { nominalCurrent: 4.8, tripClass: '10A' },
     pins: THREE_POLE_PINS,
   },
   {
@@ -196,15 +196,5 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     type: 'voltmeter', domain: 'measurement', category: 'measurement', modules: ALL_MODS,
     title: 'Panel Tipi Voltmetre (V)', subtitle: 'Paralel Bağlantı (Gerilim Farkı)', defaultLabel: 'V1',
     pins: [{ id: 'p1', name: '+', relX: -40, relY: 0 }, { id: 'p2', name: '-', relX: 40, relY: 0 }],
-  },
-  {
-    type: 'scope_probe', domain: 'measurement', category: 'measurement', modules: ALL_MODS,
-    title: 'Osiloskop Probu (CH)', subtitle: 'Sinyal Ölçüm Kanalı', defaultLabel: 'CH1',
-    pins: [{ id: 'p1', name: 'IN', relX: 0, relY: 20 }],
-  },
-  {
-    type: 'scope_gnd', domain: 'measurement', category: 'measurement', modules: ALL_MODS,
-    title: 'Osiloskop Probu (GND)', subtitle: 'Referans Ölçüm Ucu', defaultLabel: 'REF',
-    pins: [{ id: 'p1', name: 'REF', relX: 0, relY: 20 }],
   },
 ];

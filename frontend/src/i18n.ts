@@ -1,9 +1,17 @@
 import type { Language } from './types/circuit';
 
-interface Labels {
+export interface Labels {
+  startTab: string;
   paletteTab: string;
   slidersTab: string;
-  settingsTab: string;
+  fileMenu: string;
+  simMenu: string;
+  settingsBtn: string;
+  openFile: string;
+  saveFile: string;
+  saveAsFile: string;
+  exportFile: string;
+  simSpeed: string;
   normTitle: string;
   langTitle: string;
   themeTitle: string;
@@ -12,6 +20,20 @@ interface Labels {
   accentTitle: string;
   currentFlow: string;
   muteSounds: string;
+  lowSysOpt: string;
+  catGeneral: string;
+  catAppearance: string;
+  catSimPerf: string;
+  catShortcuts: string;
+  searchSettings: string;
+  versionLabel: string;
+  selectTool: string;
+  wireTool: string;
+  startSim: string;
+  pauseSim: string;
+  stepSim: string;
+  resetSim: string;
+  favoritesCat: string;
   tc: string;
   to: string;
   statusIdle: string;
@@ -22,17 +44,39 @@ interface Labels {
 
 const DICT: Record<Language, Labels> = {
   tr: {
-    paletteTab: 'Palet',
+    startTab: 'Başlangıç',
+    paletteTab: 'Eleman Paleti',
     slidersTab: 'Sürgüler',
-    settingsTab: 'Ayarlar',
-    normTitle: 'Sembol Standardı (Norm)',
+    fileMenu: 'Dosya',
+    simMenu: 'Simülasyon',
+    settingsBtn: 'Ayarlar',
+    openFile: 'Aç (.cusim / .cuecad)',
+    saveFile: 'Kaydet',
+    saveAsFile: 'Farklı Kaydet',
+    exportFile: 'Dışa Aktar',
+    simSpeed: 'Simülasyon Hızı',
+    normTitle: 'Sembol Standardı',
     langTitle: 'Arayüz Dili',
-    themeTitle: 'Görünüm Teması',
-    darkTheme: 'Koyu Mod',
-    lightTheme: 'Açık Mod',
+    themeTitle: 'Tema',
+    darkTheme: 'Koyu',
+    lightTheme: 'Açık',
     accentTitle: 'Vurgu Rengi',
-    currentFlow: 'Akım Gösterimi (Hareketli)',
+    currentFlow: 'Akım Gösterimi',
     muteSounds: 'Sesleri Kapat (Mute)',
+    lowSysOpt: 'Düşük Sistem Optimizasyonu',
+    catGeneral: 'Genel',
+    catAppearance: 'Görünüm',
+    catSimPerf: 'Simülasyon & Performans',
+    catShortcuts: 'Kısayollar',
+    searchSettings: 'Ayarlarda ara...',
+    versionLabel: 'Versiyon',
+    selectTool: 'Seçim',
+    wireTool: 'Kablo (W)',
+    startSim: 'Başlat',
+    pauseSim: 'Duraklat',
+    stepSim: 'Adım',
+    resetSim: 'Sıfırla',
+    favoritesCat: '★ Favoriler',
     tc: 'ZK',
     to: 'ZA',
     statusIdle: 'HAZIR',
@@ -41,17 +85,39 @@ const DICT: Record<Language, Labels> = {
     statusError: 'KISA DEVRE!',
   },
   en: {
+    startTab: 'Start',
     paletteTab: 'Palette',
     slidersTab: 'Sliders',
-    settingsTab: 'Settings',
+    fileMenu: 'File',
+    simMenu: 'Simulation',
+    settingsBtn: 'Settings',
+    openFile: 'Open (.cusim / .cuecad)',
+    saveFile: 'Save',
+    saveAsFile: 'Save As',
+    exportFile: 'Export',
+    simSpeed: 'Simulation Speed',
     normTitle: 'Symbol Standard',
     langTitle: 'Language',
-    themeTitle: 'Theme Mode',
-    darkTheme: 'Dark Mode',
-    lightTheme: 'Light Mode',
+    themeTitle: 'Theme',
+    darkTheme: 'Dark',
+    lightTheme: 'Light',
     accentTitle: 'Accent Color',
-    currentFlow: 'Current Flow Dots',
+    currentFlow: 'Current Flow',
     muteSounds: 'Mute Sounds',
+    lowSysOpt: 'Low System Optimization',
+    catGeneral: 'General',
+    catAppearance: 'Appearance',
+    catSimPerf: 'Simulation & Performance',
+    catShortcuts: 'Shortcuts',
+    searchSettings: 'Search settings...',
+    versionLabel: 'Version',
+    selectTool: 'Select',
+    wireTool: 'Wire (W)',
+    startSim: 'Start',
+    pauseSim: 'Pause',
+    stepSim: 'Step',
+    resetSim: 'Reset',
+    favoritesCat: '★ Favorites',
     tc: 'TC',
     to: 'TO',
     statusIdle: 'IDLE',

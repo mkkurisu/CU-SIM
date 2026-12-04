@@ -46,13 +46,17 @@ body,
 
 /* --- RESPONSIVE LAUNCHER --- */
 .launcher-root {
-  width: 100vw;
-  height: 100vh;
-  padding: 24px 32px 18px;
+  width: 100%;
+  height: 100%;
+  padding: 20px 28px 16px;
   display: flex;
   justify-content: center;
   align-items: center;
   background: radial-gradient(circle at top right, #1e293b 0%, #0f172a 60%);
+}
+
+[data-theme='light'] .launcher-root {
+  background: radial-gradient(circle at top right, #e2e8f0 0%, #f1f5f9 65%);
 }
 
 .launcher-shell {
@@ -163,8 +167,10 @@ body,
 
 /* --- WORKSPACE --- */
 .workspace-root {
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }

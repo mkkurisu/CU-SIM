@@ -16,47 +16,93 @@ export const CONTACT_TYPES = new Set([
   'timer_contact_nc',
 ]);
 
-export function getCompBounds(compOrType: Component | string): { halfW: number; halfH: number } {
-  const type = typeof compOrType === 'string' ? compOrType : compOrType.type;
-  const rot = typeof compOrType === 'string' ? 0 : ((compOrType.rotation % 360) + 360) % 360;
+export interface BodyRect {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
 
+function getLocalBodyBox(compOrType: Component | string): { cx: number; cy: number; halfW: number; halfH: number } {
+  const type = typeof compOrType === 'string' ? compOrType : compOrType.type;
   if (type === 'text_note' && typeof compOrType !== 'string') {
     const rawText = String(compOrType.props?.text ?? compOrType.label ?? 'Metin');
     const rawSize = Number(compOrType.props?.fontSize ?? 18);
     const fontSize = Math.min(48, Math.max(10, Number.isFinite(rawSize) ? rawSize : 18));
     const lines = rawText.split(/\r?\n/);
     const maxChars = Math.max(4, ...lines.map((l) => l.length));
-    const halfW = Math.max(24, Math.ceil((maxChars * fontSize * 0.62) / 2) + 8);
-    const halfH = Math.max(14, Math.ceil((lines.length * fontSize * 1.25) / 2) + 6);
-    return { halfW, halfH };
+    const halfW = Math.max(20, Math.ceil((maxChars * fontSize * 0.6) / 2) + 6);
+    const halfH = Math.max(12, Math.ceil((lines.length * fontSize * 1.2) / 2) + 4);
+    return { cx: 0, cy: 0, halfW, halfH };
   }
 
-  let halfW = 44;
-  let halfH = 28;
-  if (type === 'src_3ph') {
-    halfW = 56;
-    halfH = 42;
-  } else if (
-    type === 'contact_3no' ||
-    type === 'contact_3nc' ||
-    type === 'motor_3ph' ||
-    type === 'thermal_relay' ||
-    type === 'fuse_3ph' ||
-    type === 'cam_switch'
-  ) {
-    halfW = 44;
-    halfH = 54;
-  } else if (type === 'motor_3ph_6pin') {
-    halfW = 62;
-    halfH = 62;
-  } else if (type === 'jog_4pin' || type === 'jog_3pin') {
-    halfW = 44;
-    halfH = 34;
-  } else if (type === 'scope_probe' || type === 'scope_gnd') {
-    halfW = 20;
-    halfH = 24;
+  switch (type) {
+    case 'src_l1':
+    case 'src_l2':
+    case 'src_l3':
+    case 'src_n':
+      return { cx: -6, cy: 0, halfW: 15, halfH: 15 };
+    case 'src_3ph':
+      return { cx: 0, cy: -2, halfW: 54, halfH: 22 };
+    case 'ground_pe':
+      return { cx: 0, cy: 4, halfW: 15, halfH: 10 };
+    case 'motor_3ph':
+      return { cx: 16, cy: 0, halfW: 26, halfH: 26 };
+    case 'motor_3ph_6pin':
+      return { cx: 0, cy: 0, halfW: 27, halfH: 27 };
+    case 'contactor_coil':
+    case 'timer_coil':
+    case 'timer_tof_coil':
+      return { cx: 0, cy: 0, halfW: 21, halfH: 19 };
+    case 'ammeter':
+    case 'voltmeter':
+      return { cx: 0, cy: 0, halfW: 21, halfH: 21 };
+    case 'signal_lamp':
+      return { cx: 0, cy: 0, halfW: 18, halfH: 18 };
+    case 'buzzer':
+      return { cx: 0, cy: -2, halfW: 16, halfH: 16 };
+    case 'fuse':
+    case 'resistor':
+      return { cx: 0, cy: 0, halfW: 20, halfH: 11 };
+    case 'emergency_stop':
+      return { cx: 0, cy: -6, halfW: 18, halfH: 20 };
+    case 'jog_4pin':
+    case 'jog_3pin':
+      return { cx: 0, cy: 0, halfW: 20, halfH: 32 };
+    case 'contact_3no':
+    case 'contact_3nc':
+    case 'fuse_3ph':
+      return { cx: 0, cy: 0, halfW: 20, halfH: 48 };
+    case 'thermal_relay':
+      return { cx: 0, cy: 0, halfW: 26, halfH: 52 };
+    case 'cam_switch':
+      return { cx: 0, cy: 0, halfW: 23, halfH: 48 };
+    default:
+      return { cx: 0, cy: 0, halfW: 18, halfH: 16 };
   }
+}
 
+export function getCompBodyRect(comp: Component): BodyRect {
+  const rot = ((comp.rotation % 360) + 360) % 360;
+  const { cx, cy, halfW, halfH } = getLocalBodyBox(comp);
+  const rad = (rot * Math.PI) / 180;
+  const cos = Math.round(Math.cos(rad));
+  const sin = Math.round(Math.sin(rad));
+  const rcx = cx * cos - cy * sin;
+  const rcy = cx * sin + cy * cos;
+  const rw = rot === 90 || rot === 270 ? halfH : halfW;
+  const rh = rot === 90 || rot === 270 ? halfW : halfH;
+  return {
+    minX: comp.x + rcx - rw,
+    minY: comp.y + rcy - rh,
+    maxX: comp.x + rcx + rw,
+    maxY: comp.y + rcy + rh,
+  };
+}
+
+export function getCompBounds(compOrType: Component | string): { halfW: number; halfH: number } {
+  const rot = typeof compOrType === 'string' ? 0 : ((compOrType.rotation % 360) + 360) % 360;
+  const { halfW, halfH } = getLocalBodyBox(compOrType);
   if (rot === 90 || rot === 270) {
     return { halfW: halfH, halfH: halfW };
   }

@@ -1,13 +1,16 @@
 import {
+  ActivateTab,
+  CloseTab,
   ExportCanvas,
   LoadProject,
-  OpenModule,
+  OpenLoadedTab,
+  OpenTab,
   ResetDevice,
   SaveProject,
   SetComponentInput,
-  SetDirty,
-  SetLauncherMode,
+  SetLowSystemOptimization,
   SetSwitchPosition,
+  SetTabDirty,
   SimGetSnapshot,
   SimPause,
   SimReset,
@@ -18,57 +21,67 @@ import {
   UpdateComponentProp,
 } from '../../wailsjs/go/backend/App';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
-import type { ModuleId, Project, TickSnapshot } from '../types/circuit';
+import type { LoadedProject, ModuleId, Project, TickSnapshot } from '../types/circuit';
 
 export const api = {
-  openModule: (module: ModuleId): Promise<Project> =>
-    OpenModule(module) as unknown as Promise<Project>,
+  openTab: (tabId: string, module: ModuleId): Promise<Project> =>
+    OpenTab(tabId, module) as unknown as Promise<Project>,
 
-  setLauncherMode: (): Promise<void> => SetLauncherMode(),
+  openLoadedTab: (tabId: string, project: Project): Promise<TickSnapshot> =>
+    OpenLoadedTab(tabId, project as never) as unknown as Promise<TickSnapshot>,
 
-  setDirty: (dirty: boolean): Promise<void> => SetDirty(dirty),
+  activateTab: (tabId: string): Promise<TickSnapshot> =>
+    ActivateTab(tabId) as unknown as Promise<TickSnapshot>,
+
+  closeTab: (tabId: string): Promise<void> => CloseTab(tabId),
+
+  setLowSystemOptimization: (enabled: boolean): Promise<void> =>
+    SetLowSystemOptimization(enabled),
+
+  setTabDirty: (tabId: string, dirty: boolean): Promise<void> =>
+    SetTabDirty(tabId, dirty),
 
   exportCanvas: (format: 'png' | 'jpg' | 'pdf', dataUrl: string, width: number, height: number): Promise<string> =>
     ExportCanvas(format, dataUrl, width, height),
 
-  saveProject: (project: Project): Promise<string> =>
-    SaveProject(project as never),
+  saveProject: (tabId: string, project: Project, currentPath: string, saveAs: boolean): Promise<string> =>
+    SaveProject(tabId, project as never, currentPath, saveAs),
 
-  loadProject: (): Promise<Project | null> =>
-    LoadProject() as unknown as Promise<Project | null>,
+  loadProject: (): Promise<LoadedProject | null> =>
+    LoadProject() as unknown as Promise<LoadedProject | null>,
 
-  syncProject: (project: Project): Promise<TickSnapshot> =>
-    SyncProject(project as never) as unknown as Promise<TickSnapshot>,
+  syncProject: (tabId: string, project: Project): Promise<TickSnapshot> =>
+    SyncProject(tabId, project as never) as unknown as Promise<TickSnapshot>,
 
-  setComponentInput: (id: string, active: boolean): Promise<TickSnapshot> =>
-    SetComponentInput(id, active) as unknown as Promise<TickSnapshot>,
+  setComponentInput: (tabId: string, id: string, active: boolean): Promise<TickSnapshot> =>
+    SetComponentInput(tabId, id, active) as unknown as Promise<TickSnapshot>,
 
-  setSwitchPosition: (id: string, pos: number): Promise<TickSnapshot> =>
-    SetSwitchPosition(id, pos) as unknown as Promise<TickSnapshot>,
+  setSwitchPosition: (tabId: string, id: string, pos: number): Promise<TickSnapshot> =>
+    SetSwitchPosition(tabId, id, pos) as unknown as Promise<TickSnapshot>,
 
-  updateComponentProp: (id: string, key: string, value: number): Promise<TickSnapshot> =>
-    UpdateComponentProp(id, key, value) as unknown as Promise<TickSnapshot>,
+  updateComponentProp: (tabId: string, id: string, key: string, value: number): Promise<TickSnapshot> =>
+    UpdateComponentProp(tabId, id, key, value) as unknown as Promise<TickSnapshot>,
 
-  resetDevice: (id: string): Promise<TickSnapshot> =>
-    ResetDevice(id) as unknown as Promise<TickSnapshot>,
+  resetDevice: (tabId: string, id: string): Promise<TickSnapshot> =>
+    ResetDevice(tabId, id) as unknown as Promise<TickSnapshot>,
 
-  simStart: (): Promise<TickSnapshot> =>
-    SimStart() as unknown as Promise<TickSnapshot>,
+  simStart: (tabId: string): Promise<TickSnapshot> =>
+    SimStart(tabId) as unknown as Promise<TickSnapshot>,
 
-  simPause: (): Promise<TickSnapshot> =>
-    SimPause() as unknown as Promise<TickSnapshot>,
+  simPause: (tabId: string): Promise<TickSnapshot> =>
+    SimPause(tabId) as unknown as Promise<TickSnapshot>,
 
-  simStep: (): Promise<TickSnapshot> =>
-    SimStep() as unknown as Promise<TickSnapshot>,
+  simStep: (tabId: string): Promise<TickSnapshot> =>
+    SimStep(tabId) as unknown as Promise<TickSnapshot>,
 
-  simReset: (): Promise<TickSnapshot> =>
-    SimReset() as unknown as Promise<TickSnapshot>,
+  simReset: (tabId: string): Promise<TickSnapshot> =>
+    SimReset(tabId) as unknown as Promise<TickSnapshot>,
 
-  simSetSpeed: (speed: number): Promise<TickSnapshot> =>
-    SimSetSpeed(speed) as unknown as Promise<TickSnapshot>,
+  simSetSpeed: (tabId: string, speed: number): Promise<TickSnapshot> =>
+    SimSetSpeed(tabId, speed) as unknown as Promise<TickSnapshot>,
 
-  simGetSnapshot: (): Promise<TickSnapshot> =>
-    SimGetSnapshot() as unknown as Promise<TickSnapshot>,
+  simGetSnapshot: (tabId: string): Promise<TickSnapshot> =>
+    SimGetSnapshot(tabId) as unknown as Promise<TickSnapshot>,
 
   onSimTick: (cb: (snap: TickSnapshot) => void): (() => void) =>
     EventsOn('sim:tick', (data: unknown) => cb(data as TickSnapshot)),

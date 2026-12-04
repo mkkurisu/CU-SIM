@@ -1,3 +1,4 @@
+import { APP_NAME, APP_VERSION } from '../config/app_info';
 import type { Component, Pin, Point, Project } from '../types/circuit';
 import { getCompBounds } from './state_helpers';
 
@@ -33,7 +34,6 @@ export function computeCircuitBounds(
 
   for (const c of project.components) {
     const { halfW, halfH } = getCompBounds(c);
-    // Extra label/value/gauge margin around components
     const padX = c.type === 'text_note' ? 8 : 34;
     const padY = c.type === 'text_note' ? 8 : 32;
     include(c.x - halfW - padX, c.y - halfH - padY, c.x + halfW + padX, c.y + halfH + padY);
@@ -52,11 +52,20 @@ export function computeCircuitBounds(
     };
   }
 
+  const outMinX = Math.floor(minX - padding);
+  const outMinY = Math.floor(minY - padding);
+  let outMaxX = Math.ceil(maxX + padding);
+  // Reserve bottom band for the export watermark so it never overlaps circuit parts or labels.
+  const outMaxY = Math.ceil(maxY + padding + 46);
+  if (outMaxX - outMinX < 220) {
+    outMaxX = outMinX + 220;
+  }
+
   return {
-    minX: Math.floor(minX - padding),
-    minY: Math.floor(minY - padding),
-    maxX: Math.ceil(maxX + padding),
-    maxY: Math.ceil(maxY + padding),
+    minX: outMinX,
+    minY: outMinY,
+    maxX: outMaxX,
+    maxY: outMaxY,
   };
 }
 
@@ -84,4 +93,35 @@ export function drawExportGrid(
     ctx.lineTo(endX, y);
   }
   ctx.stroke();
+}
+
+export function drawExportWatermark(
+  ctx: CanvasRenderingContext2D,
+  pixelW: number,
+  pixelH: number,
+  scale: number,
+  isLight: boolean
+): void {
+  const padX = Math.round(14 * scale);
+  const padBottom = Math.round(12 * scale);
+  const titlePx = Math.max(16, Math.round(14 * scale));
+  const verPx = Math.max(11, Math.round(9.5 * scale));
+  const lineGap = Math.round(4 * scale);
+
+  ctx.save();
+  ctx.globalAlpha = 0.4;
+  ctx.fillStyle = isLight ? '#0f172a' : '#e2e8f0';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'alphabetic';
+
+  const rx = pixelW - padX;
+  const verY = pixelH - padBottom;
+  const titleY = verY - verPx - lineGap;
+
+  ctx.font = `700 ${titlePx}px "Segoe UI", sans-serif`;
+  ctx.fillText(APP_NAME, rx, titleY);
+
+  ctx.font = `600 ${verPx}px Consolas, monospace`;
+  ctx.fillText(APP_VERSION, rx, verY);
+  ctx.restore();
 }

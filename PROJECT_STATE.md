@@ -1,7 +1,7 @@
-# ÇÜ-SİM — Proje Durum Özeti (`PROJECT_STATE.md`)
+# CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2.3 FİNAL + YAMA (Yuvarlak 6 Uçlu `motor_3ph_6pin` + Tek Sargı Kilitli Rotor Fiziği, Motor Atalet/Momentum Yavaşlaması, Singleton Web Audio Buzzer Düzeltmesi, Canlı `Sürgüler` Sekmesi, Katalog Otomatik Geçiş, 0.5s/0.3s Hover Bilgi Kutusu ve 3 Basamak Hassasiyet) TAMAMLANDI  
-**Sonraki Aşama:** FAZ 2.4 (Sanal Tesis) ve FAZ 3 — Elektrik-Elektronik Modülü (Hibrit MNA Çözücü), 1 Fazlı Motor, Kondansatör / Kompanzasyon ve Canlı Sanal Osiloskop Dalga Formları
+**Güncel Durum:** FAZ 2.3.5 (CU-ECAD Markalama `dev-0.0.1`, Tam Türkçe Arayüz & Sade Üst Menü Barı, Antigravity Tarzı Ayarlar Penceresi, AutoCAD Tarzı Çoklu Sekme & Go TabManager Optimizasyonu, Sağ Tık Bağlam Menüsü, Probsuz Çok Segmentli Osiloskop, Sıkı Gövde Hitbox & Kablo Önceliği, Kalıcı Favoriler & Sürükle-Bırak Sıralama, Akıllı Tekerlek Sürgüleri, `4.8A` Termik Röle Varsayılanı ve Dışa Aktarma Filigranı) TAMAMLANDI  
+**Sonraki Aşama:** FAZ 2.4 (Sanal Tesis — aktif sekmenin sağında açılır-kapanır `.virtual-plant-slot`) ve FAZ 3 — Elektrik-Elektronik Modülü (Hibrit MNA Çözücü), 1 Fazlı Motor, Kondansatör / Kompanzasyon ve Canlı Sanal Osiloskop Dalga Formları
 
 ---
 
@@ -23,6 +23,7 @@ Project_CU-SIM/
 ├── wails.json
 ├── backend/
 │   ├── app.go
+│   ├── app_files.go
 │   ├── models/
 │   │   ├── circuit.go
 │   │   └── simulation.go
@@ -46,9 +47,10 @@ Project_CU-SIM/
 │       ├── meters.go
 │       ├── motor.go
 │       ├── motor_6pin.go
-│       ├── probes.go
 │       ├── protection.go
 │       ├── protection_test.go
+│       ├── tab_manager.go
+│       ├── tab_manager_test.go
 │       ├── timers.go
 │       ├── topology.go
 │       └── topology_test.go
@@ -79,26 +81,40 @@ Project_CU-SIM/
         │   ├── symbols_new.ts
         │   ├── viewport.ts
         │   └── wire_geometry.ts
+        ├── config/
+        │   └── app_info.ts
         ├── data/
         │   └── motor_presets.ts
         ├── services/
         │   ├── api.ts
-        │   └── audio.ts
+        │   ├── audio.ts
+        │   ├── favorites_store.ts
+        │   └── settings_store.ts
         ├── styles/
-        │   └── main.css
+        │   ├── main.css
+        │   └── ui_faz235.css
         ├── types/
         │   └── circuit.ts
-        └── ui/
-            ├── dialogs.ts
-            ├── launcher.ts
-            ├── oscilloscope.ts
-            ├── plc_placeholder.ts
-            ├── properties.ts
-            ├── properties_fields.ts
-            ├── sidebar.ts
-            ├── simbar.ts
-            ├── sliders.ts
-            └── tooltip.ts
+        ├── ui/
+        │   ├── context_menu.ts
+        │   ├── dialogs.ts
+        │   ├── launcher.ts
+        │   ├── menubar.ts
+        │   ├── oscilloscope.ts
+        │   ├── oscilloscope_draw.ts
+        │   ├── plc_placeholder.ts
+        │   ├── properties.ts
+        │   ├── properties_fields.ts
+        │   ├── settings_modal.ts
+        │   ├── sidebar.ts
+        │   ├── slider_add_popup.ts
+        │   ├── sliders.ts
+        │   ├── tabbar.ts
+        │   ├── toast.ts
+        │   └── tooltip.ts
+        └── workspace/
+            ├── tab_session.ts
+            └── workspace_mount.ts
 ```
 
 ---
@@ -113,7 +129,7 @@ Project_CU-SIM/
     "module": "electromechanical | electronics | plc | hybrid | tutorial",
     "symbolStandard": "ANSI | DIN | IEC",
     "createdAt": "2026-12-03T12:00:00Z",
-    "updatedAt": "2026-12-04T10:25:00Z"
+    "updatedAt": "2026-12-04T21:00:00Z"
   },
   "viewport": {
     "offsetX": 0,
@@ -131,17 +147,20 @@ Project_CU-SIM/
       "y": 100,
       "rotation": 0,
       "props": {
-        "nominalCurrent": 4.5,
+        "nominalCurrent": 4.8,
         "powerKw": 2.2,
-        "cosPhi": 0.85,
-        "loadRatio": 1.0
+        "cosPhi": 0.83,
+        "loadRatio": 1.0,
+        "sliders": [
+          { "key": "loadRatio", "min": 0, "max": 100 }
+        ]
       },
       "pins": [
         {
           "id": "p1",
           "name": "U1",
           "relX": -40,
-          "relY": -40,
+          "relY": -60,
           "nodeId": "n1",
           "voltage": 0,
           "current": 0,
@@ -165,35 +184,32 @@ Project_CU-SIM/
 
 ---
 
-## 3. FAZ 2.2 – FAZ 2.3 Tamamlanan Özellikler & Fizik Kalibrasyonları
-- **3~ Asenkron Motor Fizik Modeli (`motor.go`, `properties_fields.ts`, `renderer.ts`):**
-  - Sanal hız `v` (`0.0..100.0`), mekanik yük oranı `loadRatio` (`0.0–1.0` / `%0–%100`), kalkış süresi `T_kalkis = (0.8 + 0.6*sqrt(P_kW)) * (1.0 + 0.5*loadRatio)`, dinamik kalkış katsayısı `K_kalkis = min(8.2, 5.0 + 0.7*ln(P_kW + 1))`, hedef akım `C_hedef = 0.35 + 0.65*loadRatio`, kübik akım düşümü `I_anlik` ve `kW`/yük bağlı atalet süresi (`tCoast`) ile `LastDir` yönünü koruyarak yavaşlayıp durma eklendi.
-- **6 Uçlu Yıldız–Üçgen Motor (`motor_6pin.go`, `palette_items.ts`, `symbols_new.ts`, `branch_current.go`):**
-  - Yuvarlak `M 3~` gövde tasarımına geçirildi: üstte `U1, V1, W1` (`(-40,-60)`, `(0,-60)`, `(40,-60)`) ve sağ kenarda 3'lü kontak grubu aralığıyla hizalı `W2, U2, V2` (`(60,-40)`, `(60,0)`, `(60,40)`) 45° açılı yan kollarla bağlandı; etiket ve değer yazısı alt kenara alındı, yörünge göstergesi ve `Y`/`Δ` rozeti çakışmasız konumlandı.
-  - Yıldız (`Y`) bağlantıda kalkış akımı ve ivmelenme momenti `1/3` oranında ölçeklenir; Üçgen (`Δ`) bağlantıda tam akım ve momentle çalışır; geçerli Y/Δ olmadan tek bir sargının (`U1-U2`, `V1-V2`, `W1-W2`) iki ucu enerjilenirse kısa devre sayılmadan **Tek Faz / Kilitli Rotor (`STALL`)** akımı (`3.5x In`, `v=0`) çekilir; hatalı aynı-faz/eşzamanlı Y+Δ bağlantısında kısa devre algılanır.
-- **Hazır Motor Kataloğu (`motor_presets.ts`, `properties_fields.ts`, `properties.ts`):**
-  - 0.75 kW'dan 18.5 kW'a 7 adet günlük hayat 380V 3~ motor şablonu eklendi; `loadRatio` alanına dokunulmadan `powerKw`, `nominalCurrent`, `cosPhi` ve tavsiye edilen koruma notu otomatik doldurulur. Sabit etiket alanlarından (`powerKw`, `nominalCurrent`, `cosPhi`) biri elle değiştirilirse katalog seçimi otomatik `Özel / Manuel` durumuna geçer.
-- **Canlı Sürgüler Sekmesi (`ui/sliders.ts`, `sidebar.ts`, `properties.ts`, `controller.go`):**
-  - Sol panele `Sürgüler` sekmesi eklendi; sağ tık Edit penceresinden Motor mekanik yükü (`loadRatio`), Direnç (`ohms`), Güç Kaynağı (`voltageRms`, `frequency`) ve Zaman Rölesi (`delaySec`) parametreleri sürgüye eklenip çıkarılabilir; simülasyon çalışırken canlı değiştirilen değerler `UpdateComponentProp` ile anında Go backend'e iletilir.
-- **Hover Bilgi Kutusu & 3 Basamak Hassasiyet (`ui/tooltip.ts`, `controller_loop.go`, `symbols.ts`):**
-  - Eleman üzerinde ~`0.5s`, kablo üzerinde ~`0.3s` sabit kalınca bilgi kutusu açılır; `TickSnapshot` float değerleri `0.001` (3 basamak) hassasiyetle yuvarlanarak ampermetre (`A`: 3 basamak), voltmetre (`V`: 2 basamak) ve kablo/motor hover okumalarında gösterilir.
-- **Yeni Elektromekanik & Ölçüm Elemanları (`meters.go`, `symbols_new.ts`, `audio.ts`, `sidebar.ts`):**
-  - **Acil Stop (`emergency_stop`):** Kilitli (latching) NC mantar kafa buton; tıklandığında kilitlenip devreyi açar, tekrar tıklanana veya resetlenene kadar açık kalır.
-  - **Sesli İkaz / Buzzer (`buzzer`):** 220V AC enerjilenince tuvalde ses dalgası animasyonu ve tekil (singleton) Web Audio API uyarı sesi üretir; enerji kesilince, Duraklat/Sıfırla/Mute veya Launcher'a dönüşte osilatör anında temizlenir.
-  - **Pako Şalter (`cam_switch`):** `0-1` ve `1-0-2` (enversör — 2 konumunda faz sırasını dahili değiştirip motoru ters döndürür) modlu 3 faz döner şalter.
-  - **Panel Ampermetre (`ammeter`) & Voltmetre (`voltmeter`):** Seri düşük dirençli RMS akım ölçer (`A`) ve paralel açık-devre potansiyel fark ölçer (`V`).
-- **IEC 60898-1 Sigorta Eğrileri (`protection.go`):**
-  - **B/L Tipi:** `k >= 3.0` anında manyetik açma (`<= 0.01s`), `1.13 < k < 3.0` hızlı $I^2t$ eğrisi (`K_B = 14.0`).
-  - **C/G Tipi:** `k >= 10.0` anında manyetik açma, `5.0 <= k < 10.0` geçiş bölgesi (`0.1s–0.8s`), `1.13 < k < 5.0` ters zamanlı eğri (`K_C = 22.0`).
-- **IEC 60947-4-1 Termik Röle Açma Sınıfları (`protection.go`, `symbols.ts`, `properties_fields.ts`):**
-  - Sağ tık özelliklerinden seçilebilen `Class 10A` (`Tau=305`), `Class 10` (`Tau=406`), `Class 20` (`Tau=761`) ve `Class 30` (`Tau=1218`) eklendi; değer yazısında `4.5A • C10A` biçiminde gösterilir.
+## 3. FAZ 2.2 – FAZ 2.3.5 Tamamlanan Özellikler & Fizik Kalibrasyonları
+- **Markalama (`CU-ECAD`), Merkezi Sürüm Sabiti & Üst Menü Barı (`config/app_info.ts`, `ui/menubar.ts`, `i18n.ts`):**
+  - Uygulama adı `CU-ECAD`, sürüm sabiti `APP_VERSION = 'dev-0.0.1'` olarak merkezileştirildi.
+  - Üst menü barı **Dosya** (`Aç (.cusim / .cuecad)`, `Kaydet`, `Farklı Kaydet`, `Dışa Aktar .png/.jpg/.pdf`), **Simülasyon** (`Hız 0.1x/1x/2x/5x`, `Akım Gösterimi`, `Sesleri Kapat (Mute)`) ve doğrudan **Ayarlar (⚙)** butonuna sadeleştirildi; `Döndür`, `Sil` ve `Metin` butonları sağ tık bağlam menüsüne taşındı (`R`, `Del` kısayolları korundu).
+- **Antigravity Tarzı Ayarlar Penceresi (`ui/settings_modal.ts`, `services/settings_store.ts`):**
+  - Sol kenar çubuğunda `Ayarlarda ara...` kutusu, `Genel`, `Görünüm`, `Simülasyon & Performans` (`Düşük Sistem Optimizasyonu` varsayılan **Açık**) ve `Kısayollar` kategorileri ile sol alt sabit `CU-ECAD` / `Versiyon: dev-0.0.1` kimlik kartı eklendi; tercihler `localStorage` üzerinde saklanır.
+- **AutoCAD Tarzı Sekmeli Yapı & Go Çoklu Sekme Motoru (`ui/tabbar.ts`, `workspace/tab_session.ts`, `backend/sim/tab_manager.go`):**
+  - Sabit `Başlangıç` sekmesi, modül sekmeleri (`Elektromekanik 1`, `Elektronik 1`), `+` ile yeni sekme ve kaydedilmemiş değişiklik uyarısı eklendi.
+  - `TabManager` her sekme için bağımsız `*Controller` yönetir: `Düşük Sistem Optimizasyonu` açıkken sekme değişiminde önceki sekme duraklatılır; kapalıyken açık sekmeler arka planda kendi goroutine'inde koşar ancak `sim:tick` IPC yayını ve Buzzer sesi **yalnızca aktif sekme** için üretilir. Aktif sekmenin sağına FAZ 2.4 Sanal Tesis paneli için `.virtual-plant-slot` alanı ayrıldı.
+- **Sağ Tık Bağlam Menüsü & Özel Min/Max Sürgü Ekleme (`ui/context_menu.ts`, `ui/slider_add_popup.ts`, `ui/sliders.ts`):**
+  - Eleman üzerinde: `Düzenle`, `Kopyala`, `Döndür (90°)`, `Sil`, `Sürgü Ekle` (özel `Min`/`Max`), `Osiloskopta İzle`, `Bilgi` (`Çok Yakında (Faz 6)`). Kablo üzerinde: `Kopyala`, `Sil`, `Osiloskopta İzle`. Boş tuvalde: `Yapıştır` (`Başlat`/`Duraklat`/`Sıfırla` ile pano temizlenir), `Metin`.
+  - Sürgü kartlarında `preventDefault` tekerlek hassas ayarı (`(Max - Min) / 100` normal adım, `Shift + Tekerlek` 10× ince ayar) eklendi.
+- **Probsuz Çok Segmentli Osiloskop, Sıkı Hitbox, Favoriler, `4.8A` Termik & Filigran:**
+  - `probes.go` ve palet osiloskop probları tamamen kaldırıldı; alt osiloskop paneli seçilebilir çoklu segmentlere (`+ Yakınlaştır`, `- Uzaklaştır`, `⏸ Durdur / ▶ Devam Et` yalnızca seçili segmente uygulanır) dönüştürüldü.
+  - `getCompBodyRect` ile seçim/tıklama hitbox'ı ana gövdeye daraltıldı ve kablo seçimine yüksek öncelik verildi.
+  - Palet kategorilerine `★ Favoriler` eklendi; yıldız sıra numarası (`1, 2, 3...`), çıkarılınca otomatik kaydırma, `||` ile sürükle-bırak sıralama ve `localStorage` kalıcılığı sağlandı.
+  - Termik röle varsayılan anma akımı `4.8A` yapıldı (`protection.go`, `palette_items.ts`, `properties_fields.ts`, `symbols.ts`, `tooltip.ts`).
+  - Tüm `.png`, `.jpg` ve `.pdf` dışa aktarmalarının sağ alt köşesine çakışmasız `CU-ECAD` / `dev-0.0.1` filigranı eklendi (`export_bounds.ts`, `renderer.ts`).
 
 ---
 
-## 4. Sonraki Aşamalar İçin Mimari Kararlar (FAZ 3 ve FAZ 6)
+## 4. Sonraki Aşamalar İçin Mimari Kararlar (FAZ 2.4, FAZ 3 ve FAZ 6)
+- **FAZ 2.4 (Sanal Tesis):**
+  - `workspace_mount.ts` içinde ayrılan `.virtual-plant-slot` alanına aktif sekmenin sağına açılır-kapanır Sanal Tesis paneli bağlanacaktır.
 - **FAZ 3 (Hibrit Çözücü + 1~ Motor + Kompanzasyon + Canlı Osiloskop):**
   - Mevcut KCL / [topology.go](file:///c:/Users/Kurisu/Documents/Project_CU-SIM/backend/sim/topology.go) + [branch_current.go](file:///c:/Users/Kurisu/Documents/Project_CU-SIM/backend/sim/branch_current.go) çözücüsü elektromekanik modül için korunacaktır; yalnızca `electronics` alt ağları MNA matris çözücüsüne bağlanıp kuplaj düğümleri üzerinden haberleşecektir.
-  - **Güç & Kompanzasyon Hedefleri:** 1 Fazlı Asenkron Motor (`motor_1ph`), harici kondansatörler (1 faz kalkış/daimi kondansatör ve 3 faz kompanzasyon kondansatörleri), reaktif güç kompanzasyonu, aktif/reaktif/görünür güç ($P, Q, S$) hesaplamaları ve faz kayması modelleri eklenecektir.
-  - Canlı Osiloskop panelinde motor kalkış akımı/gerilim dalga formları ile anlık **RMS**, **Frekans (Hz)** ve **`cos φ`** ölçüm kutucukları yer alacaktır.
+  - 1 Fazlı Asenkron Motor (`motor_1ph`), kondansatörler, reaktif güç kompanzasyonu ve canlı osiloskop segmentlerinde gerçek zamanlı RMS/Frekans/`cos φ` ölçüm kutucukları eklenecektir.
 - **FAZ 6 (Eğitim & Arıza Bulma Modu):**
-  - Hocaların ders dokümanlarıyla uyumlu hazır deney föyleri (`konu.md` + `devre.json`), otomatik devre doğrulama kuralları (rubrik) ve öğrencilerin hatalı devreleri teşhis ettiği **Arıza Bulma (Troubleshooting)** modu eklenecektir.
+  - Hocaların ders dokümanlarıyla uyumlu hazır deney föyleri (`konu.md` + `devre.json`), otomatik devre doğrulama kuralları ve **Arıza Bulma (Troubleshooting)** modu eklenecektir.

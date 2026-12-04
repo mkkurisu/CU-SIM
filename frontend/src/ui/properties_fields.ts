@@ -108,7 +108,7 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
       const tc = String(p.tripClass || '10A');
       return `
         <div class="props-row"><label>Ayarlanan Nominal Akım In (A)</label>
-          <input class="props-input" id="prop-in" type="number" step="0.1" min="0.1" value="${numVal(p.nominalCurrent, 4.5)}" /></div>
+          <input class="props-input" id="prop-in" type="number" step="0.1" min="0.1" value="${numVal(p.nominalCurrent, 4.8)}" /></div>
         <div class="props-row"><label>Açma Sınıfı (IEC 60947-4-1)</label>
           <select class="props-select" id="prop-trip-class">
             <option value="10A" ${tc === '10A' ? 'selected' : ''}>Class 10A (~6s @ 7.2×In)</option>
@@ -226,7 +226,7 @@ export function collectSpecificProps(comp: Component, modal: HTMLElement): Recor
     if (curveEl) next.curve = curveEl.value;
     next.icnKa = readNum('#prop-icn', 6);
   } else if (comp.type === 'thermal_relay') {
-    next.nominalCurrent = readNum('#prop-in', 4.5);
+    next.nominalCurrent = readNum('#prop-in', 4.8);
     const tcEl = modal.querySelector('#prop-trip-class') as HTMLSelectElement | null;
     if (tcEl) next.tripClass = tcEl.value;
   } else if (comp.type === 'resistor') {

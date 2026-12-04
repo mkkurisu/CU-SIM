@@ -15,6 +15,7 @@ import {
   cloneClipboardToWorld,
   createInitialTickSnapshot,
   createTextComponent,
+  getCompBodyRect,
   getCompBounds,
 } from './state_helpers';
 import { distToWire, segmentIntersectsRect } from './wire_geometry';
@@ -46,6 +47,7 @@ export class CanvasState {
     accent: '#38bdf8',
     showCurrentFlow: false,
     muted: false,
+    lowSystemOptimization: true,
   };
   selectedComponentIds = new Set<string>();
   selectedWireIds = new Set<string>();
@@ -99,7 +101,7 @@ export class CanvasState {
     this.selectedWireIds = new Set([id]);
   }
 
-  // Crossing box select: any component or wire intersecting the marquee is selected.
+  // Crossing box select: any component body or wire intersecting the marquee is selected.
   selectInBox(rect: Rect): void {
     const minX = Math.min(rect.x1, rect.x2);
     const maxX = Math.max(rect.x1, rect.x2);
@@ -108,13 +110,8 @@ export class CanvasState {
 
     this.clearSelection();
     for (const c of this.project.components) {
-      const { halfW, halfH } = getCompBounds(c);
-      if (
-        c.x + halfW >= minX &&
-        c.x - halfW <= maxX &&
-        c.y + halfH >= minY &&
-        c.y - halfH <= maxY
-      ) {
+      const b = getCompBodyRect(c);
+      if (b.maxX >= minX && b.minX <= maxX && b.maxY >= minY && b.minY <= maxY) {
         this.selectedComponentIds.add(c.id);
       }
     }
@@ -197,6 +194,10 @@ export class CanvasState {
     return true;
   }
 
+  clearClipboard(): void {
+    this.clipboard = null;
+  }
+
   copySelected(): void {
     const comps = this.project.components.filter((c) => this.selectedComponentIds.has(c.id)).map((c) => structuredClone(c));
     const wires = this.project.wires.filter((w) => this.selectedWireIds.has(w.id)).map((w) => structuredClone(w));
@@ -262,8 +263,8 @@ export class CanvasState {
   findComponentAt(wx: number, wy: number): Component | null {
     for (let i = this.project.components.length - 1; i >= 0; i--) {
       const comp = this.project.components[i];
-      const { halfW, halfH } = getCompBounds(comp);
-      if (Math.abs(wx - comp.x) <= halfW && Math.abs(wy - comp.y) <= halfH) return comp;
+      const b = getCompBodyRect(comp);
+      if (wx >= b.minX && wx <= b.maxX && wy >= b.minY && wy <= b.maxY) return comp;
     }
     return null;
   }

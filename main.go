@@ -16,7 +16,7 @@ func main() {
 	app := backend.NewApp()
 
 	err := wails.Run(&options.App{
-		Title:            "ÇÜ-SİM — Çukurova Üniversitesi Elektrik-Elektronik & PLC Simülatörü",
+		Title:            "CU-ECAD — Çukurova Üniversitesi Elektrik-Elektronik & PLC Simülatörü",
 		Width:            1024,
 		Height:           600,
 		MinWidth:         1024,

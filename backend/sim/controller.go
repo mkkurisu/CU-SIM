@@ -19,6 +19,7 @@ type Emitter func(event string, data any)
 // Controller manages simulation lifecycle, electromechanical state, and throttled emits.
 type Controller struct {
 	mu       sync.Mutex
+	tabID    string
 	status   models.SimStatus
 	tick     uint64
 	simTime  float64
@@ -49,6 +50,20 @@ func (c *Controller) SetEmitter(emitter Emitter) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.emitter = emitter
+}
+
+// SetTabID assigns the owning tab identifier included in snapshots.
+func (c *Controller) SetTabID(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.tabID = id
+}
+
+// Status returns the current simulation execution status.
+func (c *Controller) Status() models.SimStatus {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.status
 }
 
 // SetProject stores the active circuit model and immediately updates topology/colors.

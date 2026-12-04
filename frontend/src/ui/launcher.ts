@@ -1,3 +1,4 @@
+import { APP_NAME, APP_SUBTITLE, APP_VERSION } from '../config/app_info';
 import type { ModuleId } from '../types/circuit';
 
 interface ModuleCardDef {
@@ -49,10 +50,10 @@ export function renderLauncher(
       <div class="launcher-shell">
         <header class="launcher-header">
           <div class="launcher-title">
-            <h1>ÇÜ-SİM</h1>
-            <p>Çukurova Üniversitesi Elektrik-Elektronik &amp; PLC Simülatörü</p>
+            <h1>${APP_NAME}</h1>
+            <p>${APP_SUBTITLE}</p>
           </div>
-          <span class="launcher-badge">FAZ 1 • Çekirdek &amp; Sonsuz Tuval</span>
+          <span class="launcher-badge">Versiyon: ${APP_VERSION}</span>
         </header>
 
         <main class="launcher-grid">
@@ -64,7 +65,7 @@ export function renderLauncher(
                 <h2>${m.title}</h2>
                 <p>${m.desc}</p>
               </div>
-              <span class="module-card-cta">Çalışma Alanını Aç →</span>
+              <span class="module-card-cta">Yeni Sekmede Aç →</span>
             </button>`
           ).join('')}
         </main>

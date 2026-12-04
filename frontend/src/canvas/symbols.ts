@@ -46,8 +46,7 @@ export function drawComponentSymbol(
 function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: DrawComponentOpts): void {
   if (
     comp.type === 'src_l1' || comp.type === 'src_l2' || comp.type === 'src_l3' ||
-    comp.type === 'src_n' || comp.type === 'scope_probe' || comp.type === 'scope_gnd' ||
-    comp.type === 'text_note'
+    comp.type === 'src_n' || comp.type === 'text_note'
   ) {
     return;
   }
@@ -201,7 +200,7 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     ctx.fillStyle = opts.extra.simActive && val > 0 ? '#f59e0b' : subCol;
     ctx.fillText(`${val.toFixed(2)} V`, valX, valY);
   } else if (comp.type === 'thermal_relay') {
-    const amp = numProp(comp, 'nominalCurrent', 4.5);
+    const amp = numProp(comp, 'nominalCurrent', 4.8);
     const tc = String(comp.props?.tripClass || '10A');
     ctx.fillStyle = opts.extra.tripped ? '#ef4444' : subCol;
     ctx.fillText(`${amp}A • C${tc}`, valX, valY);

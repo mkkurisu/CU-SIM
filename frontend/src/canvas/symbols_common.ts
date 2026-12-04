@@ -2,7 +2,6 @@ import type { Component, SymbolStandard } from '../types/circuit';
 import {
   drawFuse,
   drawFuse3Ph,
-  drawScopeProbe,
   drawSignalLamp,
   drawTextNote,
   drawThermalRelay,
@@ -95,12 +94,6 @@ export function drawCommonElement(
       return true;
     case 'thermal_relay':
       drawThermalRelay(ctx, extra.thermalHeat, extra.tripped, comp.rotation, standard, extra.isLight, extra.timeMs ?? 0);
-      return true;
-    case 'scope_probe':
-      drawScopeProbe(ctx, false, comp.label, comp.rotation);
-      return true;
-    case 'scope_gnd':
-      drawScopeProbe(ctx, true, comp.label, comp.rotation);
       return true;
     case 'text_note':
       drawTextNote(ctx, comp, extra.isLight);

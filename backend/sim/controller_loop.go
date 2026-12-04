@@ -79,7 +79,7 @@ func (c *Controller) advanceTickLocked(dt float64) {
 
 func (c *Controller) snapshotLocked() models.TickSnapshot {
 	return models.TickSnapshot{
-		Status: c.status, Tick: c.tick, SimTime: round3(c.simTime), Speed: c.speed,
+		TabID: c.tabID, Status: c.status, Tick: c.tick, SimTime: round3(c.simTime), Speed: c.speed,
 		PinStates: map[string]models.PinRuntimeState{}, WireTypes: copyMap(c.lastStep.Topology.WireTypes),
 		ComponentStates: copyMap(c.lastStep.ComponentStates), MotorDirections: copyMap(c.lastStep.MotorDirections),
 		MotorLastDirections: copyMap(c.lastStep.MotorLastDirections),

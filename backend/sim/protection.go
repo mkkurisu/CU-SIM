@@ -147,7 +147,7 @@ func (ps *ProtectionState) evaluate(
 		if c.Type != "thermal_relay" {
 			continue
 		}
-		inRated := propFloat(c, "nominalCurrent", 4.5)
+		inRated := propFloat(c, "nominalCurrent", 4.8)
 		tau := thermalTripTau(propStr(c, "tripClass", "10A"))
 		poleCurs := branchCur.PoleCurrents[c.ID]
 		cur := maxSliceFloat(poleCurs)

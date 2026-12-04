@@ -1,8 +1,13 @@
-import type { Component, Point } from '../types/circuit';
+import type { Component, Point, Wire } from '../types/circuit';
 import { PALETTE_ITEMS } from './symbols';
 import type { CanvasState } from './state';
 import type { Viewport } from './viewport';
 import { constrainOrthogonal } from './wire_geometry';
+
+export type ContextTarget =
+  | { kind: 'wire'; wire: Wire }
+  | { kind: 'component'; comp: Component }
+  | { kind: 'canvas' };
 
 export interface InteractionCallbacks {
   onChange: () => void;
@@ -11,7 +16,7 @@ export interface InteractionCallbacks {
   onComponentInput: (id: string, active: boolean) => void;
   onSwitchPosition: (id: string, pos: number) => void;
   onResetDevice: (id: string) => void;
-  onEditComponent: (comp: Component, clientX: number, clientY: number) => void;
+  onContextMenu: (target: ContextTarget, clientX: number, clientY: number, worldPos: Point) => void;
   onPlaceText: (comp: Component, clientX: number, clientY: number) => void;
   onHoverMove?: (clientX: number, clientY: number, worldX: number, worldY: number) => void;
   onHoverClear?: () => void;
@@ -87,80 +92,67 @@ export class CanvasInteraction {
     }
 
     if (e.button === 2) {
-      if (this.state.wireStart) {
-        this.state.wireStart = null;
+      if (this.state.wireStart) { this.state.wireStart = null; return; }
+      if (this.isLocked()) return;
+      const wire = this.state.findWireAt(world.x, world.y, 7);
+      if (wire) {
+        if (!this.state.selectedWireIds.has(wire.id)) this.state.selectSingleWire(wire.id);
+        this.callbacks.onContextMenu({ kind: 'wire', wire }, e.clientX, e.clientY, world);
         return;
       }
-      if (this.isLocked()) return;
       const comp = this.state.findComponentAt(world.x, world.y);
       if (comp) {
-        this.state.selectSingleComponent(comp.id);
-        this.callbacks.onEditComponent(comp, e.clientX, e.clientY);
+        if (!this.state.selectedComponentIds.has(comp.id)) this.state.selectSingleComponent(comp.id);
+        this.callbacks.onContextMenu({ kind: 'component', comp }, e.clientX, e.clientY, world);
+        return;
       }
+      this.callbacks.onContextMenu({ kind: 'canvas' }, e.clientX, e.clientY, world);
       return;
     }
-
     if (e.button !== 0) return;
-    if (this.spacePressed) {
-      this.isPanning = true;
-      this.panLast = { x: e.clientX, y: e.clientY };
-      return;
-    }
-
-    const comp = this.state.findComponentAt(world.x, world.y);
-    if (this.isLocked()) {
-      if (comp && INTERACTIVE_BUTTONS.has(comp.type)) {
-        this.state.pressedComponentId = comp.id;
-        this.callbacks.onComponentInput(comp.id, true);
-      } else if (comp && comp.type === 'emergency_stop') {
-        const latched = Boolean(this.state.latestTick.componentStates?.[comp.id]);
-        this.callbacks.onComponentInput(comp.id, !latched);
-      } else if (comp && comp.type === 'cam_switch') {
-        const mode = String(comp.props?.mode || '0-1');
-        const pos = this.state.latestTick.switchPositions?.[comp.id] ?? 0;
-        const nextPos = mode === '1-0-2' ? (pos + 1) % 3 : pos === 1 ? 0 : 1;
-        this.callbacks.onSwitchPosition(comp.id, nextPos);
-      } else if (comp && RESETTABLE_DEVICES.has(comp.type)) {
-        this.callbacks.onResetDevice(comp.id);
-      }
-      return;
-    }
-
-    if (this.state.tool === 'wire') {
-      this.handleWireMouseDown(this.viewport.snapPoint(world.x, world.y));
-      return;
-    }
-
+    if (this.spacePressed) { this.isPanning = true; this.panLast = { x: e.clientX, y: e.clientY }; return; }
+    if (this.isLocked()) { this.handleLockedClick(world); return; }
+    if (this.state.tool === 'wire') { this.state.wireStart = this.wireDragStart = this.viewport.snapPoint(world.x, world.y); return; }
     if (this.state.tool === 'text') {
-      const snapped = this.viewport.snapPoint(world.x, world.y);
-      const comp = this.state.addTextNote(snapped.x, snapped.y);
+      const comp = this.state.addTextNote(this.viewport.snap(world.x), this.viewport.snap(world.y));
       this.state.tool = 'select';
       this.callbacks.onToolChange();
       this.callbacks.onPlaceText(comp, e.clientX, e.clientY);
       return;
     }
-
+    // Wire hit priority over component bodies
+    const wire = this.state.findWireAt(world.x, world.y, 7);
+    if (wire) {
+      if (!this.state.selectedWireIds.has(wire.id)) this.state.selectSingleWire(wire.id);
+      this.startBulkDrag(world);
+      return;
+    }
+    const comp = this.state.findComponentAt(world.x, world.y);
     if (comp) {
       if (!this.state.selectedComponentIds.has(comp.id)) this.state.selectSingleComponent(comp.id);
       this.startBulkDrag(world);
       return;
     }
-
-    const wire = this.state.findWireAt(world.x, world.y);
-    if (wire) {
-      this.state.selectSingleWire(wire.id);
-      return;
-    }
-
     this.state.clearSelection();
     this.marqueeStart = world;
     this.state.marqueeRect = { x1: world.x, y1: world.y, x2: world.x, y2: world.y };
   };
 
-  // Drag-only wiring: wire starts on mousedown and commits only if dragged >= 10px.
-  private handleWireMouseDown(snapped: Point): void {
-    this.state.wireStart = snapped;
-    this.wireDragStart = snapped;
+  private handleLockedClick(world: Point): void {
+    const comp = this.state.findComponentAt(world.x, world.y);
+    if (!comp) return;
+    if (INTERACTIVE_BUTTONS.has(comp.type)) {
+      this.state.pressedComponentId = comp.id;
+      this.callbacks.onComponentInput(comp.id, true);
+    } else if (comp.type === 'emergency_stop') {
+      this.callbacks.onComponentInput(comp.id, !this.state.latestTick.componentStates?.[comp.id]);
+    } else if (comp.type === 'cam_switch') {
+      const mode = String(comp.props?.mode || '0-1');
+      const pos = this.state.latestTick.switchPositions?.[comp.id] ?? 0;
+      this.callbacks.onSwitchPosition(comp.id, mode === '1-0-2' ? (pos + 1) % 3 : pos === 1 ? 0 : 1);
+    } else if (RESETTABLE_DEVICES.has(comp.type)) {
+      this.callbacks.onResetDevice(comp.id);
+    }
   }
 
   private startBulkDrag(world: Point): void {

@@ -1,4 +1,4 @@
-name: Build ÇÜ-SİM (Windows)
+name: Build CU-ECAD (Windows)
 
 on:
   push:

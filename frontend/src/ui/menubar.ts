@@ -1,0 +1,244 @@
+import { APP_NAME } from '../config/app_info';
+import { t } from '../i18n';
+import type { AppSettings, TickSnapshot, ToolMode } from '../types/circuit';
+
+export interface MenuBarActions {
+  onOpenFile: () => void;
+  onSaveFile: () => void;
+  onSaveAsFile: () => void;
+  onExport: (format: 'png' | 'jpg' | 'pdf') => void;
+  onToolSelect: (tool: ToolMode) => void;
+  onStart: () => void;
+  onPause: () => void;
+  onStep: () => void;
+  onReset: () => void;
+  onSpeedChange: (speed: number) => void;
+  onToggleCurrentFlow: () => void;
+  onToggleMute: () => void;
+  onOpenSettings: () => void;
+}
+
+export class MenuBar {
+  private container: HTMLElement;
+  private actions: MenuBarActions;
+  private settings: AppSettings;
+  private hasCircuit = false;
+  private activeSpeed = 1;
+  private activeTool: ToolMode = 'select';
+  private lastSnap: TickSnapshot | null = null;
+  private openMenu: 'file' | 'sim' | null = null;
+  private ac = new AbortController();
+
+  constructor(container: HTMLElement, settings: AppSettings, actions: MenuBarActions) {
+    this.container = container;
+    this.settings = { ...settings };
+    this.actions = actions;
+    window.addEventListener('click', () => {
+      if (this.openMenu) {
+        this.openMenu = null;
+        this.syncDropdowns();
+      }
+    }, { signal: this.ac.signal });
+    this.render();
+  }
+
+  destroy(): void {
+    this.ac.abort();
+  }
+
+  setSettings(next: AppSettings): void {
+    this.settings = { ...next };
+    this.render();
+  }
+
+  setCircuitActive(hasCircuit: boolean, speed = 1, tool: ToolMode = 'select'): void {
+    this.hasCircuit = hasCircuit;
+    this.activeSpeed = speed;
+    this.activeTool = tool;
+    this.render();
+  }
+
+  setTool(tool: ToolMode): void {
+    this.activeTool = tool;
+    this.container.querySelector('#mb-tool-select')?.classList.toggle('btn-active', tool === 'select');
+    this.container.querySelector('#mb-tool-wire')?.classList.toggle('btn-active', tool === 'wire');
+  }
+
+  updateSnapshot(snap: TickSnapshot): void {
+    this.lastSnap = snap;
+    this.activeSpeed = snap.speed || this.activeSpeed;
+    const tel = this.container.querySelector('#sim-telemetry') as HTMLElement | null;
+    const btnStart = this.container.querySelector('#mb-start') as HTMLButtonElement | null;
+    const btnPause = this.container.querySelector('#mb-pause') as HTMLButtonElement | null;
+    if (!tel || !btnStart || !btnPause) return;
+
+    const l = t(this.settings.language);
+    const statusLabel =
+      snap.status === 'running'
+        ? l.statusRunning
+        : snap.status === 'paused'
+        ? l.statusPaused
+        : snap.status === 'error'
+        ? l.statusError
+        : l.statusIdle;
+    const dec = snap.speed < 1 ? 3 : 2;
+    tel.textContent = `${statusLabel} | T:${snap.tick} | ${snap.simTime.toFixed(dec)}s`;
+    tel.classList.toggle('running', snap.status === 'running');
+    tel.classList.toggle('error', snap.status === 'error');
+    btnStart.classList.toggle('btn-primary', snap.status !== 'running');
+    btnPause.classList.toggle('btn-pause-active', snap.status === 'running');
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => {
+      const spd = parseFloat(b.dataset.speed || '1');
+      b.classList.toggle('active', Math.abs(spd - this.activeSpeed) < 0.01);
+    });
+  }
+
+  private syncDropdowns(): void {
+    const fileMenu = this.container.querySelector('#menu-file-drop') as HTMLElement | null;
+    const simMenu = this.container.querySelector('#menu-sim-drop') as HTMLElement | null;
+    if (fileMenu) fileMenu.hidden = this.openMenu !== 'file';
+    if (simMenu) simMenu.hidden = this.openMenu !== 'sim';
+  }
+
+  private render(): void {
+    const l = t(this.settings.language);
+    const dis = this.hasCircuit ? '' : 'disabled';
+    this.container.innerHTML = `
+      <div class="menubar-left">
+        <span class="menubar-brand">${APP_NAME}</span>
+        <div class="menu-wrap">
+          <button type="button" class="btn menu-trigger" id="menu-file-btn">${l.fileMenu} ▾</button>
+          <div class="menu-dropdown" id="menu-file-drop" hidden>
+            <button type="button" class="menu-item" id="mi-open">📂 ${l.openFile}</button>
+            <button type="button" class="menu-item" id="mi-save" ${dis}>💾 ${l.saveFile}</button>
+            <button type="button" class="menu-item" id="mi-save-as" ${dis}>📝 ${l.saveAsFile}</button>
+            <div class="menu-sep"></div>
+            <div class="menu-subhead">${l.exportFile}</div>
+            <button type="button" class="menu-item" data-export="png" ${dis}>🖼 PNG Görseli (.png)</button>
+            <button type="button" class="menu-item" data-export="jpg" ${dis}>🖼 JPEG Görseli (.jpg)</button>
+            <button type="button" class="menu-item" data-export="pdf" ${dis}>📄 PDF Belgesi (.pdf)</button>
+          </div>
+        </div>
+        <div class="menu-wrap">
+          <button type="button" class="btn menu-trigger" id="menu-sim-btn">${l.simMenu} ▾</button>
+          <div class="menu-dropdown" id="menu-sim-drop" hidden>
+            <div class="menu-subhead">${l.simSpeed}</div>
+            <div class="menu-speed-row">
+              ${[0.1, 1, 2, 5]
+                .map(
+                  (s) =>
+                    `<button type="button" class="menu-speed-btn ${Math.abs(s - this.activeSpeed) < 0.01 ? 'active' : ''}" data-speed="${s}" ${dis}>${s}x</button>`
+                )
+                .join('')}
+            </div>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item menu-check" id="mi-flow">
+              <span>${this.settings.showCurrentFlow ? '☑' : '☐'}</span> ${l.currentFlow}
+            </button>
+            <button type="button" class="menu-item menu-check" id="mi-mute">
+              <span>${this.settings.muted ? '☑' : '☐'}</span> ${l.muteSounds}
+            </button>
+          </div>
+        </div>
+        ${
+          this.hasCircuit
+            ? `<div class="menubar-divider"></div>
+               <button type="button" class="btn ${this.activeTool === 'select' ? 'btn-active' : ''}" id="mb-tool-select" title="ESC">↖ ${l.selectTool}</button>
+               <button type="button" class="btn ${this.activeTool === 'wire' ? 'btn-active' : ''}" id="mb-tool-wire" title="W">╱ ${l.wireTool}</button>`
+            : ''
+        }
+      </div>
+
+      ${
+        this.hasCircuit
+          ? `<div class="menubar-center">
+              <button type="button" class="btn btn-primary" id="mb-start">▶ ${l.startSim}</button>
+              <button type="button" class="btn" id="mb-pause">⏸ ${l.pauseSim}</button>
+              <button type="button" class="btn" id="mb-step">⏭ ${l.stepSim}</button>
+              <button type="button" class="btn" id="mb-reset">↺ ${l.resetSim}</button>
+            </div>`
+          : '<div></div>'
+      }
+
+      <div class="menubar-right">
+        ${this.hasCircuit ? `<span class="sim-telemetry" id="sim-telemetry">${l.statusIdle} | T:0 | 0.00s</span>` : ''}
+        <button type="button" class="btn" id="mb-settings" title="${l.settingsBtn}">⚙ ${l.settingsBtn}</button>
+      </div>
+    `;
+
+    this.bindEvents();
+    this.syncDropdowns();
+    if (this.hasCircuit && this.lastSnap) {
+      this.updateSnapshot(this.lastSnap);
+    }
+  }
+
+  private bindEvents(): void {
+    const fileBtn = this.container.querySelector('#menu-file-btn');
+    const simBtn = this.container.querySelector('#menu-sim-btn');
+    fileBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openMenu = this.openMenu === 'file' ? null : 'file';
+      this.syncDropdowns();
+    });
+    simBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openMenu = this.openMenu === 'sim' ? null : 'sim';
+      this.syncDropdowns();
+    });
+
+    this.container.querySelector('#mi-open')?.addEventListener('click', () => {
+      this.openMenu = null;
+      this.syncDropdowns();
+      this.actions.onOpenFile();
+    });
+    this.container.querySelector('#mi-save')?.addEventListener('click', () => {
+      this.openMenu = null;
+      this.syncDropdowns();
+      this.actions.onSaveFile();
+    });
+    this.container.querySelector('#mi-save-as')?.addEventListener('click', () => {
+      this.openMenu = null;
+      this.syncDropdowns();
+      this.actions.onSaveAsFile();
+    });
+    this.container.querySelectorAll<HTMLButtonElement>('[data-export]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.openMenu = null;
+        this.syncDropdowns();
+        const fmt = btn.dataset.export as 'png' | 'jpg' | 'pdf' | undefined;
+        if (fmt) this.actions.onExport(fmt);
+      });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const spd = parseFloat(btn.dataset.speed || '1');
+        this.activeSpeed = spd;
+        this.openMenu = null;
+        this.syncDropdowns();
+        this.actions.onSpeedChange(spd);
+      });
+    });
+    this.container.querySelector('#mi-flow')?.addEventListener('click', () => {
+      this.openMenu = null;
+      this.syncDropdowns();
+      this.actions.onToggleCurrentFlow();
+    });
+    this.container.querySelector('#mi-mute')?.addEventListener('click', () => {
+      this.openMenu = null;
+      this.syncDropdowns();
+      this.actions.onToggleMute();
+    });
+
+    this.container.querySelector('#mb-tool-select')?.addEventListener('click', () => this.actions.onToolSelect('select'));
+    this.container.querySelector('#mb-tool-wire')?.addEventListener('click', () => this.actions.onToolSelect('wire'));
+    this.container.querySelector('#mb-start')?.addEventListener('click', this.actions.onStart);
+    this.container.querySelector('#mb-pause')?.addEventListener('click', this.actions.onPause);
+    this.container.querySelector('#mb-step')?.addEventListener('click', this.actions.onStep);
+    this.container.querySelector('#mb-reset')?.addEventListener('click', this.actions.onReset);
+    this.container.querySelector('#mb-settings')?.addEventListener('click', this.actions.onOpenSettings);
+  }
+}

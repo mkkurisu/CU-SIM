@@ -1,7 +1,6 @@
 import { findMotorPreset } from '../data/motor_presets';
 import type { Component, SymbolStandard } from '../types/circuit';
 import { collectSpecificProps, renderSpecificFields } from './properties_fields';
-import { getSliderDefs, renderPropertiesSliderControls, togglePinnedSlider } from './sliders';
 
 const FIXED_LABEL_TYPES = new Set(['src_l1', 'src_l2', 'src_l3', 'src_n', 'ground_pe']);
 const COIL_TYPES = new Set(['contactor_coil', 'timer_coil', 'timer_tof_coil']);
@@ -27,8 +26,7 @@ export function openPropertiesPopup(
   standard: SymbolStandard,
   allComponents: Component[],
   onSave: (updated: PropertiesResult) => void,
-  onCancel?: () => void,
-  onSlidersChange?: () => void
+  onCancel?: () => void
 ): void {
   document.querySelector('.props-backdrop')?.remove();
 
@@ -90,7 +88,6 @@ export function openPropertiesPopup(
     <form id="props-form">
       ${labelBlock}
       ${renderSpecificFields(comp, standard)}
-      ${renderPropertiesSliderControls(comp)}
       <div class="props-actions">
         <button type="button" class="btn" id="prop-cancel">İptal</button>
         <button type="submit" class="btn btn-primary">Kaydet</button>
@@ -169,19 +166,6 @@ export function openPropertiesPopup(
       }
     });
   }
-
-  const sliderDefs = getSliderDefs(comp);
-  modal.querySelectorAll<HTMLButtonElement>('.props-slider-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const key = btn.dataset.sliderKey;
-      const def = sliderDefs.find((d) => d.key === key);
-      if (!key || !def) return;
-      const pinned = togglePinnedSlider(comp, key);
-      btn.classList.toggle('pinned', pinned);
-      btn.textContent = pinned ? `Sürgüden Kaldır (${def.title})` : `Sürgülere Ekle (${def.title})`;
-      onSlidersChange?.();
-    });
-  });
 
   if (textInput) {
     textInput.focus();

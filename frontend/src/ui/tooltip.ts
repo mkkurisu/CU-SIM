@@ -29,6 +29,23 @@ export class HoverTooltip {
     this.lastClientX = clientX;
     this.lastClientY = clientY;
 
+    const snap = this.state.latestTick;
+    const simActive = snap.status === 'running' || snap.status === 'paused';
+    const wire = simActive ? this.state.findWireAt(worldX, worldY, 7) : null;
+    if (wire) {
+      if (this.activeTarget?.kind === 'wire' && this.activeTarget.id === wire.id) {
+        this.positionBox();
+        return;
+      }
+      const key = `w:${wire.id}`;
+      if (key === this.pendingKey && moved < MOVE_RESET_PX) return;
+      this.schedule(key, WIRE_DWELL_MS, () => {
+        this.activeTarget = { kind: 'wire', id: wire.id };
+        this.renderAndShow();
+      });
+      return;
+    }
+
     const comp = this.state.findComponentAt(worldX, worldY);
     if (comp && comp.type !== 'text_note') {
       if (this.activeTarget?.kind === 'comp' && this.activeTarget.id === comp.id) {
@@ -39,23 +56,6 @@ export class HoverTooltip {
       if (key === this.pendingKey && moved < MOVE_RESET_PX) return;
       this.schedule(key, COMP_DWELL_MS, () => {
         this.activeTarget = { kind: 'comp', id: comp.id };
-        this.renderAndShow();
-      });
-      return;
-    }
-
-    const snap = this.state.latestTick;
-    const simActive = snap.status === 'running' || snap.status === 'paused';
-    const wire = simActive ? this.state.findWireAt(worldX, worldY, 8) : null;
-    if (wire) {
-      if (this.activeTarget?.kind === 'wire' && this.activeTarget.id === wire.id) {
-        this.positionBox();
-        return;
-      }
-      const key = `w:${wire.id}`;
-      if (key === this.pendingKey && moved < MOVE_RESET_PX) return;
-      this.schedule(key, WIRE_DWELL_MS, () => {
-        this.activeTarget = { kind: 'wire', id: wire.id };
         this.renderAndShow();
       });
       return;
@@ -163,7 +163,7 @@ export class HoverTooltip {
       rows.push(`Anma: <b>${num(p.ratedCurrent, 10)} A</b> • Eğri: <b>${esc(String(p.curve || 'B'))}</b> • Icn: <b>${num(p.icnKa, 6)} kA</b>`);
       if (simActive && snap.trippedDevices?.[c.id]) rows.push('<div class="tooltip-live" style="color:#f87171">Durum: ATTI (Sıfırlamak için tıklayın)</div>');
     } else if (c.type === 'thermal_relay') {
-      rows.push(`Ayar Akımı: <b>${num(p.nominalCurrent, 4.5)} A</b> • Sınıf: <b>Class ${esc(String(p.tripClass || '10A'))}</b>`);
+      rows.push(`Ayar Akımı: <b>${num(p.nominalCurrent, 4.8)} A</b> • Sınıf: <b>Class ${esc(String(p.tripClass || '10A'))}</b>`);
       if (simActive) rows.push(`<div class="tooltip-live">Sanal Isı: %${Math.round(snap.thermalHeat?.[c.id] ?? 0)}</div>`);
     } else if (c.type === 'ammeter' || c.type === 'voltmeter') {
       const val = simActive ? snap.meterValues?.[c.id] ?? 0 : 0;

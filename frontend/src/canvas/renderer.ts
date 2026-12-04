@@ -1,4 +1,9 @@
-import { computeCircuitBounds, drawExportGrid, type WorldBounds } from './export_bounds';
+import {
+  computeCircuitBounds,
+  drawExportGrid,
+  drawExportWatermark,
+  type WorldBounds,
+} from './export_bounds';
 import {
   drawActiveWire,
   drawCurrentDots,
@@ -8,7 +13,8 @@ import {
   drawMarqueeRect,
   drawWires,
 } from './renderer_effects';
-import { getCompBounds, type CanvasState } from './state';
+import { type CanvasState } from './state';
+import { getCompBodyRect } from './state_helpers';
 import { drawComponentSymbol, type LinkedTimerInfo } from './symbols';
 import type { Viewport } from './viewport';
 
@@ -101,6 +107,7 @@ export class CanvasRenderer {
     offCtx.setTransform(scale, 0, 0, scale, -bounds.minX * scale, -bounds.minY * scale);
     this.renderWorld(offCtx, isLight, performance.now(), false, bounds, scale);
     offCtx.restore();
+    drawExportWatermark(offCtx, pixelW, pixelH, scale, isLight);
 
     const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
     return { dataUrl: off.toDataURL(mime, 0.96), width: pixelW, height: pixelH };
@@ -239,12 +246,12 @@ export class CanvasRenderer {
       }
 
       if (selected) {
-        const { halfW, halfH } = getCompBounds(comp);
+        const b = getCompBodyRect(comp);
         ctx.save();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([4, 3]);
-        ctx.strokeRect(comp.x - halfW - 2, comp.y - halfH - 2, halfW * 2 + 4, halfH * 2 + 4);
+        ctx.strokeRect(b.minX - 2, b.minY - 2, b.maxX - b.minX + 4, b.maxY - b.minY + 4);
         ctx.restore();
       }
 

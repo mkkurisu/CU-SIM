@@ -1,4 +1,4 @@
-import type { Component } from '../types/circuit';
+import type { Component, PinnedSliderEntry } from '../types/circuit';
 
 export interface SliderParamDef {
   key: string;
@@ -27,7 +27,7 @@ export function getSliderDefs(comp: Component): SliderParamDef[] {
           step: 1,
           fromProp: (v) => Math.round(Math.min(1, Math.max(0, v)) * 100),
           toProp: (v) => Math.min(100, Math.max(0, v)) / 100,
-          format: (v) => `%${Math.round(v)}`,
+          format: (v) => `%${formatNum(v, 1)}`,
         },
       ];
     case 'resistor': {
@@ -45,7 +45,7 @@ export function getSliderDefs(comp: Component): SliderParamDef[] {
           step,
           fromProp: (v) => v,
           toProp: (v) => v,
-          format: (v) => (v >= 1000 ? `${(v / 1000).toFixed(2)} kΩ` : `${Number(v.toFixed(1))} Ω`),
+          format: (v) => (v >= 1000 ? `${formatNum(v / 1000, 3)} kΩ` : `${formatNum(v, 2)} Ω`),
         },
       ];
     }
@@ -63,7 +63,7 @@ export function getSliderDefs(comp: Component): SliderParamDef[] {
           step: 1,
           fromProp: (v) => v,
           toProp: (v) => v,
-          format: (v) => `${Math.round(v)} V`,
+          format: (v) => `${formatNum(v, 2)} V`,
         },
         {
           key: 'frequency',
@@ -74,7 +74,7 @@ export function getSliderDefs(comp: Component): SliderParamDef[] {
           step: 1,
           fromProp: (v) => v,
           toProp: (v) => v,
-          format: (v) => `${Math.round(v)} Hz`,
+          format: (v) => `${formatNum(v, 2)} Hz`,
         },
       ];
     case 'timer_coil':
@@ -89,7 +89,7 @@ export function getSliderDefs(comp: Component): SliderParamDef[] {
           step: 0.2,
           fromProp: (v) => v,
           toProp: (v) => v,
-          format: (v) => `${v.toFixed(1)} sn`,
+          format: (v) => `${formatNum(v, 2)} sn`,
         },
       ];
     default:
@@ -97,45 +97,35 @@ export function getSliderDefs(comp: Component): SliderParamDef[] {
   }
 }
 
-export function getPinnedSliderKeys(comp: Component): string[] {
+export function getPinnedSliderEntries(comp: Component): PinnedSliderEntry[] {
   const raw = comp.props?.sliders;
   if (!Array.isArray(raw)) return [];
-  const allowed = new Set(getSliderDefs(comp).map((d) => d.key));
-  return raw.filter((k): k is string => typeof k === 'string' && allowed.has(k));
-}
+  const defs = new Map(getSliderDefs(comp).map((d) => [d.key, d]));
+  const out: PinnedSliderEntry[] = [];
+  const seen = new Set<string>();
 
-export function togglePinnedSlider(comp: Component, key: string): boolean {
-  if (!comp.props) comp.props = {};
-  const list = getPinnedSliderKeys(comp);
-  const idx = list.indexOf(key);
-  if (idx >= 0) {
-    list.splice(idx, 1);
-    comp.props.sliders = list;
-    return false;
+  for (const item of raw) {
+    if (typeof item === 'string' && defs.has(item) && !seen.has(item)) {
+      seen.add(item);
+      out.push({ key: item });
+    } else if (item && typeof item === 'object') {
+      const rec = item as Partial<PinnedSliderEntry>;
+      if (typeof rec.key === 'string' && defs.has(rec.key) && !seen.has(rec.key)) {
+        seen.add(rec.key);
+        out.push({
+          key: rec.key,
+          min: typeof rec.min === 'number' && Number.isFinite(rec.min) ? rec.min : undefined,
+          max: typeof rec.max === 'number' && Number.isFinite(rec.max) ? rec.max : undefined,
+        });
+      }
+    }
   }
-  list.push(key);
-  comp.props.sliders = list;
-  return true;
+  return out;
 }
 
-export function renderPropertiesSliderControls(comp: Component): string {
-  const defs = getSliderDefs(comp);
-  if (defs.length === 0) return '';
-  const pinned = new Set(getPinnedSliderKeys(comp));
-  return `
-    <div class="props-slider-section">
-      <div class="props-slider-title">Canlı Sürgü Kontrolü</div>
-      <div class="props-slider-btns">
-        ${defs
-          .map((d) => {
-            const on = pinned.has(d.key);
-            return `<button type="button" class="props-slider-btn ${on ? 'pinned' : ''}" data-slider-key="${d.key}">
-              ${on ? `Sürgüden Kaldır (${esc(d.title)})` : `Sürgülere Ekle (${esc(d.title)})`}
-            </button>`;
-          })
-          .join('')}
-      </div>
-    </div>`;
+export function removePinnedSlider(comp: Component, key: string): void {
+  if (!comp.props) return;
+  comp.props.sliders = getPinnedSliderEntries(comp).filter((e) => e.key !== key);
 }
 
 export function renderSlidersTab(
@@ -150,14 +140,29 @@ export function renderSlidersTab(
 
   let count = 0;
   for (const comp of components) {
-    const defs = getSliderDefs(comp);
-    const pinned = new Set(getPinnedSliderKeys(comp));
-    for (const def of defs) {
-      if (!pinned.has(def.key)) continue;
+    const defs = new Map(getSliderDefs(comp).map((d) => [d.key, d]));
+    const entries = getPinnedSliderEntries(comp);
+    for (const entry of entries) {
+      const def = defs.get(entry.key);
+      if (!def) continue;
       count++;
-      const fallback = def.key === 'loadRatio' ? 1.0 : def.key === 'voltageRms' ? 220 : def.key === 'frequency' ? 50 : def.key === 'delaySec' ? 3 : 1000;
+      const min = entry.min ?? def.min;
+      const max = entry.max !== undefined && entry.max > min ? entry.max : Math.max(min + 1, def.max);
+      const normalStep = roundSmartStep((max - min) / 100);
+      const fineStep = +(normalStep / 10).toPrecision(4);
+
+      const fallback =
+        def.key === 'loadRatio'
+          ? 1.0
+          : def.key === 'voltageRms'
+          ? 220
+          : def.key === 'frequency'
+          ? 50
+          : def.key === 'delaySec'
+          ? 3
+          : 1000;
       const curRaw = numProp(comp.props?.[def.key], fallback);
-      const uiVal = Math.min(def.max, Math.max(def.min, def.fromProp(curRaw)));
+      let uiVal = Math.min(max, Math.max(min, def.fromProp(curRaw)));
 
       const card = document.createElement('div');
       card.className = 'slider-card';
@@ -169,15 +174,40 @@ export function renderSlidersTab(
             <button type="button" class="slider-remove" title="Sürgüden Kaldır">×</button>
           </div>
         </div>
-        <input class="slider-range" type="range" min="${def.min}" max="${def.max}" step="${def.step}" value="${uiVal}" />
+        <input class="slider-range" type="range" min="${min}" max="${max}" step="${fineStep}" value="${uiVal}" />
+        <div class="slider-bounds"><span>${formatNum(min, 2)}</span><span>${formatNum(max, 2)} ${esc(def.unit)}</span></div>
       `;
+
       const valEl = card.querySelector('.slider-val') as HTMLElement;
       const rangeEl = card.querySelector('.slider-range') as HTMLInputElement;
+
+      const applyVal = (next: number) => {
+        const clamped = Math.min(max, Math.max(min, next));
+        uiVal = Math.round(clamped / fineStep) * fineStep;
+        uiVal = Math.min(max, Math.max(min, +uiVal.toPrecision(6)));
+        rangeEl.value = String(uiVal);
+        valEl.textContent = def.format(uiVal);
+        onLiveChange(comp.id, def.key, def.toProp(uiVal));
+      };
+
       rangeEl.addEventListener('input', () => {
-        const num = parseFloat(rangeEl.value);
-        valEl.textContent = def.format(num);
-        onLiveChange(comp.id, def.key, def.toProp(num));
+        uiVal = parseFloat(rangeEl.value);
+        valEl.textContent = def.format(uiVal);
+        onLiveChange(comp.id, def.key, def.toProp(uiVal));
       });
+
+      card.addEventListener(
+        'wheel',
+        (e: WheelEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const dir = e.deltaY < 0 ? 1 : -1;
+          const step = e.shiftKey ? fineStep : normalStep;
+          applyVal(uiVal + dir * step);
+        },
+        { passive: false }
+      );
+
       card.querySelector('.slider-remove')?.addEventListener('click', () => {
         onRemove(comp.id, def.key);
       });
@@ -187,8 +217,20 @@ export function renderSlidersTab(
 
   if (count === 0) {
     list.innerHTML =
-      '<div class="palette-empty">Henüz sürgü eklenmedi.<br/><br/>Bir elemana <b>Sağ Tık</b> yapıp <b>"Sürgülere Ekle"</b> butonunu kullanın.</div>';
+      '<div class="palette-empty">Henüz sürgü eklenmedi.<br/><br/>Bir elemana <b>Sağ Tık</b> yapıp <b>"Sürgü Ekle"</b> seçeneğini kullanın.</div>';
   }
+}
+
+function roundSmartStep(raw: number): number {
+  if (!Number.isFinite(raw) || raw <= 0) return 0.1;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw / mag;
+  const nice = norm < 1.5 ? 1 : norm < 3.5 ? 2 : norm < 7.5 ? 5 : 10;
+  return +(nice * mag).toPrecision(4);
+}
+
+function formatNum(v: number, maxDec: number): string {
+  return Number(v.toFixed(maxDec)).toString();
 }
 
 function numProp(raw: unknown, fallback: number): number {

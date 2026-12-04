@@ -90,11 +90,6 @@ func (e *ElectroState) Step(
 		return e.buildResult(p, inputs, topo, BranchCurrentResult{}, map[string]int{}, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
 	}
 
-	if probeFault := validateScopeProbes(p, topo); probeFault != nil {
-		topo.ShortCircuit = probeFault
-		return e.buildResult(p, inputs, topo, BranchCurrentResult{}, map[string]int{}, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
-	}
-
 	needReEval := false
 	if dt > 0 && advanceTimerEntries(p, e.Timers, poweredTimerMap(p, topo), dt) {
 		needReEval = true

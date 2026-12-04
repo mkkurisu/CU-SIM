@@ -222,25 +222,3 @@ export function drawTextNote(
   }
   ctx.restore();
 }
-
-export function drawScopeProbe(
-  ctx: CanvasRenderingContext2D,
-  isGnd: boolean,
-  label: string,
-  rot: number
-): void {
-  const col = isGnd ? '#94a3b8' : '#38bdf8';
-  ctx.save();
-  ctx.strokeStyle = col;
-  ctx.fillStyle = isGnd ? '#1e293b' : '#0c4a6e';
-  ctx.beginPath();
-  ctx.moveTo(0, 20);
-  ctx.lineTo(0, 4);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, -6, 11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  drawUprightText(ctx, label, 0, -6, rot, '700 9.5px Consolas, monospace', col);
-  ctx.restore();
-}

@@ -1,32 +1,43 @@
 import './styles/main.css';
-import { CanvasInteraction } from './canvas/interaction';
-import { CanvasRenderer } from './canvas/renderer';
-import { CanvasState } from './canvas/state';
-import { Viewport } from './canvas/viewport';
+import './styles/ui_faz235.css';
 import { api } from './services/api';
 import { audioEngine } from './services/audio';
-import type { AppSettings, ModuleId, Project, TickSnapshot } from './types/circuit';
-import { renderLauncher } from './ui/launcher';
-import { OscilloscopePanel } from './ui/oscilloscope';
-import { renderPlcPlaceholder } from './ui/plc_placeholder';
+import { loadSettings, saveSettings } from './services/settings_store';
+import type { AppSettings, ModuleId, TickSnapshot } from './types/circuit';
+import { closeContextMenu } from './ui/context_menu';
 import { showConfirmDialog } from './ui/dialogs';
-import { openPropertiesPopup } from './ui/properties';
-import { Sidebar } from './ui/sidebar';
-import { SimBar } from './ui/simbar';
-import { togglePinnedSlider } from './ui/sliders';
-import { HoverTooltip } from './ui/tooltip';
+import { renderLauncher } from './ui/launcher';
+import { MenuBar } from './ui/menubar';
+import { renderPlcPlaceholder } from './ui/plc_placeholder';
+import { openSettingsModal } from './ui/settings_modal';
+import { TabBar } from './ui/tabbar';
+import {
+  createTabSession,
+  nextTabTitle,
+  titleFromPath,
+  type TabSession,
+} from './workspace/tab_session';
+import { mountCircuitWorkspace, type WorkspaceMountHandle } from './workspace/workspace_mount';
 
 const appRoot = document.getElementById('app') as HTMLElement;
 
-let activeCleanup: (() => void) | null = null;
-let savedSettings: AppSettings = {
-  standard: 'ANSI',
-  language: 'tr',
-  theme: 'dark',
-  accent: '#38bdf8',
-  showCurrentFlow: false,
-  muted: false,
-};
+appRoot.innerHTML = `
+  <div class="app-shell">
+    <header class="menubar" id="menubar"></header>
+    <nav class="tabbar" id="tabbar"></nav>
+    <div class="app-stage" id="app-stage"></div>
+  </div>
+`;
+
+const menubarEl = document.getElementById('menubar') as HTMLElement;
+const tabbarEl = document.getElementById('tabbar') as HTMLElement;
+const stageEl = document.getElementById('app-stage') as HTMLElement;
+
+let settings: AppSettings = loadSettings();
+const sessions: TabSession[] = [];
+let activeTabId = 'start';
+let activeMount: WorkspaceMountHandle | null = null;
+let tabCounter = 1;
 
 function applyThemeAndAccent(s: AppSettings): void {
   document.documentElement.dataset.theme = s.theme;
@@ -34,254 +45,241 @@ function applyThemeAndAccent(s: AppSettings): void {
   document.documentElement.style.setProperty('--accent-strong', s.accent);
 }
 
-function showLauncher(): void {
+applyThemeAndAccent(settings);
+audioEngine.setMuted(settings.muted);
+void api.setLowSystemOptimization(settings.lowSystemOptimization);
+
+const getActiveSession = (): TabSession | null =>
+  sessions.find((s) => s.id === activeTabId) ?? null;
+
+const refreshTabBar = () => {
+  tabbar.update(
+    activeTabId,
+    sessions.map((s) => ({
+      id: s.id,
+      title: s.title,
+      dirty: s.state.isDirty,
+      running: s.lastSnapshot.status === 'running',
+    })),
+    settings.language
+  );
+};
+
+const updateSettings = (next: AppSettings) => {
+  const optChanged = next.lowSystemOptimization !== settings.lowSystemOptimization;
+  settings = { ...next };
+  saveSettings(settings);
+  applyThemeAndAccent(settings);
+  audioEngine.setMuted(settings.muted);
+  if (optChanged) {
+    void api.setLowSystemOptimization(settings.lowSystemOptimization);
+  }
+  menubar.setSettings(settings);
+  activeMount?.applySettings(settings);
+  refreshTabBar();
+};
+
+const unmountStage = () => {
+  closeContextMenu();
   audioEngine.stopImmediate();
-  if (activeCleanup) {
-    activeCleanup();
-    activeCleanup = null;
+  if (activeMount) {
+    activeMount.destroy();
+    activeMount = null;
   }
-  applyThemeAndAccent(savedSettings);
-  renderLauncher(appRoot, async (moduleId) => {
-    const project = await api.openModule(moduleId);
-    showWorkspace(moduleId, project);
-  });
-}
+};
 
-function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
-  if (activeCleanup) {
-    activeCleanup();
-    activeCleanup = null;
-  }
+const switchToTab = async (tabId: string) => {
+  if (tabId === activeTabId && (tabId === 'start' || activeMount)) return;
+  unmountStage();
+  activeTabId = tabId;
 
-  if (moduleId === 'plc') {
-    applyThemeAndAccent(savedSettings);
-    renderPlcPlaceholder(appRoot, async () => {
-      await api.setLauncherMode();
-      showLauncher();
-    });
+  if (tabId === 'start') {
+    await api.activateTab('');
+    menubar.setCircuitActive(false);
+    renderLauncher(stageEl, (mod) => { void openNewModuleTab(mod); });
+    refreshTabBar();
     return;
   }
 
-  appRoot.innerHTML = `
-    <div class="workspace-root">
-      <header class="simbar" id="simbar"></header>
-      <div class="workspace-body">
-        <aside class="sidebar" id="sidebar"></aside>
-        <div class="canvas-column">
-          <section class="canvas-host" id="canvas-host">
-            <button class="sidebar-expand-btn" id="btn-expand" title="Paneli Göster" hidden>»</button>
-            <div class="short-circuit-banner" id="short-banner" hidden></div>
-            <canvas id="circuit-canvas"></canvas>
-          </section>
-          <section class="scope-drawer" id="scope-drawer"></section>
-        </div>
-      </div>
-    </div>
-  `;
-
-  const simbarEl = document.getElementById('simbar') as HTMLElement;
-  const sidebarEl = document.getElementById('sidebar') as HTMLElement;
-  const expandBtn = document.getElementById('btn-expand') as HTMLButtonElement;
-  const shortBannerEl = document.getElementById('short-banner') as HTMLElement;
-  const canvasHostEl = document.getElementById('canvas-host') as HTMLElement;
-  const canvasEl = document.getElementById('circuit-canvas') as HTMLCanvasElement;
-  const scopeEl = document.getElementById('scope-drawer') as HTMLElement;
-
-  const viewport = new Viewport();
-  viewport.loadState(initialProject.viewport);
-  const state = new CanvasState(initialProject);
-  savedSettings.standard = state.symbolStandard;
-  state.settings = { ...savedSettings };
-  applyThemeAndAccent(state.settings);
-
-  const renderer = new CanvasRenderer(canvasEl, viewport, state);
-  const scopePanel = new OscilloscopePanel(scopeEl, () => renderer.resizeNow());
-  audioEngine.setMuted(state.settings.muted);
-  audioEngine.setBuzzerActive(false);
-  const tooltip = new HoverTooltip(canvasHostEl, state);
-
-  const size = renderer.getSize();
-  if (viewport.offsetX === 0 && viewport.offsetY === 0) {
-    viewport.reset(size.width, size.height);
-    state.project.viewport = viewport.toState();
+  const session = getActiveSession();
+  if (!session) {
+    await switchToTab('start');
+    return;
   }
 
-  let simbar: SimBar;
-  const applySnapshot = (snap: TickSnapshot) => {
-    state.latestTick = snap;
-    simbar.updateSnapshot(snap);
-    scopePanel.update(state.project.components, snap);
-    const buzzOn =
-      snap.status === 'running' &&
-      state.project.components.some((c) => c.type === 'buzzer' && Boolean(snap.componentStates?.[c.id]));
-    audioEngine.setBuzzerActive(buzzOn);
-    tooltip.updateLive();
-    if (snap.shortCircuit && snap.shortCircuit.active) {
-      shortBannerEl.textContent = `⚠ ${snap.shortCircuit.message}`;
-      shortBannerEl.hidden = false;
-    } else {
-      shortBannerEl.hidden = true;
-    }
-  };
+  if (session.moduleId === 'plc') {
+    await api.activateTab('');
+    menubar.setCircuitActive(false);
+    renderPlcPlaceholder(stageEl, () => { void switchToTab('start'); });
+    refreshTabBar();
+    return;
+  }
 
-  const markDirty = () => {
-    if (!state.isDirty) { state.isDirty = true; void api.setDirty(true); }
-  };
+  const snap = await api.activateTab(session.id);
+  mountSession(session, snap);
+};
 
-  let sidebar: Sidebar;
-  const syncToBackend = (dirty = true) => {
-    if (dirty) markDirty();
-    sidebar?.refreshSliders();
-    void api.syncProject(state.project).then(applySnapshot);
-  };
-
-  const interaction = new CanvasInteraction(canvasEl, viewport, state, {
-    onChange: () => syncToBackend(true),
-    onViewportChange: () => syncToBackend(false),
-    onToolChange: () => simbar.setTool(state.tool),
-    onComponentInput: (id, active) => { void api.setComponentInput(id, active).then(applySnapshot); },
-    onSwitchPosition: (id, pos) => { void api.setSwitchPosition(id, pos).then(applySnapshot); },
-    onResetDevice: (id) => { void api.resetDevice(id).then(applySnapshot); },
-    onHoverMove: (cx, cy, wx, wy) => tooltip.handlePointerMove(cx, cy, wx, wy),
-    onHoverClear: () => tooltip.hide(),
-    onEditComponent: (comp, cx, cy) => {
-      openPropertiesPopup(comp, cx, cy, state.symbolStandard, state.project.components, (updated) => {
-        comp.label = updated.label;
-        comp.props = updated.props;
-        syncToBackend(true);
-      }, undefined, () => { markDirty(); sidebar.refreshSliders(); });
-    },
-    onPlaceText: (comp, cx, cy) => {
-      openPropertiesPopup(
-        comp,
-        cx,
-        cy,
-        state.symbolStandard,
-        state.project.components,
-        (updated) => {
-          comp.label = updated.label;
-          comp.props = updated.props;
-          syncToBackend(true);
-        },
-        () => {
-          state.project.components = state.project.components.filter((c) => c.id !== comp.id);
-          state.clearSelection();
-        }
-      );
+const mountSession = (session: TabSession, snap: TickSnapshot) => {
+  menubar.setCircuitActive(true, snap.speed || 1, session.state.tool);
+  activeMount = mountCircuitWorkspace(stageEl, session, {
+    onDirtyChange: refreshTabBar,
+    onToolChange: (tool) => menubar.setTool(tool),
+    onSnapshot: (s) => {
+      menubar.updateSnapshot(s);
+      refreshTabBar();
     },
   });
+  activeMount.applySnapshot(snap);
+  refreshTabBar();
+};
 
-  sidebar = new Sidebar(sidebarEl, expandBtn, moduleId, state.settings, {
-    onQuickAdd: (item) => {
-      if (state.latestTick.status === 'running') return;
-      const hostSize = renderer.getSize();
-      const center = viewport.screenToWorld(hostSize.width / 2, hostSize.height / 2);
-      const snapped = viewport.snapPoint(center.x, center.y);
-      state.addComponent(item, snapped.x, snapped.y);
-      syncToBackend(true);
-    },
-    onSettingsChange: (next) => {
-      savedSettings = { ...next };
-      state.settings = { ...next };
-      state.symbolStandard = next.standard;
-      state.project.meta.symbolStandard = next.standard;
-      applyThemeAndAccent(next);
-      audioEngine.setMuted(next.muted);
-      simbar.setLanguage(next.language);
-      simbar.updateSnapshot(state.latestTick);
-      syncToBackend(false);
-    },
-    onCollapseChange: () => { requestAnimationFrame(() => renderer.resizeNow()); },
-    getComponents: () => state.project.components,
-    onSliderChange: (compId, key, val) => {
-      const comp = state.project.components.find((c) => c.id === compId);
-      if (comp) { if (!comp.props) comp.props = {}; comp.props[key] = val; }
-      markDirty();
-      void api.updateComponentProp(compId, key, val).then(applySnapshot);
-    },
-    onSliderRemove: (compId, key) => {
-      const comp = state.project.components.find((c) => c.id === compId);
-      if (comp) { togglePinnedSlider(comp, key); syncToBackend(true); }
-    },
-  });
+const openNewModuleTab = async (moduleId: ModuleId) => {
+  unmountStage();
+  const id = `tab_${Date.now().toString(36)}_${tabCounter++}`;
+  const title = nextTabTitle(moduleId, sessions);
+  const project = await api.openTab(id, moduleId);
+  project.meta.symbolStandard = settings.standard;
+  const session = createTabSession(id, title, moduleId, project, settings);
+  sessions.push(session);
+  activeTabId = id;
 
-  simbar = new SimBar(simbarEl, moduleId, {
-    onBackToLauncher: async () => {
-      if (state.isDirty) {
-        const confirmed = await showConfirmDialog(
-          'Kaydedilmemiş Değişiklikler',
-          'Kaydedilmemiş değişiklikleriniz var, çıkmak istediğinize emin misiniz?'
-        );
-        if (!confirmed) return;
-      }
-      audioEngine.stopImmediate();
-      state.isDirty = false;
-      await api.setDirty(false);
-      await api.setLauncherMode();
-      showLauncher();
-    },
-    onToolSelect: (tool) => {
-      state.tool = tool;
-      state.wireStart = null;
-      simbar.setTool(tool);
-    },
-    onStart: async () => {
-      state.clearSelection();
-      state.wireStart = null;
-      state.marqueeRect = null;
-      applySnapshot(await api.simStart());
-    },
-    onPause: async () => { audioEngine.stopImmediate(); applySnapshot(await api.simPause()); },
-    onStep: async () => applySnapshot(await api.simStep()),
-    onReset: async () => { audioEngine.stopImmediate(); applySnapshot(await api.simReset()); },
-    onSpeedChange: async (s) => applySnapshot(await api.simSetSpeed(s)),
-    onRotate: () => {
-      if (state.latestTick.status !== 'running' && state.rotateSelected()) syncToBackend(true);
-    },
-    onDelete: () => {
-      if (state.latestTick.status !== 'running' && state.deleteSelected()) syncToBackend(true);
-    },
-    onSave: async () => {
-      const savedPath = await api.saveProject(state.project);
-      if (savedPath) {
-        state.isDirty = false;
-        await api.setDirty(false);
-      }
-    },
-    onLoad: async () => {
-      const loaded = await api.loadProject();
-      if (!loaded) return;
-      state.setProject(loaded);
-      await api.setDirty(false);
-      viewport.loadState(loaded.viewport);
-      savedSettings.standard = state.symbolStandard;
-      state.settings.standard = state.symbolStandard;
-      sidebar.setSettings(state.settings);
-      sidebar.refreshSliders();
-      applySnapshot(await api.simGetSnapshot());
-    },
-    onExport: async (format) => {
-      const captureFmt = format === 'png' ? 'png' : 'jpg';
-      const shot = renderer.captureExportImage(captureFmt);
-      await api.exportCanvas(format, shot.dataUrl, shot.width, shot.height);
-    },
-  });
+  if (moduleId === 'plc') {
+    menubar.setCircuitActive(false);
+    renderPlcPlaceholder(stageEl, () => { void switchToTab('start'); });
+    refreshTabBar();
+    return;
+  }
 
-  simbar.setLanguage(state.settings.language);
+  const snap = await api.syncProject(id, session.state.project);
+  mountSession(session, snap);
+};
 
-  const unsubTick = api.onSimTick(applySnapshot);
-  renderer.start();
-  requestAnimationFrame(() => renderer.resizeNow());
-  void api.simGetSnapshot().then(applySnapshot);
+const handleOpenFile = async () => {
+  const loaded = await api.loadProject();
+  if (!loaded) return;
 
-  activeCleanup = () => {
-    unsubTick();
+  unmountStage();
+  const mod = (loaded.project.meta?.module as ModuleId) || 'electromechanical';
+  const id = `tab_${Date.now().toString(36)}_${tabCounter++}`;
+  const title = titleFromPath(loaded.path, loaded.project.meta?.name || nextTabTitle(mod, sessions));
+  const session = createTabSession(id, title, mod, loaded.project, settings, loaded.path);
+  sessions.push(session);
+  activeTabId = id;
+
+  const snap = await api.openLoadedTab(id, session.state.project);
+  mountSession(session, snap);
+};
+
+const handleSaveFile = async (saveAs: boolean) => {
+  const session = getActiveSession();
+  if (!session || session.moduleId === 'plc') return;
+  const savedPath = await api.saveProject(session.id, session.state.project, session.filePath, saveAs);
+  if (!savedPath) return;
+  session.filePath = savedPath;
+  session.title = titleFromPath(savedPath, session.title);
+  session.state.isDirty = false;
+  await api.setTabDirty(session.id, false);
+  refreshTabBar();
+};
+
+const handleCloseTab = async (tabId: string) => {
+  const idx = sessions.findIndex((s) => s.id === tabId);
+  if (idx < 0) return;
+  const session = sessions[idx];
+  if (session.state.isDirty) {
+    const ok = await showConfirmDialog(
+      'Kaydedilmemiş Değişiklikler',
+      `"${session.title}" sekmesinde kaydedilmemiş değişiklikler var. Kapatmak istediğinize emin misiniz?`
+    );
+    if (!ok) return;
+  }
+  await api.closeTab(tabId);
+  sessions.splice(idx, 1);
+
+  if (activeTabId === tabId) {
+    const next = sessions[idx] ?? sessions[idx - 1];
+    await switchToTab(next ? next.id : 'start');
+  } else {
+    refreshTabBar();
+  }
+};
+
+const menubar = new MenuBar(menubarEl, settings, {
+  onOpenFile: () => { void handleOpenFile(); },
+  onSaveFile: () => { void handleSaveFile(false); },
+  onSaveAsFile: () => { void handleSaveFile(true); },
+  onExport: async (fmt) => {
+    if (!activeMount) return;
+    const shot = activeMount.captureExport(fmt === 'png' ? 'png' : 'jpg');
+    await api.exportCanvas(fmt, shot.dataUrl, shot.width, shot.height);
+  },
+  onToolSelect: (tool) => {
+    activeMount?.setTool(tool);
+    menubar.setTool(tool);
+  },
+  onStart: async () => {
+    const s = getActiveSession();
+    if (!s || !activeMount) return;
+    s.state.clearSelection();
+    s.state.wireStart = null;
+    s.state.marqueeRect = null;
+    s.state.clearClipboard();
+    activeMount.applySnapshot(await api.simStart(s.id));
+  },
+  onPause: async () => {
+    const s = getActiveSession();
+    if (!s || !activeMount) return;
     audioEngine.stopImmediate();
-    tooltip.destroy();
-    simbar.destroy();
-    interaction.destroy();
-    renderer.destroy();
-  };
-}
+    s.state.clearClipboard();
+    activeMount.applySnapshot(await api.simPause(s.id));
+  },
+  onStep: async () => {
+    const s = getActiveSession();
+    if (!s || !activeMount) return;
+    activeMount.applySnapshot(await api.simStep(s.id));
+  },
+  onReset: async () => {
+    const s = getActiveSession();
+    if (!s || !activeMount) return;
+    audioEngine.stopImmediate();
+    s.state.clearClipboard();
+    activeMount.applySnapshot(await api.simReset(s.id));
+  },
+  onSpeedChange: async (spd) => {
+    const s = getActiveSession();
+    if (!s || !activeMount) return;
+    activeMount.applySnapshot(await api.simSetSpeed(s.id, spd));
+  },
+  onToggleCurrentFlow: () => {
+    updateSettings({ ...settings, showCurrentFlow: !settings.showCurrentFlow });
+  },
+  onToggleMute: () => {
+    updateSettings({ ...settings, muted: !settings.muted });
+  },
+  onOpenSettings: () => {
+    openSettingsModal(settings, updateSettings);
+  },
+});
 
-showLauncher();
+const tabbar = new TabBar(tabbarEl, settings.language, {
+  onSelectTab: (id) => { void switchToTab(id); },
+  onCloseTab: (id) => { void handleCloseTab(id); },
+  onNewModule: (mod) => { void openNewModuleTab(mod); },
+});
+
+api.onSimTick((snap) => {
+  if (!snap.tabId) return;
+  const target = sessions.find((s) => s.id === snap.tabId);
+  if (target) {
+    const statusChanged = target.lastSnapshot.status !== snap.status;
+    target.lastSnapshot = snap;
+    if (statusChanged) refreshTabBar();
+  }
+  // Strictly apply live ticks & buzzer audio only for the currently active tab.
+  if (snap.tabId === activeTabId && activeMount) {
+    activeMount.applySnapshot(snap);
+  }
+});
+
+renderLauncher(stageEl, (mod) => { void openNewModuleTab(mod); });
+refreshTabBar();
