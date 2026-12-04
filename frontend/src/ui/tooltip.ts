@@ -140,7 +140,8 @@ export class HoverTooltip {
       const amp = num(p.nominalCurrent, 4.8);
       const cos = num(p.cosPhi, 0.83);
       const load = Math.round(num(p.loadRatio, 1.0) * 100);
-      rows.push(`Güç: <b>${kw} kW</b> • In: <b>${amp} A</b> • cos φ: <b>${cos}</b> • Yük: <b>%${load}</b>`);
+      const brakeTxt = p.hasBrake !== false ? 'Açık' : 'Kapalı';
+      rows.push(`Güç: <b>${kw} kW</b> • In: <b>${amp} A</b> • cos φ: <b>${cos}</b> • Yük: <b>%${load}</b> • Fren: <b>${brakeTxt}</b>`);
       const preset = findMotorPreset(p.presetId);
       const app = preset?.application || (typeof p.presetApplication === 'string' ? p.presetApplication : '');
       const note = preset?.protectionNote || (typeof p.protectionNote === 'string' ? p.protectionNote : '');

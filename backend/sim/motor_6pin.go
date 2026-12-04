@@ -68,7 +68,9 @@ func evalMotor6Pin(
 	st *MotorState,
 	pinTags []map[string]bool,
 	pinRoots []int,
-	scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, dt float64,
+	scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, targetV float64,
+	hasBrake bool,
+	dt float64,
 ) {
 	if len(pinTags) < 6 || len(pinRoots) < 6 {
 		st.Mode = ""
@@ -101,33 +103,33 @@ func evalMotor6Pin(
 	if starConnected && len(topPhases) == 3 {
 		st.Mode = "Y"
 		driveDir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
-		r := st.Speed / 100.0
+		r := math.Min(1.0, st.Speed/math.Max(1.0, targetV))
 		st.Current = (scaledIn * (cHedef + (kKalkis-cHedef)*(1.0-r*r*r)) * vFactor) / 3.0
 		accelRate := (100.0 / tKalkis) * (1.0 / 3.0) * math.Max(0.25, vFactor)
-		applyMotorDrive(st, driveDir, accelRate, tCoast, dt)
+		applyMotorDrive(st, driveDir, targetV, accelRate, tCoast, hasBrake, dt)
 		return
 	}
 
 	if deltaConnected {
 		st.Mode = "D"
 		driveDir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
-		r := st.Speed / 100.0
+		r := math.Min(1.0, st.Speed/math.Max(1.0, targetV))
 		st.Current = scaledIn * (cHedef + (kKalkis-cHedef)*(1.0-r*r*r)) * vFactor
 		accelRate := (100.0 / tKalkis) * math.Max(0.25, vFactor)
-		applyMotorDrive(st, driveDir, accelRate, tCoast, dt)
+		applyMotorDrive(st, driveDir, targetV, accelRate, tCoast, hasBrake, dt)
 		return
 	}
 
 	if starConnected && len(topPhases) == 2 {
 		st.Mode = "STALL"
-		applyMotorCoast(st, tCoast*0.5, dt)
+		applyMotorCoast(st, tCoast*0.5, hasBrake, dt)
 		st.Current = (scaledIn * 2.2 * vFactor) / 3.0
 		return
 	}
 
 	if len(topPhases) == 2 && len(botPhases) >= 2 {
 		st.Mode = "STALL"
-		applyMotorCoast(st, tCoast*0.5, dt)
+		applyMotorCoast(st, tCoast*0.5, hasBrake, dt)
 		st.Current = scaledIn * 2.2 * vFactor
 		return
 	}
@@ -142,6 +144,6 @@ func evalMotor6Pin(
 	}
 
 	st.Mode = ""
-	applyMotorCoast(st, tCoast, dt)
+	applyMotorCoast(st, tCoast, hasBrake, dt)
 	st.Current = 0
 }

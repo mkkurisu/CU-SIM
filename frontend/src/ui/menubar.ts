@@ -79,7 +79,9 @@ export class MenuBar {
         : snap.status === 'paused'
         ? l.statusPaused
         : snap.status === 'error'
-        ? l.statusError
+        ? snap.scenario?.faultActive && !snap.shortCircuit?.active
+          ? 'TESİS HATASI!'
+          : l.statusError
         : l.statusIdle;
     const dec = snap.speed < 1 ? 3 : 2;
     tel.textContent = `${statusLabel} | T:${snap.tick} | ${snap.simTime.toFixed(dec)}s`;

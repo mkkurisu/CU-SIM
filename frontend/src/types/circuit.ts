@@ -138,23 +138,34 @@ export type ScenarioType = 'elevator' | 'conveyor' | 'gate' | 'water_tank';
 export interface ScenarioConfig {
   type: ScenarioType;
   enabled: boolean;
+  pressEnabled: boolean;
+  useDrainPump: boolean;
   bindings: Record<string, string>;
 }
 
 export interface ScenarioSnapshot {
   type: ScenarioType;
   enabled: boolean;
+  pressEnabled: boolean;
+  useDrainPump: boolean;
   bindings: Record<string, string>;
   position: number;
+  pressPos: number;
   level: number;
   velocity: number;
   motor1Dir: number;
   motor1Speed: number;
+  motor2Dir: number;
   motor2Speed: number;
+  motor3Dir: number;
+  motor3Speed: number;
   obstacleActive: boolean;
   drainRate: number;
   lampOn: boolean;
   buzzerOn: boolean;
+  faultActive: boolean;
+  faultKind: string;
+  faultMessage: string;
   activeSensors: Record<string, boolean>;
   triggeredLabels: Record<string, boolean>;
 }

@@ -62,13 +62,7 @@ export function mountCircuitWorkspace(
 
   const { state, viewport } = session;
   const renderer = new CanvasRenderer(canvasEl, viewport, state);
-  const scopePanel = new OscilloscopePanel(
-    scopeEl,
-    () => renderer.resizeNow(),
-    session.scopeSegments,
-    session.scopeOpen,
-    session.scopeHeightPx
-  );
+  const scopePanel = new OscilloscopePanel(scopeEl, () => renderer.resizeNow(), session.scopeSegments, session.scopeOpen, session.scopeHeightPx);
   const tooltip = new HoverTooltip(canvasHostEl, state);
 
   const size = renderer.getSize();
@@ -86,7 +80,7 @@ export function mountCircuitWorkspace(
     session.lastSnapshot = snap;
     cb.onSnapshot(snap, prevStatus);
     scopePanel.update(state.project.components, state.project.wires, snap);
-    virtualPlant?.updateSnapshot(snap.scenario);
+    virtualPlant?.updateTick(snap);
 
     const buzzOn =
       snap.status === 'running' &&
@@ -243,18 +237,16 @@ export function mountCircuitWorkspace(
     },
   });
 
-  virtualPlant = new VirtualPlantPanel(
-    vpSlotEl,
-    vpOpenBtn,
-    { open: session.plantOpen, widthPx: session.plantWidthPx, scenario: session.plantScenario, bindings: session.plantBindings },
-    {
-      getComponents: () => state.project.components,
-      isLight: () => state.settings.theme === 'light',
-      onConfigure: (cfg) => { void api.configureScenario(session.id, cfg).then(applySnapshot); },
-      onAction: (act, val) => { void api.scenarioAction(session.id, act, val).then(applySnapshot); },
-      onLayoutChange: () => renderer.resizeNow(),
-    }
-  );
+  virtualPlant = new VirtualPlantPanel(vpSlotEl, vpOpenBtn, {
+    open: session.plantOpen, widthPx: session.plantWidthPx, scenario: session.plantScenario,
+    pressEnabled: session.plantPressEnabled, useDrainPump: session.plantUseDrainPump, bindings: session.plantBindings,
+  }, {
+    getComponents: () => state.project.components,
+    isLight: () => state.settings.theme === 'light',
+    onConfigure: (cfg) => { void api.configureScenario(session.id, cfg).then(applySnapshot); },
+    onAction: (act, val) => { void api.scenarioAction(session.id, act, val).then(applySnapshot); },
+    onLayoutChange: () => renderer.resizeNow(),
+  });
 
   renderer.start();
   requestAnimationFrame(() => renderer.resizeNow());
@@ -282,6 +274,8 @@ export function mountCircuitWorkspace(
       session.plantOpen = vp.open;
       session.plantWidthPx = vp.widthPx;
       session.plantScenario = vp.scenario;
+      session.plantPressEnabled = vp.pressEnabled;
+      session.plantUseDrainPump = vp.useDrainPump;
       session.plantBindings = vp.bindings;
       closeContextMenu();
       audioEngine.stopImmediate();

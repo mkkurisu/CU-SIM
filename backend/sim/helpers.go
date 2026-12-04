@@ -73,6 +73,17 @@ func propStr(c models.Component, key string, fallback string) string {
 	return fallback
 }
 
+func propBool(c models.Component, key string, fallback bool) bool {
+	if c.Props != nil {
+		if v, ok := c.Props[key]; ok {
+			if b, ok := v.(bool); ok {
+				return b
+			}
+		}
+	}
+	return fallback
+}
+
 func computeActiveWires(p models.Project, topo TopologyResult) map[string]int {
 	liveRoots := make(map[int]bool)
 	for _, c := range p.Components {

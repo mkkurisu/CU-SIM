@@ -171,7 +171,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   {
     type: 'motor_3ph', domain: 'electromechanical', category: 'active', modules: EM_ALL,
     title: '3~ Asenkron Motor', subtitle: 'U1 / V1 / W1 (2.2 kW)', defaultLabel: 'MO1',
-    defaultProps: { nominalCurrent: 4.8, powerKw: 2.2, cosPhi: 0.83, loadRatio: 1.0, presetId: 'light_medium' },
+    defaultProps: { nominalCurrent: 4.8, powerKw: 2.2, cosPhi: 0.83, loadRatio: 1.0, presetId: 'light_medium', hasBrake: true },
     pins: [
       { id: 'p1', name: 'U1', relX: -40, relY: -40 },
       { id: 'p2', name: 'V1', relX: -40, relY: 0 },
@@ -181,7 +181,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   {
     type: 'motor_3ph_6pin', domain: 'electromechanical', category: 'active', modules: EM_ALL,
     title: '3~ Asenkron Motor (6 Uçlu / Y-Δ)', subtitle: 'U1-V1-W1 / W2-U2-V2 (2.2 kW)', defaultLabel: 'MO1',
-    defaultProps: { nominalCurrent: 4.8, powerKw: 2.2, cosPhi: 0.83, loadRatio: 1.0, presetId: 'light_medium' },
+    defaultProps: { nominalCurrent: 4.8, powerKw: 2.2, cosPhi: 0.83, loadRatio: 1.0, presetId: 'light_medium', hasBrake: true },
     pins: [
       { id: 'p1', name: 'U1', relX: -40, relY: -60 },
       { id: 'p2', name: 'V1', relX: 0, relY: -60 },

@@ -25,25 +25,27 @@ type Controller struct {
 	simTime  float64
 	speed    float64
 	project  models.Project
-	inputs   map[string]bool
-	electro  *ElectroState
-	scenario *ScenarioEngine
-	lastStep ElectroStepResult
-	emitter  Emitter
-	lastEmit time.Time
-	stopCh   chan struct{}
-	doneCh   chan struct{}
+	inputs             map[string]bool
+	prevScenarioLimits map[string]bool
+	electro            *ElectroState
+	scenario           *ScenarioEngine
+	lastStep           ElectroStepResult
+	emitter            Emitter
+	lastEmit           time.Time
+	stopCh             chan struct{}
+	doneCh             chan struct{}
 }
 
 // NewController creates a simulation controller in idle state at 1x speed.
 func NewController(emitter Emitter) *Controller {
 	return &Controller{
-		status:   models.SimIdle,
-		speed:    1.0,
-		inputs:   make(map[string]bool),
-		electro:  NewElectroState(),
-		scenario: NewScenarioEngine(),
-		emitter:  emitter,
+		status:             models.SimIdle,
+		speed:              1.0,
+		inputs:             make(map[string]bool),
+		prevScenarioLimits: make(map[string]bool),
+		electro:            NewElectroState(),
+		scenario:           NewScenarioEngine(),
+		emitter:            emitter,
 	}
 }
 
@@ -73,11 +75,11 @@ func (c *Controller) SetProject(p models.Project) models.TickSnapshot {
 	c.mu.Lock()
 	c.project = p
 	c.analyzeLocked(0)
-	hasShort := c.hasShortLocked()
-	if !hasShort && c.status == models.SimError {
+	hasFault := c.hasFaultLocked()
+	if !hasFault && c.status == models.SimError {
 		c.status = models.SimIdle
 	}
-	shouldStop := hasShort && c.status == models.SimRunning
+	shouldStop := hasFault && c.status == models.SimRunning
 	if shouldStop {
 		c.status = models.SimError
 	}
@@ -96,7 +98,7 @@ func (c *Controller) SetComponentInput(id string, active bool) models.TickSnapsh
 	c.inputs[id] = active
 	c.analyzeLocked(0)
 	shouldStop := false
-	if c.hasShortLocked() && c.status == models.SimRunning {
+	if c.hasFaultLocked() && c.status == models.SimRunning {
 		c.status = models.SimError
 		shouldStop = true
 	}
@@ -115,7 +117,7 @@ func (c *Controller) SetSwitchPosition(id string, pos int) models.TickSnapshot {
 	c.electro.SwitchPositions[id] = pos
 	c.analyzeLocked(0)
 	shouldStop := false
-	if c.hasShortLocked() && c.status == models.SimRunning {
+	if c.hasFaultLocked() && c.status == models.SimRunning {
 		c.status = models.SimError
 		shouldStop = true
 	}
@@ -142,7 +144,7 @@ func (c *Controller) UpdateComponentProp(id string, key string, value float64) m
 	}
 	c.analyzeLocked(0)
 	shouldStop := false
-	if c.hasShortLocked() && c.status == models.SimRunning {
+	if c.hasFaultLocked() && c.status == models.SimRunning {
 		c.status = models.SimError
 		shouldStop = true
 	}
@@ -160,7 +162,7 @@ func (c *Controller) ResetDevice(id string) models.TickSnapshot {
 	c.mu.Lock()
 	c.electro.Protection.ResetDevice(c.project, id)
 	c.analyzeLocked(0)
-	if !c.hasShortLocked() && c.status == models.SimError {
+	if !c.hasFaultLocked() && c.status == models.SimError {
 		c.status = models.SimPaused
 	}
 	snap := c.snapshotLocked()
@@ -174,9 +176,19 @@ func (c *Controller) ConfigureScenario(cfg models.ScenarioConfig) models.TickSna
 	c.mu.Lock()
 	c.scenario.Configure(cfg)
 	c.analyzeLocked(0)
+	shouldStop := false
+	if c.hasFaultLocked() && c.status == models.SimRunning {
+		c.status = models.SimError
+		shouldStop = true
+	} else if !c.hasFaultLocked() && c.status == models.SimError {
+		c.status = models.SimPaused
+	}
 	snap := c.snapshotLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
+	if shouldStop {
+		c.stopLoop()
+	}
 	return snap
 }
 
@@ -185,6 +197,9 @@ func (c *Controller) ScenarioAction(action string, value float64) models.TickSna
 	c.mu.Lock()
 	c.scenario.ApplyAction(action, value)
 	c.analyzeLocked(0)
+	if action == "reset_box" && !c.hasFaultLocked() && c.status == models.SimError {
+		c.status = models.SimPaused
+	}
 	snap := c.snapshotLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
@@ -208,7 +223,7 @@ func (c *Controller) Start() models.TickSnapshot {
 	}
 	c.status = models.SimRunning
 	c.analyzeLocked(0)
-	if c.hasShortLocked() {
+	if c.hasFaultLocked() {
 		c.status = models.SimError
 		snap := c.snapshotLocked()
 		c.emitLocked(snap, true)
@@ -244,7 +259,7 @@ func (c *Controller) Step() models.TickSnapshot {
 	c.mu.Lock()
 	c.status = models.SimPaused
 	c.advanceTickLocked(baseDt * c.speed)
-	if c.hasShortLocked() {
+	if c.hasFaultLocked() {
 		c.status = models.SimError
 	}
 	snap := c.snapshotLocked()
@@ -261,6 +276,7 @@ func (c *Controller) Reset() models.TickSnapshot {
 	c.tick = 0
 	c.simTime = 0
 	c.inputs = make(map[string]bool)
+	c.prevScenarioLimits = make(map[string]bool)
 	c.electro.Reset()
 	c.scenario.ResetState()
 	c.analyzeLocked(0)

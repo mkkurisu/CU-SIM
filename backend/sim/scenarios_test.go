@@ -37,14 +37,14 @@ func testTwoPins(n1, n2 string) []models.Pin {
 	}
 }
 
-func buildMotorAndLimitProject(cw bool) models.Project {
+func buildMotorAndLimitProject(cw bool, ls2Mode string) models.Project {
 	p := models.NewEmptyProject("electromechanical")
 	p.Components = []models.Component{
 		{ID: "src", Type: "src_3ph", Label: "Q1", X: 100, Y: 0, Pins: testThreePhasePins()},
 		{ID: "n1", Type: "src_n", Label: "N", X: 600, Y: 200, Pins: []models.Pin{{ID: "p1", Name: "N", RelX: 20, RelY: 0}}},
 		{ID: "m1", Type: "motor_3ph", Label: "MO1", X: 240, Y: 100, Props: map[string]any{"nominalCurrent": 4.8, "powerKw": 2.2, "cosPhi": 0.83, "loadRatio": 0.5}, Pins: testMotorPins()},
 		{ID: "ls1", Type: "limit_switch", Label: "LS1", X: 100, Y: 300, Pins: testLimitPins()},
-		{ID: "ls2", Type: "limit_switch", Label: "LS2", X: 300, Y: 300, Pins: testLimitPins()},
+		{ID: "ls2", Type: "limit_switch", Label: "LS2", X: 300, Y: 300, Props: map[string]any{"actuationMode": ls2Mode}, Pins: testLimitPins()},
 		{ID: "ls3", Type: "limit_switch", Label: "LS3", X: 100, Y: 420, Pins: testLimitPins()},
 		{ID: "lamp_nc", Type: "signal_lamp", Label: "H_NC", X: 460, Y: 280, Pins: testTwoPins("X1", "X2")},
 		{ID: "lamp_no", Type: "signal_lamp", Label: "H_NO", X: 460, Y: 320, Pins: testTwoPins("X1", "X2")},
@@ -54,137 +54,149 @@ func buildMotorAndLimitProject(cw bool) models.Project {
 		vTarget, wTarget = 140.0, 100.0
 	}
 	p.Wires = []models.Wire{
-		// Src (60,40)=L1, (100,40)=L2, (140,40)=L3 -> Motor (200,60)=U1, (200,100)=V1, (200,140)=W1
 		{ID: "w1", X1: 60, Y1: 40, X2: 200, Y2: 60},
 		{ID: "w2", X1: 100, Y1: 40, X2: 200, Y2: vTarget},
 		{ID: "w3", X1: 140, Y1: 40, X2: 200, Y2: wTarget},
-		// LS2 COM (260, 280) <- L1 (60, 40)
 		{ID: "w4", X1: 60, Y1: 40, X2: 260, Y2: 280},
-		// LS2 NC (340, 280) -> lamp_nc X1 (420, 280), lamp_nc X2 (500, 280) -> N (620, 200)
 		{ID: "w5", X1: 340, Y1: 280, X2: 420, Y2: 280},
 		{ID: "w6", X1: 500, Y1: 280, X2: 620, Y2: 200},
-		// LS2 NO (340, 320) -> lamp_no X1 (420, 320), lamp_no X2 (500, 320) -> N (620, 200)
 		{ID: "w7", X1: 340, Y1: 320, X2: 420, Y2: 320},
 		{ID: "w8", X1: 500, Y1: 320, X2: 620, Y2: 200},
 	}
 	return p
 }
 
-func TestElevatorMotorDirectionAndLS2AutoTrigger(t *testing.T) {
+func TestElevatorCrashAndLatchingLimit(t *testing.T) {
 	c := NewController(nil)
-	c.SetProject(buildMotorAndLimitProject(true))
+	c.SetProject(buildMotorAndLimitProject(true, "latching"))
 	snap := c.ConfigureScenario(models.ScenarioConfig{
 		Type:     "elevator",
 		Enabled:  true,
 		Bindings: map[string]string{"motor": "MO1", "ls1": "LS1", "ls2": "LS2", "ls3": "LS3"},
 	})
 	if snap.Scenario == nil || !snap.Scenario.ActiveSensors["ls1"] {
-		t.Fatalf("expected LS1 active at ground floor on init, got %+v", snap.Scenario)
+		t.Fatalf("expected LS1 active at ground floor, got %+v", snap.Scenario)
 	}
 
-	c.SetSpeed(2.0) // dt per Step() = 0.02s
-	sawLS2 := false
+	c.SetSpeed(2.0)
+	sawMidLatch := false
 	for i := 0; i < 300; i++ {
 		snap = c.Step()
-		if snap.Scenario.ActiveSensors["ls2"] {
-			sawLS2 = true
-			if !snap.ComponentStates["ls2"] || !snap.ComponentStates["lamp_no"] || snap.ComponentStates["lamp_nc"] {
-				t.Fatalf("expected LS2 COM-NO closed and COM-NC opened at mid-floor, states=%+v", snap.ComponentStates)
+		if snap.Scenario.ActiveSensors["ls2"] && snap.ComponentStates["ls2"] {
+			sawMidLatch = true
+		}
+		if snap.Scenario.Position > 0.70 && sawMidLatch {
+			if !snap.ComponentStates["ls2"] || !snap.ComponentStates["lamp_no"] {
+				t.Fatalf("expected latching LS2 to remain latched after cabin passed mid-floor")
 			}
 			break
 		}
 	}
-	if !sawLS2 {
-		t.Fatalf("expected elevator cabin moving CW to automatically trigger LS2, pos=%.3f", snap.Scenario.Position)
+	if !sawMidLatch {
+		t.Fatalf("expected latching LS2 to trigger at mid-floor")
 	}
 
-	for i := 0; i < 300; i++ {
+	// Continue driving CW into top mechanical stop (1.0) -> immediate SimError fault.
+	for i := 0; i < 300 && snap.Status != models.SimError; i++ {
 		snap = c.Step()
 	}
-	if snap.Scenario.Position != 1.0 || !snap.Scenario.ActiveSensors["ls3"] {
-		t.Fatalf("expected mechanical clamp at top (pos=1.0, ls3=true), got pos=%.3f active=%v", snap.Scenario.Position, snap.Scenario.ActiveSensors)
-	}
-
-	// Reverse motor (CCW) and verify cabin descends.
-	c.SetProject(buildMotorAndLimitProject(false))
-	for i := 0; i < 150; i++ {
-		snap = c.Step()
-	}
-	if snap.MotorDirections["m1"] != -1 || snap.Scenario.Position >= 0.95 {
-		t.Fatalf("expected CCW motor to lower cabin from top, dir=%d pos=%.3f", snap.MotorDirections["m1"], snap.Scenario.Position)
+	if snap.Status != models.SimError || !snap.Scenario.FaultActive || snap.Scenario.FaultMessage != "HATA: Asansör mekanik limite çarptı!" {
+		t.Fatalf("expected elevator crash SimError, got status=%s fault=%+v", snap.Status, snap.Scenario)
 	}
 }
 
-func TestWaterTankPumpFillAndUpperFloatTrigger(t *testing.T) {
+func TestWaterTankLowerFloatOverflowAndDrainPump(t *testing.T) {
 	c := NewController(nil)
-	c.SetProject(buildMotorAndLimitProject(true))
+	c.SetProject(buildMotorAndLimitProject(true, "momentary"))
 	c.ConfigureScenario(models.ScenarioConfig{
 		Type:     "water_tank",
 		Enabled:  true,
-		Bindings: map[string]string{"motor1": "MO1", "motor2": "MO2", "ls1": "LS1", "ls2": "LS2"},
+		Bindings: map[string]string{"motor1": "MO1", "motor2": "MO2", "motor3": "MO3", "ls1": "LS1", "ls2": "LS2"},
 	})
-	snap := c.ScenarioAction("set_drain", 0.0)
-	startLevel := snap.Scenario.Level
-
-	c.SetSpeed(2.0) // dt = 0.02s
-	for i := 0; i < 250; i++ {
-		snap = c.Step()
-		if snap.Scenario.ActiveSensors["ls2"] {
-			break
-		}
-	}
-	if snap.Scenario.Level <= startLevel || snap.Scenario.Level < 0.85 || !snap.ComponentStates["ls2"] {
-		t.Fatalf("expected pump fill to reach >=0.85 and trigger LS2, level=%.3f ls2=%v", snap.Scenario.Level, snap.ComponentStates["ls2"])
+	c.ScenarioAction("set_drain", 0.0)
+	snap := c.Step()
+	if !snap.Scenario.ActiveSensors["ls1"] || !snap.ComponentStates["ls1"] {
+		t.Fatalf("expected lower float LS1 active at 35%% (>=15%%), got %+v", snap.Scenario)
 	}
 
-	// Disconnect pump & open drain valve fully; level should drop and trigger LS1.
-	p := buildMotorAndLimitProject(true)
-	p.Wires = p.Wires[3:] // disconnect motor wires
-	c.SetProject(p)
-	c.ScenarioAction("set_drain", 1.0)
-	c.SetSpeed(5.0) // dt = 0.05s
-	for i := 0; i < 200; i++ {
+	c.SetSpeed(5.0)
+	for i := 0; i < 200 && snap.Status != models.SimError; i++ {
 		snap = c.Step()
-		if snap.Scenario.ActiveSensors["ls1"] {
-			break
-		}
 	}
-	if snap.Scenario.Level > 0.18 || !snap.ComponentStates["ls1"] {
-		t.Fatalf("expected drain to lower level <=0.18 and trigger LS1, level=%.3f ls1=%v", snap.Scenario.Level, snap.ComponentStates["ls1"])
+	if snap.Status != models.SimError || !snap.Scenario.FaultActive || snap.Scenario.FaultMessage != "HATA: Su deposu taştı!" {
+		t.Fatalf("expected tank overflow SimError, got status=%s fault=%+v", snap.Status, snap.Scenario)
+	}
+
+	// Drain pump mode: passive drain slider ignored; MO3 drains tank below 15% and releases LS1.
+	p := buildMotorAndLimitProject(true, "momentary")
+	p.Components[2].Label = "MO3"
+	cDrain := NewController(nil)
+	cDrain.SetProject(p)
+	cDrain.ConfigureScenario(models.ScenarioConfig{
+		Type:         "water_tank",
+		Enabled:      true,
+		UseDrainPump: true,
+		Bindings:     map[string]string{"motor1": "MO1", "motor2": "MO2", "motor3": "MO3", "ls1": "LS1", "ls2": "LS2"},
+	})
+	cDrain.SetSpeed(5.0)
+	for i := 0; i < 120; i++ {
+		snap = cDrain.Step()
+	}
+	if snap.Scenario.Level >= 0.15 || snap.Scenario.ActiveSensors["ls1"] || snap.ComponentStates["ls1"] {
+		t.Fatalf("expected MO3 drain pump to drop level <15%% and release LS1, level=%.3f ls1=%v", snap.Scenario.Level, snap.ComponentStates["ls1"])
 	}
 }
 
-func TestConveyorAndGateScenarios(t *testing.T) {
+func TestConveyorDropAndPressCrush(t *testing.T) {
 	c := NewController(nil)
-	p := buildMotorAndLimitProject(true)
-	p.Components = append(p.Components,
-		models.Component{ID: "phc", Type: "contact_no", Label: "PH1", X: 300, Y: 500, Pins: testTwoPins("13", "14")},
-		models.Component{ID: "h1", Type: "signal_lamp", Label: "H1", X: 460, Y: 500, Pins: testTwoPins("X1", "X2")},
-	)
-	p.Wires = append(p.Wires,
-		models.Wire{ID: "wg1", X1: 60, Y1: 40, X2: 260, Y2: 500},
-		models.Wire{ID: "wg2", X1: 340, Y1: 500, X2: 420, Y2: 500},
-		models.Wire{ID: "wg3", X1: 500, Y1: 500, X2: 620, Y2: 200},
-	)
-	c.SetProject(p)
-
+	c.SetProject(buildMotorAndLimitProject(true, "momentary"))
 	c.ConfigureScenario(models.ScenarioConfig{Type: "conveyor", Enabled: true})
-	c.SetSpeed(2.0)
+	c.SetSpeed(5.0)
 	var snap models.TickSnapshot
-	for i := 0; i < 200; i++ {
+	for i := 0; i < 150 && snap.Status != models.SimError; i++ {
 		snap = c.Step()
 	}
-	if !snap.Scenario.ActiveSensors["ls2"] {
-		t.Fatalf("expected conveyor box to reach right limit LS2, pos=%.3f", snap.Scenario.Position)
-	}
-	snap = c.ScenarioAction("reset_box", 0)
-	if snap.Scenario.Position != 0.5 {
-		t.Fatalf("expected reset_box to center at 0.5, got %.3f", snap.Scenario.Position)
+	if snap.Status != models.SimError || snap.Scenario.FaultMessage != "HATA: Kutu banttan düştü!" {
+		t.Fatalf("expected box fall fault, got status=%s fault=%+v", snap.Status, snap.Scenario)
 	}
 
-	c.ConfigureScenario(models.ScenarioConfig{Type: "gate", Enabled: true})
+	// Press station: box at LS2 (0.90), MO2 presses down, triggers LS3, then crushes box.
+	p := buildMotorAndLimitProject(true, "momentary")
+	p.Components[2].Label = "MO2"
+	cPress := NewController(nil)
+	cPress.SetProject(p)
+	cPress.ConfigureScenario(models.ScenarioConfig{Type: "conveyor", Enabled: true, PressEnabled: true})
+	cPress.scenario.position = 0.90
+	cPress.SetSpeed(5.0)
+	sawLS3 := false
+	var snapPress models.TickSnapshot
+	for i := 0; i < 150 && snapPress.Status != models.SimError; i++ {
+		snapPress = cPress.Step()
+		if snapPress.Scenario.ActiveSensors["ls3"] {
+			sawLS3 = true
+		}
+	}
+	if !sawLS3 || snapPress.Status != models.SimError || snapPress.Scenario.FaultMessage != "HATA: Kutu pres altında ezildi!" {
+		t.Fatalf("expected press LS3 trigger and crush fault, sawLS3=%v status=%s fault=%+v", sawLS3, snapPress.Status, snapPress.Scenario)
+	}
+}
+
+func TestGateObstacleLockAndCrash(t *testing.T) {
+	c := NewController(nil)
+	c.SetProject(buildMotorAndLimitProject(true, "momentary"))
+	snap := c.ConfigureScenario(models.ScenarioConfig{Type: "gate", Enabled: true})
 	snap = c.ScenarioAction("set_obstacle", 1.0)
-	if !snap.Scenario.ObstacleActive || !snap.Scenario.ActiveSensors["ph1"] || !snap.ComponentStates["h1"] || !snap.Scenario.LampOn {
-		t.Fatalf("expected gate obstacle to trigger PH1 and H1 lamp, scenario=%+v states=%+v", snap.Scenario, snap.ComponentStates)
+	if snap.Scenario.ObstacleActive {
+		t.Fatalf("expected obstacle button ignored while gate is closed (pos<=2%%)")
+	}
+	c.SetSpeed(5.0)
+	for i := 0; i < 160 && snap.Status != models.SimError; i++ {
+		snap = c.Step()
+		if snap.Scenario.Position > 0.3 && !snap.Scenario.ObstacleActive {
+			c.ScenarioAction("set_obstacle", 1.0)
+		}
+	}
+	if snap.Status != models.SimError || snap.Scenario.FaultMessage != "HATA: Garaj kapısı mekanik limite zorlandı!" {
+		t.Fatalf("expected gate crash SimError, got status=%s fault=%+v", snap.Status, snap.Scenario)
 	}
 }

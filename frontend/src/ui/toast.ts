@@ -1,6 +1,6 @@
 let toastTimer: number | null = null;
 
-export function showToast(message: string): void {
+export function showToast(message: string, variant: 'info' | 'error' = 'info'): void {
   document.querySelector('.toast-notice')?.remove();
   if (toastTimer !== null) {
     window.clearTimeout(toastTimer);
@@ -8,12 +8,12 @@ export function showToast(message: string): void {
   }
 
   const el = document.createElement('div');
-  el.className = 'toast-notice';
+  el.className = variant === 'error' ? 'toast-notice error' : 'toast-notice';
   el.textContent = message;
   document.body.appendChild(el);
 
   toastTimer = window.setTimeout(() => {
     el.remove();
     toastTimer = null;
-  }, 2400);
+  }, variant === 'error' ? 4500 : 2400);
 }

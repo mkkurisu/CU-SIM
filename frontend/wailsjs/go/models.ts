@@ -240,6 +240,8 @@ export namespace models {
 	export class ScenarioConfig {
 	    type: string;
 	    enabled: boolean;
+	    pressEnabled: boolean;
+	    useDrainPump: boolean;
 	    bindings: Record<string, string>;
 	
 	    static createFrom(source: any = {}) {
@@ -250,23 +252,34 @@ export namespace models {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.type = source["type"];
 	        this.enabled = source["enabled"];
+	        this.pressEnabled = source["pressEnabled"];
+	        this.useDrainPump = source["useDrainPump"];
 	        this.bindings = source["bindings"];
 	    }
 	}
 	export class ScenarioSnapshot {
 	    type: string;
 	    enabled: boolean;
+	    pressEnabled: boolean;
+	    useDrainPump: boolean;
 	    bindings: Record<string, string>;
 	    position: number;
+	    pressPos: number;
 	    level: number;
 	    velocity: number;
 	    motor1Dir: number;
 	    motor1Speed: number;
+	    motor2Dir: number;
 	    motor2Speed: number;
+	    motor3Dir: number;
+	    motor3Speed: number;
 	    obstacleActive: boolean;
 	    drainRate: number;
 	    lampOn: boolean;
 	    buzzerOn: boolean;
+	    faultActive: boolean;
+	    faultKind: string;
+	    faultMessage: string;
 	    activeSensors: Record<string, boolean>;
 	    triggeredLabels: Record<string, boolean>;
 	
@@ -278,17 +291,26 @@ export namespace models {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.type = source["type"];
 	        this.enabled = source["enabled"];
+	        this.pressEnabled = source["pressEnabled"];
+	        this.useDrainPump = source["useDrainPump"];
 	        this.bindings = source["bindings"];
 	        this.position = source["position"];
+	        this.pressPos = source["pressPos"];
 	        this.level = source["level"];
 	        this.velocity = source["velocity"];
 	        this.motor1Dir = source["motor1Dir"];
 	        this.motor1Speed = source["motor1Speed"];
+	        this.motor2Dir = source["motor2Dir"];
 	        this.motor2Speed = source["motor2Speed"];
+	        this.motor3Dir = source["motor3Dir"];
+	        this.motor3Speed = source["motor3Speed"];
 	        this.obstacleActive = source["obstacleActive"];
 	        this.drainRate = source["drainRate"];
 	        this.lampOn = source["lampOn"];
 	        this.buzzerOn = source["buzzerOn"];
+	        this.faultActive = source["faultActive"];
+	        this.faultKind = source["faultKind"];
+	        this.faultMessage = source["faultMessage"];
 	        this.activeSensors = source["activeSensors"];
 	        this.triggeredLabels = source["triggeredLabels"];
 	    }

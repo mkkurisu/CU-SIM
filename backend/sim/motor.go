@@ -75,7 +75,10 @@ func (m *MotorEngine) Step(
 
 		kKalkis := math.Min(8.2, 5.0+0.7*math.Log(powerKw+1.0))
 		tKalkis := (0.8 + 0.6*math.Sqrt(powerKw)) * (1.0 + 0.5*loadRatio)
-		tCoast := (1.2 + 1.1*math.Sqrt(powerKw)) / (0.6 + 0.8*loadRatio)
+		tCoast := (1.6 + 1.4*math.Sqrt(powerKw)) / (1.0 + 1.2*loadRatio)
+		hasBrake := propBool(c, "hasBrake", true)
+		freqHz := estimateMotorFrequency(p, topo, pinRoots)
+		targetV := 100.0 * (freqHz / 50.0)
 		cHedef := 0.35 + 0.65*loadRatio
 
 		vFactor := sourceVoltage / 220.0
@@ -91,9 +94,9 @@ func (m *MotorEngine) Step(
 		}
 
 		if c.Type == "motor_3ph_6pin" {
-			evalMotor6Pin(st, pinTags, pinRoots, scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, dt)
+			evalMotor6Pin(st, pinTags, pinRoots, scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, targetV, hasBrake, dt)
 		} else {
-			evalMotor3Pin(st, pinTags, scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, dt)
+			evalMotor3Pin(st, pinTags, scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, targetV, hasBrake, dt)
 		}
 
 		dirs[c.ID] = st.Direction
@@ -107,10 +110,10 @@ func (m *MotorEngine) Step(
 	return dirs, lastDirs, speeds, currents, modes
 }
 
-func applyMotorDrive(st *MotorState, driveDir int, accelRate, tCoast, dt float64) {
+func applyMotorDrive(st *MotorState, driveDir int, targetV, accelRate, tCoast float64, hasBrake bool, dt float64) {
 	st.Direction = driveDir
 	if driveDir == 0 {
-		applyMotorCoast(st, tCoast, dt)
+		applyMotorCoast(st, tCoast, hasBrake, dt)
 		return
 	}
 	if dt <= 0 {
@@ -130,13 +133,23 @@ func applyMotorDrive(st *MotorState, driveDir int, accelRate, tCoast, dt float64
 		return
 	}
 	st.LastDir = driveDir
-	st.Speed = math.Min(100.0, st.Speed+accelRate*dt)
+	if st.Speed < targetV {
+		st.Speed = math.Min(targetV, st.Speed+accelRate*dt)
+	} else if st.Speed > targetV {
+		downRate := math.Max(accelRate, 100.0/math.Max(0.3, tCoast))
+		st.Speed = math.Max(targetV, st.Speed-downRate*dt)
+	}
 }
 
-func applyMotorCoast(st *MotorState, tCoast, dt float64) {
+func applyMotorCoast(st *MotorState, tCoast float64, hasBrake bool, dt float64) {
 	st.Direction = 0
 	if dt > 0 && st.Speed > 0 {
-		st.Speed = math.Max(0.0, st.Speed-(100.0/math.Max(0.3, tCoast))*dt)
+		decel := 100.0 / math.Max(0.3, tCoast)
+		if hasBrake {
+			// Electromagnetic friction brake locks the shaft within ~0.15s.
+			decel = math.Max(100.0, st.Speed) / 0.15
+		}
+		st.Speed = math.Max(0.0, st.Speed-decel*dt)
 	}
 	if st.Speed <= 0 {
 		st.Speed = 0
@@ -147,7 +160,9 @@ func applyMotorCoast(st *MotorState, tCoast, dt float64) {
 func evalMotor3Pin(
 	st *MotorState,
 	pinTags []map[string]bool,
-	scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, dt float64,
+	scaledIn, kKalkis, cHedef, tKalkis, tCoast, vFactor, targetV float64,
+	hasBrake bool,
+	dt float64,
 ) {
 	phases := map[string]bool{}
 	for i := 0; i < 3; i++ {
@@ -158,15 +173,15 @@ func evalMotor3Pin(
 
 	if len(phases) == 3 {
 		driveDir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
-		r := st.Speed / 100.0
+		r := math.Min(1.0, st.Speed/math.Max(1.0, targetV))
 		st.Current = scaledIn * (cHedef + (kKalkis-cHedef)*(1.0-r*r*r)) * vFactor
 		accelRate := (100.0 / tKalkis) * math.Max(0.25, vFactor)
-		applyMotorDrive(st, driveDir, accelRate, tCoast, dt)
+		applyMotorDrive(st, driveDir, targetV, accelRate, tCoast, hasBrake, dt)
 	} else if len(phases) == 2 {
-		applyMotorCoast(st, tCoast*0.5, dt)
+		applyMotorCoast(st, tCoast*0.5, hasBrake, dt)
 		st.Current = scaledIn * 2.2 * vFactor
 	} else {
-		applyMotorCoast(st, tCoast, dt)
+		applyMotorCoast(st, tCoast, hasBrake, dt)
 		st.Current = 0
 	}
 }
@@ -189,6 +204,31 @@ func estimateSourceVoltage(p models.Project) float64 {
 		}
 	}
 	return 220.0
+}
+
+func estimateMotorFrequency(p models.Project, topo TopologyResult, motorRoots []int) float64 {
+	rootSet := make(map[int]bool, len(motorRoots))
+	for _, r := range motorRoots {
+		rootSet[r] = true
+	}
+	fallback := 50.0
+	foundFallback := false
+	for _, c := range p.Components {
+		if c.Type != "src_3ph" && c.Type != "src_l1" && c.Type != "src_l2" && c.Type != "src_l3" {
+			continue
+		}
+		f := propFloatClamp(c, "frequency", 50.0, 1.0, 400.0)
+		if !foundFallback {
+			fallback = f
+			foundFallback = true
+		}
+		for _, r := range topo.PinRoots[c.ID] {
+			if rootSet[r] {
+				return f
+			}
+		}
+	}
+	return fallback
 }
 
 func computeSeriesResistorToMotor(p models.Project, topo TopologyResult) map[int]float64 {

@@ -85,7 +85,7 @@ func TestMotorInertiaCoastDownPreservesLastDir(t *testing.T) {
 		if sixPin {
 			p.Components = append(p.Components, models.Component{
 				ID: "mo1", Type: "motor_3ph_6pin", Label: "MO1", X: 0, Y: 200,
-				Props: map[string]any{"nominalCurrent": 4.8, "powerKw": kw, "cosPhi": 0.85, "loadRatio": 0.5},
+				Props: map[string]any{"nominalCurrent": 4.8, "powerKw": kw, "cosPhi": 0.85, "loadRatio": 0.5, "hasBrake": false},
 				Pins: []models.Pin{
 					{ID: "p1", Name: "U1", RelX: -40, RelY: -40}, {ID: "p2", Name: "V1", RelX: 0, RelY: -40}, {ID: "p3", Name: "W1", RelX: 40, RelY: -40},
 					{ID: "p4", Name: "W2", RelX: -40, RelY: 40}, {ID: "p5", Name: "U2", RelX: 0, RelY: 40}, {ID: "p6", Name: "V2", RelX: 40, RelY: 40},
@@ -95,7 +95,7 @@ func TestMotorInertiaCoastDownPreservesLastDir(t *testing.T) {
 		} else {
 			p.Components = append(p.Components, models.Component{
 				ID: "mo1", Type: "motor_3ph", Label: "MO1", X: 0, Y: 200,
-				Props: map[string]any{"nominalCurrent": 4.8, "powerKw": kw, "cosPhi": 0.85, "loadRatio": 0.5},
+				Props: map[string]any{"nominalCurrent": 4.8, "powerKw": kw, "cosPhi": 0.85, "loadRatio": 0.5, "hasBrake": false},
 				Pins: []models.Pin{
 					{ID: "p1", Name: "U1", RelX: -40, RelY: -40}, {ID: "p2", Name: "V1", RelX: 0, RelY: -40}, {ID: "p3", Name: "W1", RelX: 40, RelY: -40},
 				},

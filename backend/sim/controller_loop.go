@@ -44,7 +44,7 @@ func (c *Controller) runLoop(stopCh <-chan struct{}, doneCh chan<- struct{}) {
 				simAccum -= baseDt
 				c.advanceTickLocked(baseDt)
 				stepped = true
-				if c.hasShortLocked() {
+				if c.hasFaultLocked() {
 					c.status = models.SimError
 					snap := c.snapshotLocked()
 					c.emitLocked(snap, true)
@@ -66,11 +66,39 @@ func (c *Controller) hasShortLocked() bool {
 	return sc != nil && sc.Active
 }
 
+func (c *Controller) hasFaultLocked() bool {
+	return c.hasShortLocked() || c.scenario.HasFault()
+}
+
+func (c *Controller) syncLatchingLimitsLocked() bool {
+	triggered := c.scenario.TriggeredLabels()
+	changed := false
+	for _, comp := range c.project.Components {
+		if comp.Type != "limit_switch" || propStr(comp, "actuationMode", "momentary") != "latching" {
+			continue
+		}
+		now := triggered[comp.Label]
+		if now && !c.prevScenarioLimits[comp.ID] {
+			if !c.inputs[comp.ID] {
+				c.inputs[comp.ID] = true
+				changed = true
+			}
+		}
+		c.prevScenarioLimits[comp.ID] = now
+	}
+	return changed
+}
+
 func (c *Controller) analyzeLocked(dt float64) {
 	activeSim := c.status == models.SimRunning || c.status == models.SimPaused
+	if activeSim {
+		c.syncLatchingLimitsLocked()
+	}
 	c.electro.ScenarioTriggeredLabels = c.scenario.TriggeredLabels()
 	c.lastStep = c.electro.Step(c.project, c.inputs, dt, activeSim)
-	if c.scenario.Step(c.project, c.lastStep, dt, activeSim) && activeSim {
+	scenChanged := c.scenario.Step(c.project, c.lastStep, dt, activeSim)
+	latchChanged := activeSim && c.syncLatchingLimitsLocked()
+	if (scenChanged || latchChanged) && activeSim {
 		c.electro.ScenarioTriggeredLabels = c.scenario.TriggeredLabels()
 		c.lastStep = c.electro.Step(c.project, c.inputs, 0, activeSim)
 		c.scenario.UpdateIndicators(c.project, c.lastStep)

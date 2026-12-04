@@ -1,6 +1,6 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2 TAMAMLANDI (FAZ 3'E HAZIR) — FAZ 2.4 (Sınır Anahtarı `limit_switch`, Sağ Taraf Açılır-Kapanır Sanal Tesis / Senaryo Paneli & 4 Canlı Go Senaryosu, Başlangıç Sekmesinde `+` Gizleme ve Gerçek Vektörel `.svg` Dışa Aktarma) TAMAMLANDI  
+**Güncel Durum:** FAZ 2.4r1 TAMAMLANDI (FAZ 3'E HAZIR) — Elektromanyetik Fren (`hasBrake`), Yükle Ters Orantılı Yavaşlama, Frekans–Hız Ölçeklemesi, Sanal Tesis Motor Hızı/Duraklatma/Kalıcı Limit Senkronizasyonu ve Mekanik Kaza/Taşma Güvenlik Korumaları TAMAMLANDI  
 **Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (Hibrit MNA Çözücü), 1 Fazlı Motor, Kondansatör / Kompanzasyon ve Canlı Sanal Osiloskop Dalga Formları
 
 ---
@@ -49,9 +49,11 @@ Project_CU-SIM/
 │       ├── meters.go
 │       ├── motor.go
 │       ├── motor_6pin.go
+│       ├── motor_physics_test.go
 │       ├── protection.go
 │       ├── protection_test.go
 │       ├── scenarios.go
+│       ├── scenarios_physics.go
 │       ├── scenarios_test.go
 │       ├── tab_manager.go
 │       ├── tab_manager_test.go
@@ -113,6 +115,7 @@ Project_CU-SIM/
         │   ├── plc_placeholder.ts
         │   ├── properties.ts
         │   ├── properties_fields.ts
+        │   ├── properties_motor.ts
         │   ├── settings_modal.ts
         │   ├── sidebar.ts
         │   ├── slider_add_popup.ts
@@ -122,7 +125,8 @@ Project_CU-SIM/
         │   ├── tooltip.ts
         │   ├── virtual_plant.ts
         │   ├── virtual_plant_draw.ts
-        │   └── virtual_plant_draw_extra.ts
+        │   ├── virtual_plant_draw_extra.ts
+        │   └── virtual_plant_ui.ts
         └── workspace/
             ├── tab_session.ts
             └── workspace_mount.ts
@@ -219,6 +223,10 @@ Project_CU-SIM/
   - Gerçek Vektörel `.svg` Dışa Aktarma (`canvas/svg_context.ts`, `canvas/export_bounds.ts`, `ui/menubar.ts`, `backend/project/export.go`, `backend/app_files.go`): `Dosya → Dışa Aktar` menüsüne `.svg` eklendi; tuvaldeki kablolar, semboller, metinler ve sağ alt `CU-ECAD` / `dev-0.0.1` filigranı gerçek vektörel `<svg>`, `<path>`, `<line>`, `<circle>`, `<rect>`, `<text>` olarak dışa aktarılır.
   - Sınır Anahtarı / Limit Switch (`limit_switch` — `canvas/symbols_limit.ts`, `canvas/palette_items.ts`, `canvas/interaction.ts`, `ui/context_menu.ts`): `Butonlar` kategorisinde 3 pinli (`COM`, `NC`, `NO`), ANSI/DIN/IEC makaralı sembollü eleman eklendi. Simülasyon sırasında tıklanarak manuel test edilebilir (sağ tıktan veya özelliklerden `Yaylı / Momentary` veya `Kalıcı / Latching` seçilebilir) ve Sanal Tesis sensör etiketleriyle otomatik tetiklenir.
   - Sağ Taraf Açılır-Kapanır Sanal Tesis / Senaryo Paneli (`.virtual-plant-slot`, `ui/virtual_plant.ts`, `ui/virtual_plant_draw.ts`, `ui/virtual_plant_draw_extra.ts`, `backend/sim/scenarios.go`): Varsayılan kapalı başlar, sağ kenardaki butonla açılır ve sol kenarından genişliği ayarlanır. Saf HTML5 2D Canvas 60 FPS görselleştirme ve serbest Etiket Eşleştirme (Tag Binding) sunar; tüm fizik hesapları Go `Controller` döngüsünde `dt` ve simülasyon hız çarpanına (`0.1x–5x`) tam senkronize çalışır (`elevator`, `conveyor`, `gate`, `water_tank`).
+- **FAZ 2.4r1 — Motor Fren/Frekans Fiziği ve Sanal Tesis Güvenlik Revizyonları (`motor.go`, `motor_6pin.go`, `scenarios_physics.go`, `properties_motor.ts`, `virtual_plant_ui.ts`):**
+  - 3 ve 6 uçlu motorlara varsayılan açık (`true`) **Elektromanyetik Fren (Balata)** (`hasBrake`) eklendi (`~0.15s` hızlı duruş); fren kapalıyken atalet yavaşlaması `loadRatio` ile doğru orantılı sürtünmeyle hızlanır; bağlı faz kaynağının frekansı (`freqHz`) ile hedef hız `100 * (freqHz / 50)` olarak ölçeklenir.
+  - Sanal Tesis motor dönüşleri ve hareketleri `virtualSpeed` ile senkronize edildi, `Duraklat` durumunda animasyonlar donduruldu ve `Kalıcı (Latching)` sınır anahtarlarının yükselen kenarda kilitli kalması sağlandı.
+  - Tüm tesislerde güvenlik payı ve hata ile durdurma (`SimError` + kırmızı toast + tesis uyarı şeridi) eklendi: Asansör mekanik çarpma, Konveyör banttan düşme + opsiyonel `MO2`/`LS3` Pres İstasyonu ezilme koruması, Garaj Kapısı `<= %2` engel kilidi + mekanik zorlama koruması, Hidrofor `>= %15` gerçek alt şamandıra mantığı + taşma koruması + opsiyonel `MO3` tahliye pompası modu.
 
 ---
 

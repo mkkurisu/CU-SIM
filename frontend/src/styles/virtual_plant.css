@@ -190,3 +190,40 @@
   border: 1px solid var(--border);
   color: var(--text);
 }
+
+.vp-opt-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  margin-top: 4px;
+}
+
+.vp-opt-check input {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.vp-fault-banner {
+  background: rgba(127, 29, 29, 0.94);
+  border: 1px solid #ef4444;
+  color: #fee2e2;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.vp-fault-banner[hidden] {
+  display: none !important;
+}
+
+.toast-notice.error {
+  background: rgba(127, 29, 29, 0.96);
+  border-color: #ef4444;
+  color: #fee2e2;
+}

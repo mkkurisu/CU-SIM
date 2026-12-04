@@ -224,7 +224,10 @@ func (e *ElectroState) buildClosedPairs(p models.Project, inputs map[string]bool
 				closed[c.ID] = [][2]int{{0, 1}}
 			}
 		case "jog_3pin", "limit_switch":
-			act := inputs[c.ID] || (c.Type == "limit_switch" && e.ScenarioTriggeredLabels[c.Label])
+			act := inputs[c.ID]
+			if c.Type == "limit_switch" && propStr(c, "actuationMode", "momentary") != "latching" {
+				act = act || e.ScenarioTriggeredLabels[c.Label]
+			}
 			if activeSim && act {
 				closed[c.ID] = [][2]int{{0, 2}}
 			} else {
@@ -269,7 +272,11 @@ func (e *ElectroState) buildComponentStates(p models.Project, inputs map[string]
 		case "push_button", "push_button_nc", "emergency_stop", "jog_4pin", "jog_3pin":
 			states[c.ID] = inputs[c.ID]
 		case "limit_switch":
-			states[c.ID] = inputs[c.ID] || e.ScenarioTriggeredLabels[c.Label]
+			if propStr(c, "actuationMode", "momentary") == "latching" {
+				states[c.ID] = inputs[c.ID]
+			} else {
+				states[c.ID] = inputs[c.ID] || e.ScenarioTriggeredLabels[c.Label]
+			}
 		case "contactor_coil":
 			states[c.ID] = e.EnergizedCoils[c.Label]
 		case "timer_coil", "timer_tof_coil":

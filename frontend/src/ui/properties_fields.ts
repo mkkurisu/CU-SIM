@@ -1,5 +1,5 @@
-import { MOTOR_PRESETS, findMotorPreset } from '../data/motor_presets';
 import type { Component, SymbolStandard } from '../types/circuit';
+import { collectMotorProps, renderMotorFields } from './properties_motor';
 
 const FUSE_CURRENTS = [6, 10, 13, 16, 20, 25, 32, 40, 50, 63];
 const TEXT_COLORS = ['#f1f5f9', '#0f172a', '#38bdf8', '#22c55e', '#f59e0b', '#ef4444'];
@@ -146,36 +146,8 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
         <div class="props-row"><label>Bobin Çalışma Gerilimi (V AC)</label>
           <input class="props-input" id="prop-coil-v" type="number" step="1" min="1" value="${numVal(p.coilVoltage, 220)}" /></div>`;
     case 'motor_3ph':
-    case 'motor_3ph_6pin': {
-      const loadPct = Math.round(Math.min(1, Math.max(0, numVal(p.loadRatio, 1.0))) * 100);
-      const presetId = String(p.presetId || '');
-      const preset = findMotorPreset(presetId);
-      const noteText = preset?.protectionNote || String(p.protectionNote || '');
-      return `
-        <div class="props-row"><label>Hazır Motor Şablonu (380V 3~)</label>
-          <select class="props-select" id="prop-motor-preset">
-            <option value="">— Özel / Manuel Değer —</option>
-            ${MOTOR_PRESETS.map(
-              (m) => `<option value="${m.id}" ${presetId === m.id ? 'selected' : ''}>${escapeAttr(m.label)}</option>`
-            ).join('')}
-          </select>
-        </div>
-        <div class="props-note props-protection-note" id="prop-motor-note" ${noteText ? '' : 'hidden'}>
-          ${noteText ? `<strong>Tavsiye Edilen Koruma:</strong> ${escapeAttr(noteText)}` : ''}
-        </div>
-        <div class="props-inline">
-          <div class="props-row" style="flex:1"><label>Nominal Akım (A)</label>
-            <input class="props-input" id="prop-amp" type="number" step="0.1" min="0.1" value="${numVal(p.nominalCurrent, 4.8)}" /></div>
-          <div class="props-row" style="flex:1"><label>Güç (kW)</label>
-            <input class="props-input" id="prop-kw" type="number" step="0.1" min="0.1" value="${numVal(p.powerKw, 2.2)}" /></div>
-        </div>
-        <div class="props-inline">
-          <div class="props-row" style="flex:1"><label>Güç Katsayısı (cos φ)</label>
-            <input class="props-input" id="prop-cosphi" type="number" step="0.01" min="0.1" max="1" value="${numVal(p.cosPhi, 0.83)}" /></div>
-          <div class="props-row" style="flex:1"><label>Mekanik Yük (%)</label>
-            <input class="props-input" id="prop-load" type="number" step="5" min="0" max="100" value="${loadPct}" /></div>
-        </div>`;
-    }
+    case 'motor_3ph_6pin':
+      return renderMotorFields(comp);
     case 'cam_switch': {
       const mode = String(p.mode || '0-1');
       return `
@@ -249,21 +221,7 @@ export function collectSpecificProps(comp: Component, modal: HTMLElement): Recor
     next.delaySec = readNum('#prop-delay', 3);
     next.coilVoltage = readNum('#prop-coil-v', 220);
   } else if (comp.type === 'motor_3ph' || comp.type === 'motor_3ph_6pin') {
-    const presetEl = modal.querySelector('#prop-motor-preset') as HTMLSelectElement | null;
-    const preset = findMotorPreset(presetEl?.value);
-    if (preset) {
-      next.presetId = preset.id;
-      next.presetApplication = preset.application;
-      next.protectionNote = preset.protectionNote;
-    } else {
-      delete next.presetId;
-      delete next.presetApplication;
-      delete next.protectionNote;
-    }
-    next.nominalCurrent = readNum('#prop-amp', 4.8);
-    next.powerKw = readNum('#prop-kw', 2.2);
-    next.cosPhi = Math.min(1, Math.max(0.1, readNum('#prop-cosphi', 0.83)));
-    next.loadRatio = Math.min(100, Math.max(0, readNum('#prop-load', 100, false))) / 100;
+    collectMotorProps(next, modal, readNum);
   } else if (comp.type === 'cam_switch') {
     const modeEl = modal.querySelector('#prop-cam-mode') as HTMLSelectElement | null;
     if (modeEl) next.mode = modeEl.value;

@@ -24,6 +24,8 @@ export interface TabSession {
   plantOpen: boolean;
   plantWidthPx: number;
   plantScenario: ScenarioType;
+  plantPressEnabled: boolean;
+  plantUseDrainPump: boolean;
   plantBindings: Record<string, string>;
   lastSnapshot: TickSnapshot;
 }
@@ -55,6 +57,8 @@ export function createTabSession(
     plantOpen: false,
     plantWidthPx: 320,
     plantScenario: 'elevator',
+    plantPressEnabled: false,
+    plantUseDrainPump: false,
     plantBindings: {},
     lastSnapshot: { ...createInitialTickSnapshot(), tabId: id },
   };
