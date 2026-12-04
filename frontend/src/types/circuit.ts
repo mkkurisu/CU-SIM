@@ -125,6 +125,7 @@ export interface TickSnapshot {
   motorDirections?: Record<string, -1 | 0 | 1>;
   motorSpeeds?: Record<string, number>;
   motorCurrents?: Record<string, number>;
+  motorModes?: Record<string, string>;
   timerProgress?: Record<string, number>;
   thermalHeat?: Record<string, number>;
   trippedDevices?: Record<string, boolean>;

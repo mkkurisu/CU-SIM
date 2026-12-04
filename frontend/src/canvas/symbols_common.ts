@@ -24,6 +24,7 @@ export interface ExtraDrawState {
   tripped: boolean;
   isLight: boolean;
   timeMs?: number;
+  motorMode?: string;
 }
 
 export function drawCommonElement(
@@ -53,6 +54,9 @@ export function drawCommonElement(
       return true;
     case 'motor_3ph':
       drawMotor3Ph(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight);
+      return true;
+    case 'motor_3ph_6pin':
+      drawMotor3Ph6Pin(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight, extra.motorMode || '');
       return true;
     case 'signal_lamp':
       drawSignalLamp(ctx, extra.active, String(comp.props?.color || 'green'), extra.isLight);
@@ -185,6 +189,58 @@ function drawMotor3Ph(
   ctx.fillStyle = spinning ? accentColor : isLight ? '#cbd5e1' : '#1e293b';
   ctx.strokeStyle = spinning ? '#ffffff' : '#64748b';
   ctx.lineWidth = 1.6;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawMotor3Ph6Pin(
+  ctx: CanvasRenderingContext2D,
+  rotationDeg: number,
+  rotationDir: -1 | 0 | 1,
+  orbitAngle: number,
+  accentColor: string,
+  isLight: boolean,
+  motorMode: string
+): void {
+  const xs = [-40, 0, 40];
+  const topNames = ['U1', 'V1', 'W1'];
+  const botNames = ['W2', 'U2', 'V2'];
+  const txtCol = isLight ? '#0f172a' : '#e2e8f0';
+
+  ctx.strokeRect(-48, -32, 96, 64);
+  ctx.fillRect(-48, -32, 96, 64);
+  ctx.strokeRect(-48, -32, 96, 64);
+
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(xs[i], -40);
+    ctx.lineTo(xs[i], -32);
+    ctx.moveTo(xs[i], 32);
+    ctx.lineTo(xs[i], 40);
+    ctx.stroke();
+    drawUprightText(ctx, topNames[i], xs[i], -22, rotationDeg, '700 9.5px Consolas, monospace', txtCol);
+    drawUprightText(ctx, botNames[i], xs[i], 22, rotationDeg, '700 9.5px Consolas, monospace', txtCol);
+  }
+
+  ctx.beginPath();
+  ctx.arc(-8, 0, 14, 0, Math.PI * 2);
+  ctx.stroke();
+  drawUprightText(ctx, 'M 3~', -8, 0, rotationDeg, '700 10px "Segoe UI", sans-serif', txtCol);
+
+  const badgeText = motorMode === 'D' ? 'Δ' : motorMode === 'Y' ? 'Y' : 'Y/Δ';
+  const badgeCol = motorMode ? accentColor : isLight ? '#64748b' : '#94a3b8';
+  drawUprightText(ctx, badgeText, 24, 0, rotationDeg, '700 12px "Segoe UI", sans-serif', badgeCol);
+
+  const spinning = rotationDir !== 0;
+  const cx = -8 + 19 * Math.cos(orbitAngle);
+  const cy = 19 * Math.sin(orbitAngle);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+  ctx.fillStyle = spinning ? accentColor : isLight ? '#cbd5e1' : '#1e293b';
+  ctx.strokeStyle = spinning ? '#ffffff' : '#64748b';
+  ctx.lineWidth = 1.4;
   ctx.fill();
   ctx.stroke();
   ctx.restore();

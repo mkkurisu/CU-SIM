@@ -274,6 +274,7 @@ func (c *Controller) snapshotLocked() models.TickSnapshot {
 		PinStates: map[string]models.PinRuntimeState{}, WireTypes: copyMap(c.lastStep.Topology.WireTypes),
 		ComponentStates: copyMap(c.lastStep.ComponentStates), MotorDirections: copyMap(c.lastStep.MotorDirections),
 		MotorSpeeds: copyMap(c.lastStep.MotorSpeeds), MotorCurrents: copyMap(c.lastStep.MotorCurrents),
+		MotorModes:    copyMap(c.lastStep.MotorModes),
 		TimerProgress: copyMap(c.lastStep.TimerProgress), ThermalHeat: copyMap(c.lastStep.ThermalHeat),
 		TrippedDevices: copyMap(c.lastStep.TrippedDevices), ActiveWires: copyMap(c.lastStep.ActiveWires),
 		ShortCircuit: c.lastStep.Topology.ShortCircuit,

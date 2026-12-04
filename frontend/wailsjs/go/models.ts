@@ -227,6 +227,7 @@ export namespace models {
 	    motorDirections: Record<string, number>;
 	    motorSpeeds: Record<string, number>;
 	    motorCurrents: Record<string, number>;
+	    motorModes: Record<string, string>;
 	    timerProgress: Record<string, number>;
 	    thermalHeat: Record<string, number>;
 	    trippedDevices: Record<string, boolean>;
@@ -249,6 +250,7 @@ export namespace models {
 	        this.motorDirections = source["motorDirections"];
 	        this.motorSpeeds = source["motorSpeeds"];
 	        this.motorCurrents = source["motorCurrents"];
+	        this.motorModes = source["motorModes"];
 	        this.timerProgress = source["timerProgress"];
 	        this.thermalHeat = source["thermalHeat"];
 	        this.trippedDevices = source["trippedDevices"];

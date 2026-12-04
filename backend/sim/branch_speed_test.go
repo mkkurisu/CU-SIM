@@ -81,23 +81,23 @@ func TestThermalRelayTripsContactorControlWithoutBreakingMainPath(t *testing.T) 
 }
 
 func TestMotorRampDurationScalesWithPowerKw(t *testing.T) {
-	run1Sec := func(kw float64) models.TickSnapshot {
+	runSteps := func(kw float64, steps int) models.TickSnapshot {
 		c := NewController(nil)
 		c.SetProject(buildCalibMotorCircuit(100.0, "C", 20.0, 10.0, kw, false))
-		c.SetSpeed(5.0) // 0.05s/step -> 20 steps = 1.0s
+		c.SetSpeed(5.0) // 0.05s/step
 		var snap models.TickSnapshot
-		for i := 0; i < 20; i++ {
+		for i := 0; i < steps; i++ {
 			snap = c.Step()
 		}
 		return snap
 	}
-	small := run1Sec(0.75)
-	large := run1Sec(15.0)
+	small := runSteps(0.75, 42) // 2.1s >= T_kalkis(0.75kW)=1.98s
+	large := runSteps(15.0, 42) // 2.1s < T_kalkis(15kW)=4.69s
 	if small.MotorSpeeds["mo1"] < 0.99 {
-		t.Fatalf("expected 0.75kW motor at full speed after 1s, got %v", small.MotorSpeeds["mo1"])
+		t.Fatalf("expected 0.75kW motor at full speed after 2.1s, got %v", small.MotorSpeeds["mo1"])
 	}
-	if large.MotorSpeeds["mo1"] >= 0.45 {
-		t.Fatalf("expected 15kW motor still accelerating after 1s (<0.45), got %v", large.MotorSpeeds["mo1"])
+	if large.MotorSpeeds["mo1"] >= 0.55 {
+		t.Fatalf("expected 15kW motor still accelerating after 2.1s (<0.55), got %v", large.MotorSpeeds["mo1"])
 	}
 }
 
@@ -123,7 +123,7 @@ func TestCCurveFuseThermalTripsOnSustainedOverloadAndSurvives22KwRamp(t *testing
 		c.SetProject(p)
 		c.SetSpeed(5.0)
 		var snap models.TickSnapshot
-		for i := 0; i < 600; i++ { // up to 30s sim time
+		for i := 0; i < 2500; i++ { // up to 125s sim time
 			snap = c.Step()
 			if snap.TrippedDevices["f1"] {
 				break
@@ -134,15 +134,15 @@ func TestCCurveFuseThermalTripsOnSustainedOverloadAndSurvives22KwRamp(t *testing
 		}
 	}
 
-	// 16A C-curve fuse + 16A thermal relay survive 15A 22kW (6.5s ramp, 8x inrush) normal startup
+	// 40A C-curve fuse + 15A Class 10A thermal relay survive 15A 22kW normal startup
 	cBig := NewController(nil)
-	cBig.SetProject(buildCalibMotorCircuit(16.0, "C", 15.0, 15.0, 22.0, false))
+	cBig.SetProject(buildCalibMotorCircuit(40.0, "C", 15.0, 15.0, 22.0, false))
 	cBig.SetSpeed(5.0)
 	var snap models.TickSnapshot
 	for i := 0; i < 160; i++ { // 8.0s sim time
 		snap = cBig.Step()
 		if snap.TrippedDevices["f3"] || snap.TrippedDevices["fr1"] {
-			t.Fatalf("16A C-curve or 15A thermal tripped during 22kW normal startup at step %d", i+1)
+			t.Fatalf("40A C-curve or 15A thermal tripped during 22kW normal startup at step %d", i+1)
 		}
 	}
 	if snap.MotorSpeeds["mo1"] < 0.99 {
@@ -158,10 +158,10 @@ func TestParallelFeedersIsolateBranchCurrents(t *testing.T) {
 			{ID: "p2", Name: "L2", RelX: 0, RelY: 40},
 			{ID: "p3", Name: "L3", RelX: 40, RelY: 40},
 		}),
-		// Branch 1: 6A C fuse -> 4.5A motor (must NOT see Branch 2's 15A motor!)
+		// Branch 1: 10A C fuse -> 4.5A motor (must NOT see Branch 2's 15A motor!)
 		{
 			ID: "f_small", Type: "fuse_3ph", Label: "F1", X: 0, Y: 100,
-			Props: map[string]any{"ratedCurrent": 6.0, "curve": "C", "icnKa": 6.0},
+			Props: map[string]any{"ratedCurrent": 10.0, "curve": "C", "icnKa": 6.0},
 			Pins: []models.Pin{
 				{ID: "p1", Name: "1", RelX: -40, RelY: -40}, {ID: "p2", Name: "2", RelX: -40, RelY: 40},
 				{ID: "p3", Name: "3", RelX: 0, RelY: -40}, {ID: "p4", Name: "4", RelX: 0, RelY: 40},
@@ -177,10 +177,10 @@ func TestParallelFeedersIsolateBranchCurrents(t *testing.T) {
 				{ID: "p3", Name: "W1", RelX: 40, RelY: -40},
 			},
 		},
-		// Branch 2: 25A C fuse -> 15A motor
+		// Branch 2: 40A C fuse -> 15A motor
 		{
 			ID: "f_big", Type: "fuse_3ph", Label: "F2", X: 200, Y: 100,
-			Props: map[string]any{"ratedCurrent": 25.0, "curve": "C", "icnKa": 6.0},
+			Props: map[string]any{"ratedCurrent": 40.0, "curve": "C", "icnKa": 6.0},
 			Pins: []models.Pin{
 				{ID: "p1", Name: "1", RelX: -40, RelY: -40}, {ID: "p2", Name: "2", RelX: -40, RelY: 40},
 				{ID: "p3", Name: "3", RelX: 0, RelY: -40}, {ID: "p4", Name: "4", RelX: 0, RelY: 40},

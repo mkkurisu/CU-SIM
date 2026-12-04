@@ -26,6 +26,7 @@ func ComputeBranchCurrents(
 	topo TopologyResult,
 	closedPairs map[string][][2]int,
 	motorCurrents map[string]float64,
+	motorModes map[string]string,
 ) BranchCurrentResult {
 	res := BranchCurrentResult{
 		PinCurrents:  make(map[string][]float64, len(p.Components)),
@@ -121,6 +122,24 @@ func ComputeBranchCurrents(
 				for i, pIdx := range idxs {
 					if i < len(tags) && isPhaseTag(singleTag(tags[i])) {
 						phaseLoads[uf.find(pIdx)] += cur
+					}
+				}
+			}
+		case "motor_3ph_6pin":
+			if cur := motorCurrents[c.ID]; cur > 0 {
+				mode := motorModes[c.ID]
+				if mode == "D" {
+					// In Delta, two winding ends connect per phase; split line current evenly across top/bottom.
+					for i, pIdx := range idxs {
+						if i < len(tags) && isPhaseTag(singleTag(tags[i])) {
+							phaseLoads[uf.find(pIdx)] += cur * 0.5
+						}
+					}
+				} else {
+					for i := 0; i < 3 && i < len(idxs); i++ {
+						if i < len(tags) && isPhaseTag(singleTag(tags[i])) {
+							phaseLoads[uf.find(idxs[i])] += cur
+						}
 					}
 				}
 			}

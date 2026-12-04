@@ -103,9 +103,19 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
           </select>
         </div>`;
     }
-    case 'thermal_relay':
-      return `<div class="props-row"><label>Ayarlanan Nominal Akım In (A)</label>
-        <input class="props-input" id="prop-in" type="number" step="0.1" min="0.1" value="${numVal(p.nominalCurrent, 4.5)}" /></div>`;
+    case 'thermal_relay': {
+      const tc = String(p.tripClass || '10A');
+      return `
+        <div class="props-row"><label>Ayarlanan Nominal Akım In (A)</label>
+          <input class="props-input" id="prop-in" type="number" step="0.1" min="0.1" value="${numVal(p.nominalCurrent, 4.5)}" /></div>
+        <div class="props-row"><label>Açma Sınıfı (IEC 60947-4-1)</label>
+          <select class="props-select" id="prop-trip-class">
+            <option value="10A" ${tc === '10A' ? 'selected' : ''}>Class 10A (~6s @ 7.2×In)</option>
+            <option value="10" ${tc === '10' ? 'selected' : ''}>Class 10 (~8s @ 7.2×In)</option>
+            <option value="20" ${tc === '20' ? 'selected' : ''}>Class 20 (~15s @ 7.2×In)</option>
+            <option value="30" ${tc === '30' ? 'selected' : ''}>Class 30 (~24s @ 7.2×In)</option>
+          </select></div>`;
+    }
     case 'resistor': {
       const { val, unit } = pickResistorUnit(numVal(p.ohms, 1000));
       return `
@@ -135,6 +145,8 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
         <div class="props-row"><label>Bobin Çalışma Gerilimi (V AC)</label>
           <input class="props-input" id="prop-coil-v" type="number" step="1" min="1" value="${numVal(p.coilVoltage, 220)}" /></div>`;
     case 'motor_3ph':
+    case 'motor_3ph_6pin': {
+      const loadPct = Math.round(Math.min(1, Math.max(0, numVal(p.loadRatio, 1.0))) * 100);
       return `
         <div class="props-inline">
           <div class="props-row" style="flex:1"><label>Nominal Akım (A)</label>
@@ -142,8 +154,13 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
           <div class="props-row" style="flex:1"><label>Güç (kW)</label>
             <input class="props-input" id="prop-kw" type="number" step="0.1" min="0.1" value="${numVal(p.powerKw, 2.2)}" /></div>
         </div>
-        <div class="props-row"><label>Güç Katsayısı (cos φ)</label>
-          <input class="props-input" id="prop-cosphi" type="number" step="0.01" min="0.1" max="1" value="${numVal(p.cosPhi, 0.85)}" /></div>`;
+        <div class="props-inline">
+          <div class="props-row" style="flex:1"><label>Güç Katsayısı (cos φ)</label>
+            <input class="props-input" id="prop-cosphi" type="number" step="0.01" min="0.1" max="1" value="${numVal(p.cosPhi, 0.85)}" /></div>
+          <div class="props-row" style="flex:1"><label>Mekanik Yük (%)</label>
+            <input class="props-input" id="prop-load" type="number" step="5" min="0" max="100" value="${loadPct}" /></div>
+        </div>`;
+    }
     default:
       return '';
   }
@@ -185,6 +202,8 @@ export function collectSpecificProps(comp: Component, modal: HTMLElement): Recor
     next.icnKa = readNum('#prop-icn', 6);
   } else if (comp.type === 'thermal_relay') {
     next.nominalCurrent = readNum('#prop-in', 4.5);
+    const tcEl = modal.querySelector('#prop-trip-class') as HTMLSelectElement | null;
+    if (tcEl) next.tripClass = tcEl.value;
   } else if (comp.type === 'resistor') {
     const val = readNum('#prop-res-val', 1000);
     next.ohms = val * readNum('#prop-res-unit', 1);
@@ -194,10 +213,11 @@ export function collectSpecificProps(comp: Component, modal: HTMLElement): Recor
   } else if (comp.type === 'timer_coil' || comp.type === 'timer_tof_coil') {
     next.delaySec = readNum('#prop-delay', 3);
     next.coilVoltage = readNum('#prop-coil-v', 220);
-  } else if (comp.type === 'motor_3ph') {
+  } else if (comp.type === 'motor_3ph' || comp.type === 'motor_3ph_6pin') {
     next.nominalCurrent = readNum('#prop-amp', 4.5);
     next.powerKw = readNum('#prop-kw', 2.2);
     next.cosPhi = Math.min(1, Math.max(0.1, readNum('#prop-cosphi', 0.85)));
+    next.loadRatio = Math.min(100, Math.max(0, readNum('#prop-load', 100, false))) / 100;
   }
   return next;
 }

@@ -119,6 +119,9 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     else if (rot === 180) { dx = -16; dy = 48; }
     else if (rot === 90) { dx = 48; dy = 10; align = 'left'; }
     else { dx = 48; dy = -22; align = 'left'; }
+  } else if (comp.type === 'motor_3ph_6pin') {
+    if (vertical) { dx = 0; dy = -66; }
+    else { dx = -56; dy = -4; align = 'right'; }
   } else if (comp.type === 'ground_pe') {
     dy = rot === 180 ? -28 : 24;
   } else if (vertical) {
@@ -148,6 +151,14 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     valX = comp.x + dx;
     valY = comp.y + dy + 14;
     valAlign = align;
+  } else if (comp.type === 'motor_3ph_6pin') {
+    valX = vertical ? comp.x : comp.x - 56;
+    valY = vertical ? comp.y + 66 : comp.y + 11;
+    valAlign = vertical ? 'center' : 'right';
+  } else if (comp.type === 'thermal_relay') {
+    valX = vertical ? comp.x + dx : comp.x;
+    valY = vertical ? comp.y + 18 : comp.y - 72;
+    valAlign = align;
   } else if (vertical) {
     valX = comp.x + 22;
     valY = comp.y + 11;
@@ -166,11 +177,16 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     const curve = formatCurveForStd(String(comp.props?.curve || (comp.type === 'fuse_3ph' ? 'C' : 'B')), opts.standard);
     ctx.fillStyle = opts.extra.tripped ? '#ef4444' : subCol;
     ctx.fillText(`${rated}A • ${curve}`, valX, valY);
-  } else if (comp.type === 'motor_3ph') {
+  } else if (comp.type === 'motor_3ph' || comp.type === 'motor_3ph_6pin') {
     const amp = numProp(comp, 'nominalCurrent', 4.5);
     const kw = numProp(comp, 'powerKw', 2.2);
     ctx.fillStyle = subCol;
     ctx.fillText(`${amp}A • ${kw}kW`, valX, valY);
+  } else if (comp.type === 'thermal_relay') {
+    const amp = numProp(comp, 'nominalCurrent', 4.5);
+    const tc = String(comp.props?.tripClass || '10A');
+    ctx.fillStyle = opts.extra.tripped ? '#ef4444' : subCol;
+    ctx.fillText(`${amp}A • C${tc}`, valX, valY);
   } else if (opts.isThermalContact) {
     ctx.fillStyle = '#f59e0b';
     ctx.fillText('LO', valX, valY);

@@ -66,8 +66,8 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   },
   {
     type: 'thermal_relay', domain: 'electromechanical', category: 'protection', modules: EM_ALL,
-    title: 'Termik Röle (3 Faz)', subtitle: 'Sanal Isı (I²t) Koruması', defaultLabel: 'FR1',
-    defaultProps: { nominalCurrent: 4.5 },
+    title: 'Termik Röle (3 Faz)', subtitle: 'IEC 60947-4-1 Sanal Isı Koruması', defaultLabel: 'FR1',
+    defaultProps: { nominalCurrent: 4.5, tripClass: '10A' },
     pins: THREE_POLE_PINS,
   },
   {
@@ -144,11 +144,24 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   {
     type: 'motor_3ph', domain: 'electromechanical', category: 'active', modules: EM_ALL,
     title: '3~ Asenkron Motor', subtitle: 'U1 / V1 / W1 (2.2 kW)', defaultLabel: 'MO1',
-    defaultProps: { nominalCurrent: 4.5, powerKw: 2.2, cosPhi: 0.85 },
+    defaultProps: { nominalCurrent: 4.5, powerKw: 2.2, cosPhi: 0.85, loadRatio: 1.0 },
     pins: [
       { id: 'p1', name: 'U1', relX: -40, relY: -40 },
       { id: 'p2', name: 'V1', relX: -40, relY: 0 },
       { id: 'p3', name: 'W1', relX: -40, relY: 40 },
+    ],
+  },
+  {
+    type: 'motor_3ph_6pin', domain: 'electromechanical', category: 'active', modules: EM_ALL,
+    title: '3~ Asenkron Motor (6 Uçlu / Y-Δ)', subtitle: 'U1-V1-W1 / W2-U2-V2 (2.2 kW)', defaultLabel: 'MO1',
+    defaultProps: { nominalCurrent: 4.5, powerKw: 2.2, cosPhi: 0.85, loadRatio: 1.0 },
+    pins: [
+      { id: 'p1', name: 'U1', relX: -40, relY: -40 },
+      { id: 'p2', name: 'V1', relX: 0, relY: -40 },
+      { id: 'p3', name: 'W1', relX: 40, relY: -40 },
+      { id: 'p4', name: 'W2', relX: -40, relY: 40 },
+      { id: 'p5', name: 'U2', relX: 0, relY: 40 },
+      { id: 'p6', name: 'V2', relX: 40, relY: 40 },
     ],
   },
   {

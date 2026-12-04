@@ -17,6 +17,7 @@ type ElectroStepResult struct {
 	MotorDirections map[string]int
 	MotorSpeeds     map[string]float64
 	MotorCurrents   map[string]float64
+	MotorModes      map[string]string
 	TimerProgress   map[string]float64
 	ThermalHeat     map[string]float64
 	TrippedDevices  map[string]bool
@@ -64,6 +65,7 @@ func (e *ElectroState) Step(
 			MotorDirections: map[string]int{},
 			MotorSpeeds:     map[string]float64{},
 			MotorCurrents:   map[string]float64{},
+			MotorModes:      map[string]string{},
 			TimerProgress:   map[string]float64{},
 			ThermalHeat:     map[string]float64{},
 			TrippedDevices:  map[string]bool{},
@@ -73,12 +75,12 @@ func (e *ElectroState) Step(
 
 	topo, closed, shorted := e.solveCoilsAndTopology(p, inputs)
 	if shorted {
-		return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{})
+		return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
 	}
 
 	if probeFault := validateScopeProbes(p, topo); probeFault != nil {
 		topo.ShortCircuit = probeFault
-		return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{})
+		return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
 	}
 
 	needReEval := false
@@ -86,22 +88,22 @@ func (e *ElectroState) Step(
 		needReEval = true
 	}
 
-	mDirs, mSpeeds, mCurrents := e.Motors.Step(p, topo, dt, true)
-	branchCur := ComputeBranchCurrents(p, topo, closed, mCurrents)
+	mDirs, mSpeeds, mCurrents, mModes := e.Motors.Step(p, topo, dt, true)
+	branchCur := ComputeBranchCurrents(p, topo, closed, mCurrents, mModes)
 	if e.Protection.evaluate(p, topo, branchCur, dt) {
 		needReEval = true
 	}
 	if needReEval {
 		topo, _, shorted = e.solveCoilsAndTopology(p, inputs)
 		if !shorted {
-			mDirs, mSpeeds, mCurrents = e.Motors.Step(p, topo, 0, true)
+			mDirs, mSpeeds, mCurrents, mModes = e.Motors.Step(p, topo, 0, true)
 		}
 	}
 	if e.Protection.CriticalFault != "" {
 		topo.ShortCircuit = &models.ShortCircuitInfo{Active: true, Message: e.Protection.CriticalFault}
 	}
 
-	return e.buildResult(p, inputs, topo, mDirs, mSpeeds, mCurrents)
+	return e.buildResult(p, inputs, topo, mDirs, mSpeeds, mCurrents, mModes)
 }
 
 func (e *ElectroState) solveCoilsAndTopology(
@@ -113,10 +115,12 @@ func (e *ElectroState) solveCoilsAndTopology(
 	for iter := 0; iter < 8; iter++ {
 		closed = e.buildClosedPairs(p, inputs, true)
 		topo = AnalyzeTopologyWithContacts(p, closed)
+		detectMotor6PinFaults(p, &topo)
 		if topo.ShortCircuit != nil && topo.ShortCircuit.Active {
 			if e.Protection.evaluate(p, topo, BranchCurrentResult{}, 0) {
 				closed = e.buildClosedPairs(p, inputs, true)
 				topo = AnalyzeTopologyWithContacts(p, closed)
+				detectMotor6PinFaults(p, &topo)
 				if e.Protection.CriticalFault != "" {
 					topo.ShortCircuit = &models.ShortCircuitInfo{Active: true, Message: e.Protection.CriticalFault}
 					return topo, closed, true
@@ -168,6 +172,7 @@ func (e *ElectroState) buildResult(
 	mDirs map[string]int,
 	mSpeeds map[string]float64,
 	mCurrents map[string]float64,
+	mModes map[string]string,
 ) ElectroStepResult {
 	return ElectroStepResult{
 		Topology:        topo,
@@ -175,8 +180,9 @@ func (e *ElectroState) buildResult(
 		MotorDirections: mDirs,
 		MotorSpeeds:     mSpeeds,
 		MotorCurrents:   mCurrents,
+		MotorModes:      mModes,
 		TimerProgress:   e.buildTimerProgress(p),
-		ThermalHeat:     copyFloatMap(e.Protection.ThermalHeat),
+		ThermalHeat:     e.Protection.ThermalHeatPercent(),
 		TrippedDevices:  copyBoolMap(e.Protection.Tripped),
 		ActiveWires:     computeActiveWires(p, topo),
 	}

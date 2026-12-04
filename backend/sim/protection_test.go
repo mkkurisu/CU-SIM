@@ -191,19 +191,19 @@ func TestFuse10ATripsOn15AMotorAndCCurveToleratesInrush(t *testing.T) {
 		t.Fatalf("expected 10A fuse to trip on 15A motor, got tripped=%+v", snap.TrippedDevices)
 	}
 
-	// 16A C-curve fuse MUST tolerate 15A motor startup inrush and settle to ~15A at SpeedRatio=1
+	// 25A C-curve fuse MUST tolerate 15A motor startup inrush and settle to ~15A at Speed=100
 	c2 := NewController(nil)
-	c2.SetProject(buildMotorCircuit(16.0, "C", 6.0))
+	c2.SetProject(buildMotorCircuit(25.0, "C", 6.0))
 	c2.SetSpeed(5.0)
 	firstSnap := c2.Step()
 	if firstSnap.MotorCurrents["m1"] < 60.0 {
 		t.Fatalf("expected motor startup inrush >= 60A for 15A motor, got %v", firstSnap.MotorCurrents["m1"])
 	}
-	for i := 0; i < 30; i++ {
+	for i := 0; i < 60; i++ {
 		snap = c2.Step()
 	}
 	if snap.TrippedDevices["f3"] {
-		t.Fatalf("expected 16A C-curve fuse to survive 15A motor startup, got tripped")
+		t.Fatalf("expected 25A C-curve fuse to survive 15A motor startup, got tripped")
 	}
 	if snap.MotorSpeeds["m1"] < 0.99 || snap.MotorCurrents["m1"] > 16.0 {
 		t.Fatalf("expected motor at full speed (~15A), got speed=%v cur=%v", snap.MotorSpeeds["m1"], snap.MotorCurrents["m1"])

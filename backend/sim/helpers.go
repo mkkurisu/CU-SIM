@@ -43,6 +43,23 @@ func propFloat(c models.Component, key string, fallback float64) float64 {
 	return fallback
 }
 
+func propFloatClamp(c models.Component, key string, fallback, minVal, maxVal float64) float64 {
+	if c.Props != nil {
+		if v, ok := c.Props[key]; ok {
+			if f, ok := v.(float64); ok {
+				if f < minVal {
+					return minVal
+				}
+				if f > maxVal {
+					return maxVal
+				}
+				return f
+			}
+		}
+	}
+	return fallback
+}
+
 func propStr(c models.Component, key string, fallback string) string {
 	if c.Props != nil {
 		if v, ok := c.Props[key]; ok {
@@ -65,18 +82,16 @@ func computeActiveWires(p models.Project, topo TopologyResult) map[string]int {
 					liveRoots[r] = true
 				}
 			}
-		case "motor_3ph":
-			if len(topo.PinNetTags[c.ID]) >= 3 {
-				cnt := 0
-				for i := 0; i < 3; i++ {
-					if isPhaseTag(singleTag(topo.PinNetTags[c.ID][i])) {
-						cnt++
-					}
+		case "motor_3ph", "motor_3ph_6pin":
+			cnt := 0
+			for i := 0; i < len(topo.PinNetTags[c.ID]); i++ {
+				if isPhaseTag(singleTag(topo.PinNetTags[c.ID][i])) {
+					cnt++
 				}
-				if cnt >= 2 {
-					for _, r := range roots {
-						liveRoots[r] = true
-					}
+			}
+			if cnt >= 2 {
+				for _, r := range roots {
+					liveRoots[r] = true
 				}
 			}
 		}

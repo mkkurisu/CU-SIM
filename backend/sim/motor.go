@@ -6,14 +6,15 @@ import (
 	"github.com/mkkurisu/cu-sim/backend/models"
 )
 
-// MotorState stores dynamic rotor speed ratio (0..1), spin direction, and live current.
+// MotorState stores dynamic virtual speed (0..100), spin direction, live current, and Y/D mode.
 type MotorState struct {
-	SpeedRatio float64
-	Direction  int
-	Current    float64
+	Speed     float64
+	Direction int
+	Current   float64
+	Mode      string
 }
 
-// MotorEngine simulates 3-phase induction motor inrush, acceleration, and voltage drop.
+// MotorEngine simulates 3-phase induction motor inrush, load-dependent acceleration, and inertia.
 type MotorEngine struct {
 	Motors map[string]*MotorState
 }
@@ -25,30 +26,31 @@ func NewMotorEngine() *MotorEngine {
 	return m
 }
 
-// Reset stops all motors and clears speeds and currents.
+// Reset stops all motors and clears speeds, currents, and modes.
 func (m *MotorEngine) Reset() {
 	m.Motors = make(map[string]*MotorState)
 }
 
-// Step advances motor speed ratios and computes inrush/steady-state currents.
+// Step advances motor virtual speeds (0..100) and computes inrush/steady-state currents.
 func (m *MotorEngine) Step(
 	p models.Project,
 	topo TopologyResult,
 	dt float64,
 	activeSim bool,
-) (map[string]int, map[string]float64, map[string]float64) {
+) (map[string]int, map[string]float64, map[string]float64, map[string]string) {
 	dirs := make(map[string]int)
 	speeds := make(map[string]float64)
 	currents := make(map[string]float64)
+	modes := make(map[string]string)
 	if !activeSim {
-		return dirs, speeds, currents
+		return dirs, speeds, currents, modes
 	}
 
 	sourceVoltage := estimateSourceVoltage(p)
 	seriesResByRoot := computeSeriesResistorToMotor(p, topo)
 
 	for _, c := range p.Components {
-		if c.Type != "motor_3ph" {
+		if c.Type != "motor_3ph" && c.Type != "motor_3ph_6pin" {
 			continue
 		}
 		st := m.Motors[c.ID]
@@ -63,21 +65,16 @@ func (m *MotorEngine) Step(
 			continue
 		}
 
-		phases := map[string]bool{}
-		for i := 0; i < 3; i++ {
-			t := singleTag(pinTags[i])
-			if isPhaseTag(t) {
-				phases[t] = true
-			}
-		}
-
 		baseIn := propFloat(c, "nominalCurrent", 4.5)
 		cosPhi := propFloat(c, "cosPhi", 0.85)
 		powerKw := propFloat(c, "powerKw", 2.2)
+		loadRatio := propFloatClamp(c, "loadRatio", 1.0, 0.0, 1.0)
 		scaledIn := baseIn * (0.85 / cosPhi)
-		inrushMult := motorInrushMultiplier(powerKw)
 
-		// Compute effective line voltage factor (source RMS + any series starting resistor).
+		kKalkis := math.Min(8.2, 5.0+0.7*math.Log(powerKw+1.0))
+		tKalkis := (0.8 + 0.6*math.Sqrt(powerKw)) * (1.0 + 0.5*loadRatio)
+		cHedef := 0.35 + 0.65*loadRatio
+
 		vFactor := sourceVoltage / 220.0
 		maxR := 0.0
 		for _, r := range pinRoots {
@@ -86,56 +83,58 @@ func (m *MotorEngine) Step(
 			}
 		}
 		if maxR > 0 {
-			zMotor := 220.0 / math.Max(1.0, scaledIn*inrushMult)
+			zMotor := 220.0 / math.Max(1.0, scaledIn*kKalkis)
 			vFactor *= zMotor / (zMotor + maxR)
 		}
 
-		rampSec := motorRampDuration(powerKw)
-
-		if len(phases) == 3 {
-			dir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
-			st.Direction = dir
-			// Evaluate current at current SpeedRatio first so step 1 exposes peak inrush to fuses.
-			slip := 1.0 - st.SpeedRatio
-			st.Current = scaledIn * (1.0 + (inrushMult-1.0)*slip*slip) * vFactor
-			if dt > 0 {
-				st.SpeedRatio += (dt / rampSec) * math.Max(0.25, vFactor)
-				if st.SpeedRatio > 1.0 {
-					st.SpeedRatio = 1.0
-				}
-			}
-		} else if len(phases) == 2 {
-			// Phase loss: stalls / slows and draws heavy locked-rotor overcurrent.
-			st.Direction = 0
-			if dt > 0 {
-				st.SpeedRatio = math.Max(0, st.SpeedRatio-0.8*dt)
-			}
-			st.Current = scaledIn * 2.2 * vFactor
+		if c.Type == "motor_3ph_6pin" {
+			evalMotor6Pin(st, pinTags, pinRoots, scaledIn, kKalkis, cHedef, tKalkis, vFactor, dt)
 		} else {
-			st.Direction = 0
-			if dt > 0 {
-				st.SpeedRatio = math.Max(0, st.SpeedRatio-1.5*dt)
-			}
-			st.Current = 0
+			evalMotor3Pin(st, pinTags, scaledIn, kKalkis, cHedef, tKalkis, vFactor, dt)
 		}
 
 		dirs[c.ID] = st.Direction
-		speeds[c.ID] = st.SpeedRatio
+		speeds[c.ID] = st.Speed / 100.0
 		currents[c.ID] = st.Current
+		if st.Mode != "" {
+			modes[c.ID] = st.Mode
+		}
 	}
-	return dirs, speeds, currents
+	return dirs, speeds, currents, modes
 }
 
-func motorInrushMultiplier(powerKw float64) float64 {
-	// Scales linearly with kW from 5.0x (small motors) to 8.0x (heavy motors).
-	m := 5.0 + math.Max(0, powerKw-0.37)*0.205
-	return math.Min(8.0, math.Max(5.0, m))
-}
+func evalMotor3Pin(
+	st *MotorState,
+	pinTags []map[string]bool,
+	scaledIn, kKalkis, cHedef, tKalkis, vFactor, dt float64,
+) {
+	phases := map[string]bool{}
+	for i := 0; i < 3; i++ {
+		if t := singleTag(pinTags[i]); isPhaseTag(t) {
+			phases[t] = true
+		}
+	}
 
-func motorRampDuration(powerKw float64) float64 {
-	// Scales acceleration ramp time linearly with kW (0.55s .. 6.5s).
-	t := 0.52 + powerKw*0.35
-	return math.Min(6.5, math.Max(0.55, t))
+	if len(phases) == 3 {
+		st.Direction = phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
+		r := st.Speed / 100.0
+		st.Current = scaledIn * (cHedef + (kKalkis-cHedef)*(1.0-r*r*r)) * vFactor
+		if dt > 0 {
+			st.Speed = math.Min(100.0, st.Speed+(100.0/tKalkis)*math.Max(0.25, vFactor)*dt)
+		}
+	} else if len(phases) == 2 {
+		st.Direction = 0
+		if dt > 0 {
+			st.Speed = math.Max(0.0, st.Speed-(100.0/(tKalkis*0.7))*dt)
+		}
+		st.Current = scaledIn * 2.2 * vFactor
+	} else {
+		st.Direction = 0
+		if dt > 0 {
+			st.Speed = math.Max(0.0, st.Speed-(100.0/(tKalkis*0.7))*dt)
+		}
+		st.Current = 0
+	}
 }
 
 func phaseSequenceDir(t0, t1, t2 string) int {
@@ -170,7 +169,6 @@ func computeSeriesResistorToMotor(p models.Project, topo TopologyResult) map[int
 			continue
 		}
 		ohms := propFloat(c, "ohms", 1000.0)
-		// If one pin touches a phase and the other touches an un-tagged motor-side net, record series R.
 		if isPhaseTag(singleTag(tags[0])) && len(tags[1]) == 0 {
 			res[roots[1]] += ohms
 		} else if isPhaseTag(singleTag(tags[1])) && len(tags[0]) == 0 {

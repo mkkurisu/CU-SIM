@@ -1,7 +1,7 @@
 # ÇÜ-SİM — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2.2 FİNAL VE FİZİK/EXPORT DÜZELTMELERİ TAMAMLANDI (Gerçekçi Termik Röle Trip Davranışı, Hat/Kol Akımı Mimarisi, kW Orantılı Yol Alma Süresi, C/G Sigorta Termik Açma, Hız Çarpanı & Step Senkronizasyonu, Osiloskop Çubuk Temizliği, Sınır Kutulu Yüksek DPI Dışa Aktarma)  
-**Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (MNA Çözücü) ve Canlı Sanal Osiloskop Dalga Formları
+**Güncel Durum:** FAZ 2.2 FİNAL (IEC 60898-1 B/L & C/G Sigorta Fiziği, IEC 60947-4-1 Termik Röle Açma Sınıfları `10A/10/20/30`, Sanal Hız/Yük Oranlı 3~ Motor Modeli ve 6 Uçlu Yıldız-Üçgen Motor `motor_3ph_6pin`) TAMAMLANDI  
+**Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (Hibrit MNA Çözücü) ve Canlı Sanal Osiloskop Dalga Formları
 
 ---
 
@@ -41,6 +41,7 @@ Project_CU-SIM/
 │       ├── electromech_test.go
 │       ├── helpers.go
 │       ├── motor.go
+│       ├── motor_6pin.go
 │       ├── probes.go
 │       ├── protection.go
 │       ├── protection_test.go
@@ -102,7 +103,7 @@ Project_CU-SIM/
     "module": "electromechanical | electronics | plc | hybrid | tutorial",
     "symbolStandard": "ANSI | DIN | IEC",
     "createdAt": "2026-12-03T12:00:00Z",
-    "updatedAt": "2026-12-03T12:00:00Z"
+    "updatedAt": "2026-12-04T10:25:00Z"
   },
   "viewport": {
     "offsetX": 0,
@@ -113,21 +114,22 @@ Project_CU-SIM/
   "components": [
     {
       "id": "cmp_1",
-      "type": "fuse_3ph",
+      "type": "motor_3ph_6pin",
       "domain": "electromechanical",
-      "label": "F1",
+      "label": "MO1",
       "x": 120,
       "y": 100,
       "rotation": 0,
       "props": {
-        "ratedCurrent": 16,
-        "curve": "C",
-        "icnKa": 6
+        "nominalCurrent": 4.5,
+        "powerKw": 2.2,
+        "cosPhi": 0.85,
+        "loadRatio": 1.0
       },
       "pins": [
         {
           "id": "p1",
-          "name": "1",
+          "name": "U1",
           "relX": -40,
           "relY": -40,
           "nodeId": "n1",
@@ -153,19 +155,23 @@ Project_CU-SIM/
 
 ---
 
-## 3. FAZ 2.2 Tamamlanan Özellikler ve Son Düzeltmeler
-- **Gerçekçi Termik Röle & Hat/Kol Akımı Mimarisi (`branch_current.go`, `electromech.go`, `protection.go`, `symbols_devices.ts`):**
-  - Termik röle trip olduğunda 3 fazlı ana güç yolunu kendi içinden kesmez; yalnızca kendisine atanmış kumanda yardımcı kontaklarını (95-96 NC, 97-98 NO) değiştirerek kontaktör bobini üzerinden motoru durdurur.
-  - Trip anında termik röle içindeki 3 ısıtıcı sembolü bozulmadan sabit kalır; ısı barı tam dolu yanıp sönen kırmızı dolguyla uyarı verir ve `TRIP` yazısı kaldırılarak `°C` simgesiyle çakışma önlendi.
-  - KCL tabanlı `ComputeBranchCurrents` eklendi: koruma elemanları motor ayarını değil, kendi bağlı oldukları koldan geçen gerçek hat akımını okur; paralel kollar birbirini etkilemez.
-- **kW Bazlı Yol Alma Süresi & C/G Tipi Sigorta Termik Kalibrasyonu (`motor.go`, `protection.go`):**
-  - 3~ Asenkron Motor kalkış katsayısı (`5x–8x`) yanında yol alma ivmelenme süresi (`motorRampDuration`: `0.55s–6.5s`) de `kW` gücüyle doğru orantılı hale getirildi.
-  - Termik röle bu uzun kW bazlı kalkış sürelerini atmadan tolere edecek şekilde optimize edildi.
-  - B/L eğrisi davranışı korunurken, C/G eğrisinin uzun süreli `> 1.13 × In` aşırı yüklerde (ör. `6A` C sigortada `7A` sürekli akım) güvenilir biçimde termik açma yapması sağlandı.
-- **Hız Çarpanı & Adım (Step) Senkronizasyonu (`controller.go`, `renderer.ts`, `renderer_effects.ts`):**
-  - Backend `runLoop` duvar saati akümülatörü ile `0.1x / 1x / 2x / 5x` hızları tüm fizik oranlarıyla senkronize edildi.
-  - Frontend `visualSimTime` takibi ile motor yörünge dönüşü ve akım noktaları seçili hız çarpanına ve `Adım` (`Step`) tuşuna bire bir bağlandı.
-- **Arayüz, Etkileşim & Akıllı Dışa Aktarma (`oscilloscope.ts`, `export_bounds.ts`, `renderer.ts`, `export.go`):**
-  - Kapalı durumdaki osiloskop çubuğunda sağ alt kontrol butonları (`+ Yakınlaştır`, `- Uzaklaştır`, `⏸ Durdur`) tamamen gizlendi.
-  - `.png`, `.jpg` ve `.pdf` dışa aktarma, tüm eleman/kablo/metinlerin dünya sınır kutusunu hesaplayıp temiz kenar boşluğu ve yüksek DPI çözünürlükle dışa aktarır (PDF otomatik Dikey/Yatay A4 seçer).
-  - Akıllı etiket önerisi, çakışmasız kopyala-yapıştır, `Başlat`'ta seçim temizleme, osiloskop prob doğrulaması, kaydedilmemiş değişiklik uyarısı, `Sanal PLC` Faz 4 yer tutucusu ve AutoCAD tarzı Metin (`T`) aracı aktiftir.
+## 3. FAZ 2.2 Tamamlanan Fizik Kalibrasyonları & 6 Uçlu Y-Δ Motor
+- **3~ Asenkron Motor Fizik Modeli (`motor.go`, `properties_fields.ts`):**
+  - Sanal hız `v` (`0.0..100.0`), mekanik yük oranı `loadRatio` (`0.0–1.0` / `%0–%100`), kalkış süresi `T_kalkis = (0.8 + 0.6*sqrt(P_kW)) * (1.0 + 0.5*loadRatio)`, dinamik kalkış katsayısı `K_kalkis = min(8.2, 5.0 + 0.7*ln(P_kW + 1))`, hedef akım `C_hedef = 0.35 + 0.65*loadRatio`, kübik akım düşümü `I_anlik` ve enerji kesilince `T_kalkis * 0.7` atalet yavaşlaması eklendi.
+- **6 Uçlu Yıldız–Üçgen Motor (`motor_6pin.go`, `palette_items.ts`, `symbols_common.ts`, `branch_current.go`):**
+  - IEC klemens dizilimli (`U1, V1, W1` / `W2, U2, V2`) `motor_3ph_6pin` eklendi.
+  - Yıldız (`Y`) bağlantıda kalkış akımı ve ivmelenme momenti `1/3` oranında ölçeklenir; Üçgen (`Δ`) bağlantıda tam akım ve momentle çalışır; hatalı sargı/eşzamanlı Y+Δ bağlantısında faz–faz kısa devresi tetiklenip sigortalar manyetik olarak açılır.
+- **IEC 60898-1 Sigorta Eğrileri (`protection.go`):**
+  - **B/L Tipi:** `k >= 3.0` anında manyetik açma (`<= 0.01s`), `1.13 < k < 3.0` hızlı $I^2t$ eğrisi (`K_B = 14.0`).
+  - **C/G Tipi:** `k >= 10.0` anında manyetik açma, `5.0 <= k < 10.0` geçiş bölgesi (`0.1s–0.8s`), `1.13 < k < 5.0` ters zamanlı eğri (`K_C = 22.0`).
+- **IEC 60947-4-1 Termik Röle Açma Sınıfları (`protection.go`, `symbols.ts`, `properties_fields.ts`):**
+  - Sağ tık özelliklerinden seçilebilen `Class 10A` (`Tau=305`), `Class 10` (`Tau=406`), `Class 20` (`Tau=761`) ve `Class 30` (`Tau=1218`) eklendi; değer yazısında `4.5A • C10A` biçiminde gösterilir.
+
+---
+
+## 4. Sonraki Aşamalar İçin Mimari Kararlar (FAZ 3 ve FAZ 6)
+- **FAZ 3 (Hibrit Çözücü + Canlı Osiloskop):**
+  - Mevcut KCL / [topology.go](file:///c:/Users/Kurisu/Documents/Project_CU-SIM/backend/sim/topology.go) + [branch_current.go](file:///c:/Users/Kurisu/Documents/Project_CU-SIM/backend/sim/branch_current.go) çözücüsü elektromekanik modül için korunacaktır; yalnızca `electronics` alt ağları MNA matris çözücüsüne bağlanıp kuplaj düğümleri üzerinden haberleşecektir.
+  - Canlı Osiloskop panelinde motor kalkış akımı/gerilim dalga formları ile anlık **RMS**, **Frekans (Hz)** ve **`cos φ`** ölçüm kutucukları yer alacaktır.
+- **FAZ 6 (Eğitim & Arıza Bulma Modu):**
+  - Hocaların ders dokümanlarıyla uyumlu hazır deney föyleri (`konu.md` + `devre.json`), otomatik devre doğrulama kuralları (rubrik) ve öğrencilerin hatalı devreleri teşhis ettiği **Arıza Bulma (Troubleshooting)** modu eklenecektir.

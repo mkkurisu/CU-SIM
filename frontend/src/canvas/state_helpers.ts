@@ -45,6 +45,9 @@ export function getCompBounds(compOrType: Component | string): { halfW: number; 
   ) {
     halfW = 44;
     halfH = 54;
+  } else if (type === 'motor_3ph_6pin') {
+    halfW = 52;
+    halfH = 52;
   } else if (type === 'jog_4pin' || type === 'jog_3pin') {
     halfW = 44;
     halfH = 34;
