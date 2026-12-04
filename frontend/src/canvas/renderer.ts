@@ -215,7 +215,9 @@ export class CanvasRenderer {
       const rawDelay = comp.props?.delaySec;
       const delay = typeof rawDelay === 'number' && Number.isFinite(rawDelay) && rawDelay > 0 ? rawDelay : 3;
 
-      let orbitAngle = this.motorAngles.get(comp.id) ?? -Math.PI / 2;
+      let orbitAngle =
+        this.motorAngles.get(comp.id) ??
+        (comp.type === 'motor_3ph_6pin' ? (3 * Math.PI) / 4 : -Math.PI / 2);
       if ((comp.type === 'motor_3ph' || comp.type === 'motor_3ph_6pin') && simActive && rotationDir !== 0 && simDelta > 0) {
         orbitAngle += rotationDir * Math.max(0.15, speedRatio) * 5.2 * simDelta;
         this.motorAngles.set(comp.id, orbitAngle);
@@ -250,6 +252,8 @@ export class CanvasRenderer {
           isLight,
           timeMs,
           motorMode: this.state.latestTick.motorModes?.[comp.id] ?? '',
+          switchPos: this.state.latestTick.switchPositions?.[comp.id] ?? 0,
+          meterValue: this.state.latestTick.meterValues?.[comp.id] ?? 0,
         },
       });
 

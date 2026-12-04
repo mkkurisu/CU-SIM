@@ -41,5 +41,9 @@ type TickSnapshot struct {
 	ThermalHeat     map[string]float64         `json:"thermalHeat"`
 	TrippedDevices  map[string]bool            `json:"trippedDevices"`
 	ActiveWires     map[string]int             `json:"activeWires"`
+	WireCurrents    map[string]float64         `json:"wireCurrents"`
+	WireVoltages    map[string]float64         `json:"wireVoltages"`
+	MeterValues     map[string]float64         `json:"meterValues"`
+	SwitchPositions map[string]int             `json:"switchPositions"`
 	ShortCircuit    *ShortCircuitInfo          `json:"shortCircuit"`
 }

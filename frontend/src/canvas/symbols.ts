@@ -88,7 +88,10 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
 
   if (comp.type === 'src_3ph') {
     dy = vertical ? -62 : -34;
-  } else if (comp.type === 'contact_3no' || comp.type === 'contact_3nc' || comp.type === 'fuse_3ph') {
+  } else if (comp.type === 'emergency_stop') {
+    if (vertical) { dx = 28; dy = -4; align = 'left'; }
+    else { dy = -31; }
+  } else if (comp.type === 'contact_3no' || comp.type === 'contact_3nc' || comp.type === 'fuse_3ph' || comp.type === 'cam_switch') {
     if (vertical) {
       dx = -54;
       dy = -4;
@@ -120,8 +123,12 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     else if (rot === 90) { dx = 48; dy = 10; align = 'left'; }
     else { dx = 48; dy = -22; align = 'left'; }
   } else if (comp.type === 'motor_3ph_6pin') {
-    if (vertical) { dx = 0; dy = -66; }
-    else { dx = -56; dy = -4; align = 'right'; }
+    if (rot === 0 || rot === 270) { dx = 0; dy = 48; }
+    else if (rot === 90) { dx = -46; dy = -4; align = 'right'; }
+    else { dx = 0; dy = -54; }
+  } else if (comp.type === 'ammeter' || comp.type === 'voltmeter') {
+    if (vertical) { dx = 26; dy = -4; align = 'left'; }
+    else { dy = -26; }
   } else if (comp.type === 'ground_pe') {
     dy = rot === 180 ? -28 : 24;
   } else if (vertical) {
@@ -138,7 +145,7 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
   let valY = comp.y + 24;
   let valAlign: CanvasTextAlign = 'center';
 
-  if (comp.type === 'fuse_3ph' || comp.type === 'contact_3no' || comp.type === 'contact_3nc') {
+  if (comp.type === 'fuse_3ph' || comp.type === 'contact_3no' || comp.type === 'contact_3nc' || comp.type === 'cam_switch') {
     if (vertical) {
       valX = comp.x - 54;
       valY = comp.y + 11;
@@ -147,14 +154,14 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
       valX = comp.x;
       valY = comp.y + 60;
     }
-  } else if (comp.type === 'motor_3ph') {
+  } else if (comp.type === 'motor_3ph' || comp.type === 'motor_3ph_6pin') {
     valX = comp.x + dx;
     valY = comp.y + dy + 14;
     valAlign = align;
-  } else if (comp.type === 'motor_3ph_6pin') {
-    valX = vertical ? comp.x : comp.x - 56;
-    valY = vertical ? comp.y + 66 : comp.y + 11;
-    valAlign = vertical ? 'center' : 'right';
+  } else if (comp.type === 'ammeter' || comp.type === 'voltmeter') {
+    valX = vertical ? comp.x + 26 : comp.x;
+    valY = vertical ? comp.y + 11 : comp.y + 31;
+    valAlign = vertical ? 'left' : 'center';
   } else if (comp.type === 'thermal_relay') {
     valX = vertical ? comp.x + dx : comp.x;
     valY = vertical ? comp.y + 18 : comp.y - 72;
@@ -178,10 +185,23 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     ctx.fillStyle = opts.extra.tripped ? '#ef4444' : subCol;
     ctx.fillText(`${rated}A • ${curve}`, valX, valY);
   } else if (comp.type === 'motor_3ph' || comp.type === 'motor_3ph_6pin') {
-    const amp = numProp(comp, 'nominalCurrent', 4.5);
+    const amp = numProp(comp, 'nominalCurrent', 4.8);
     const kw = numProp(comp, 'powerKw', 2.2);
     ctx.fillStyle = subCol;
     ctx.fillText(`${amp}A • ${kw}kW`, valX, valY);
+  } else if (comp.type === 'cam_switch') {
+    ctx.fillStyle = subCol;
+    ctx.fillText(String(comp.props?.mode || '0-1'), valX, valY);
+  } else if (comp.type === 'ammeter') {
+    const val = opts.extra.simActive ? (opts.extra.meterValue ?? 0) : 0;
+    const txt = val > 0 && val < 1 ? `${val.toFixed(2)} A` : `${val.toFixed(1)} A`;
+    ctx.fillStyle = opts.extra.simActive && val > 0 ? '#38bdf8' : subCol;
+    ctx.fillText(txt, valX, valY);
+  } else if (comp.type === 'voltmeter') {
+    const val = opts.extra.simActive ? (opts.extra.meterValue ?? 0) : 0;
+    const numTxt = Math.abs(val - Math.round(val)) < 0.05 ? String(Math.round(val)) : val.toFixed(1);
+    ctx.fillStyle = opts.extra.simActive && val > 0 ? '#f59e0b' : subCol;
+    ctx.fillText(`${numTxt} V`, valX, valY);
   } else if (comp.type === 'thermal_relay') {
     const amp = numProp(comp, 'nominalCurrent', 4.5);
     const tc = String(comp.props?.tripClass || '10A');

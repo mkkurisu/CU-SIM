@@ -1,7 +1,7 @@
 # ÇÜ-SİM — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2.2 FİNAL (IEC 60898-1 B/L & C/G Sigorta Fiziği, IEC 60947-4-1 Termik Röle Açma Sınıfları `10A/10/20/30`, Sanal Hız/Yük Oranlı 3~ Motor Modeli ve 6 Uçlu Yıldız-Üçgen Motor `motor_3ph_6pin`) TAMAMLANDI  
-**Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (Hibrit MNA Çözücü) ve Canlı Sanal Osiloskop Dalga Formları
+**Güncel Durum:** FAZ 2.3 FİNAL (Yuvarlak 6 Uçlu `motor_3ph_6pin`, Hazır 380V Motor Kataloğu, Hover İmleç Bilgi Kutusu, Acil Stop `emergency_stop`, Sesli İkaz `buzzer` + Mute, Pako Şalter `cam_switch` `0-1`/`1-0-2` ve Panel Tipi `ammeter`/`voltmeter`) TAMAMLANDI  
+**Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (Hibrit MNA Çözücü), 1 Fazlı Motor, Kondansatör / Kompanzasyon ve Canlı Sanal Osiloskop Dalga Formları
 
 ---
 
@@ -36,10 +36,13 @@ Project_CU-SIM/
 │       ├── branch_speed_test.go
 │       ├── calibration_test.go
 │       ├── controller.go
+│       ├── controller_loop.go
 │       ├── controller_test.go
 │       ├── electromech.go
 │       ├── electromech_test.go
+│       ├── faz23_test.go
 │       ├── helpers.go
+│       ├── meters.go
 │       ├── motor.go
 │       ├── motor_6pin.go
 │       ├── probes.go
@@ -72,10 +75,14 @@ Project_CU-SIM/
         │   ├── symbols_devices.ts
         │   ├── symbols_din.ts
         │   ├── symbols_iec.ts
+        │   ├── symbols_new.ts
         │   ├── viewport.ts
         │   └── wire_geometry.ts
+        ├── data/
+        │   └── motor_presets.ts
         ├── services/
-        │   └── api.ts
+        │   ├── api.ts
+        │   └── audio.ts
         ├── styles/
         │   └── main.css
         ├── types/
@@ -88,7 +95,8 @@ Project_CU-SIM/
             ├── properties.ts
             ├── properties_fields.ts
             ├── sidebar.ts
-            └── simbar.ts
+            ├── simbar.ts
+            └── tooltip.ts
 ```
 
 ---
@@ -155,12 +163,21 @@ Project_CU-SIM/
 
 ---
 
-## 3. FAZ 2.2 Tamamlanan Fizik Kalibrasyonları & 6 Uçlu Y-Δ Motor
+## 3. FAZ 2.2 – FAZ 2.3 Tamamlanan Özellikler & Fizik Kalibrasyonları
 - **3~ Asenkron Motor Fizik Modeli (`motor.go`, `properties_fields.ts`):**
   - Sanal hız `v` (`0.0..100.0`), mekanik yük oranı `loadRatio` (`0.0–1.0` / `%0–%100`), kalkış süresi `T_kalkis = (0.8 + 0.6*sqrt(P_kW)) * (1.0 + 0.5*loadRatio)`, dinamik kalkış katsayısı `K_kalkis = min(8.2, 5.0 + 0.7*ln(P_kW + 1))`, hedef akım `C_hedef = 0.35 + 0.65*loadRatio`, kübik akım düşümü `I_anlik` ve enerji kesilince `T_kalkis * 0.7` atalet yavaşlaması eklendi.
-- **6 Uçlu Yıldız–Üçgen Motor (`motor_6pin.go`, `palette_items.ts`, `symbols_common.ts`, `branch_current.go`):**
-  - IEC klemens dizilimli (`U1, V1, W1` / `W2, U2, V2`) `motor_3ph_6pin` eklendi.
+- **6 Uçlu Yıldız–Üçgen Motor (`motor_6pin.go`, `palette_items.ts`, `symbols_new.ts`, `branch_current.go`):**
+  - Yuvarlak `M 3~` gövde tasarımına geçirildi: üstte `U1, V1, W1` (`(-40,-60)`, `(0,-60)`, `(40,-60)`) ve sağ kenarda 3'lü kontak grubu aralığıyla hizalı `W2, U2, V2` (`(60,-40)`, `(60,0)`, `(60,40)`) 45° açılı yan kollarla bağlandı; etiket ve değer yazısı alt kenara alındı, yörünge göstergesi ve `Y`/`Δ` rozeti çakışmasız konumlandı.
   - Yıldız (`Y`) bağlantıda kalkış akımı ve ivmelenme momenti `1/3` oranında ölçeklenir; Üçgen (`Δ`) bağlantıda tam akım ve momentle çalışır; hatalı sargı/eşzamanlı Y+Δ bağlantısında faz–faz kısa devresi tetiklenip sigortalar manyetik olarak açılır.
+- **Hazır Motor Kataloğu (`motor_presets.ts`, `properties_fields.ts`, `properties.ts`):**
+  - 0.75 kW'dan 18.5 kW'a 7 adet günlük hayat 380V 3~ motor şablonu eklendi; `loadRatio` alanına dokunulmadan `powerKw`, `nominalCurrent`, `cosPhi` ve tavsiye edilen koruma notu otomatik doldurulur.
+- **Hover Bilgi Kutusu (`ui/tooltip.ts`):**
+  - Eleman üzerinde ~`0.9s` sabit kalınca eleman bilgisi/motor şablonu/canlı hız-akım; simülasyon sırasında kablo üzerinde ~`0.3s` kalınca hattan geçen canlı akım (`A`) ve hat gerilimi (`V`) gösterilir.
+- **Yeni Elektromekanik & Ölçüm Elemanları (`meters.go`, `symbols_new.ts`, `audio.ts`, `sidebar.ts`):**
+  - **Acil Stop (`emergency_stop`):** Kilitli (latching) NC mantar kafa buton; tıklandığında kilitlenip devreyi açar, tekrar tıklanana veya resetlenene kadar açık kalır.
+  - **Sesli İkaz / Buzzer (`buzzer`):** 220V AC enerjilenince tuvalde ses dalgası animasyonu ve Web Audio API uyarı sesi üretir; Ayarlar sekmesine **"Sesleri Kapat (Mute)"** anahtarı eklendi.
+  - **Pako Şalter (`cam_switch`):** `0-1` ve `1-0-2` (enversör — 2 konumunda faz sırasını dahili değiştirip motoru ters döndürür) modlu 3 faz döner şalter.
+  - **Panel Ampermetre (`ammeter`) & Voltmetre (`voltmeter`):** Seri düşük dirençli RMS akım ölçer (`A`) ve paralel açık-devre potansiyel fark ölçer (`V`).
 - **IEC 60898-1 Sigorta Eğrileri (`protection.go`):**
   - **B/L Tipi:** `k >= 3.0` anında manyetik açma (`<= 0.01s`), `1.13 < k < 3.0` hızlı $I^2t$ eğrisi (`K_B = 14.0`).
   - **C/G Tipi:** `k >= 10.0` anında manyetik açma, `5.0 <= k < 10.0` geçiş bölgesi (`0.1s–0.8s`), `1.13 < k < 5.0` ters zamanlı eğri (`K_C = 22.0`).
@@ -170,8 +187,9 @@ Project_CU-SIM/
 ---
 
 ## 4. Sonraki Aşamalar İçin Mimari Kararlar (FAZ 3 ve FAZ 6)
-- **FAZ 3 (Hibrit Çözücü + Canlı Osiloskop):**
+- **FAZ 3 (Hibrit Çözücü + 1~ Motor + Kompanzasyon + Canlı Osiloskop):**
   - Mevcut KCL / [topology.go](file:///c:/Users/Kurisu/Documents/Project_CU-SIM/backend/sim/topology.go) + [branch_current.go](file:///c:/Users/Kurisu/Documents/Project_CU-SIM/backend/sim/branch_current.go) çözücüsü elektromekanik modül için korunacaktır; yalnızca `electronics` alt ağları MNA matris çözücüsüne bağlanıp kuplaj düğümleri üzerinden haberleşecektir.
+  - **Güç & Kompanzasyon Hedefleri:** 1 Fazlı Asenkron Motor (`motor_1ph`), harici kondansatörler (1 faz kalkış/daimi kondansatör ve 3 faz kompanzasyon kondansatörleri), reaktif güç kompanzasyonu, aktif/reaktif/görünür güç ($P, Q, S$) hesaplamaları ve faz kayması modelleri eklenecektir.
   - Canlı Osiloskop panelinde motor kalkış akımı/gerilim dalga formları ile anlık **RMS**, **Frekans (Hz)** ve **`cos φ`** ölçüm kutucukları yer alacaktır.
 - **FAZ 6 (Eğitim & Arıza Bulma Modu):**
   - Hocaların ders dokümanlarıyla uyumlu hazır deney föyleri (`konu.md` + `devre.json`), otomatik devre doğrulama kuralları (rubrik) ve öğrencilerin hatalı devreleri teşhis ettiği **Arıza Bulma (Troubleshooting)** modu eklenecektir.

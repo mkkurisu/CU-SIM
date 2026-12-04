@@ -10,6 +10,7 @@ interface Labels {
   lightTheme: string;
   accentTitle: string;
   currentFlow: string;
+  muteSounds: string;
   tc: string;
   to: string;
   statusIdle: string;
@@ -29,6 +30,7 @@ const DICT: Record<Language, Labels> = {
     lightTheme: 'Açık Mod',
     accentTitle: 'Vurgu Rengi',
     currentFlow: 'Akım Gösterimi (Hareketli)',
+    muteSounds: 'Sesleri Kapat (Mute)',
     tc: 'ZK',
     to: 'ZA',
     statusIdle: 'HAZIR',
@@ -46,6 +48,7 @@ const DICT: Record<Language, Labels> = {
     lightTheme: 'Light Mode',
     accentTitle: 'Accent Color',
     currentFlow: 'Current Flow Dots',
+    muteSounds: 'Mute Sounds',
     tc: 'TC',
     to: 'TO',
     statusIdle: 'IDLE',

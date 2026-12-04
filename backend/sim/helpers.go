@@ -76,7 +76,7 @@ func computeActiveWires(p models.Project, topo TopologyResult) map[string]int {
 	for _, c := range p.Components {
 		roots := topo.PinRoots[c.ID]
 		switch c.Type {
-		case "contactor_coil", "timer_coil", "timer_tof_coil", "signal_lamp", "resistor":
+		case "contactor_coil", "timer_coil", "timer_tof_coil", "signal_lamp", "buzzer", "resistor":
 			if isTwoPinPowered(topo.PinNetTags[c.ID]) {
 				for _, r := range roots {
 					liveRoots[r] = true
@@ -153,3 +153,7 @@ func normalizeSpeed(speed float64) float64 {
 	}
 	return 5.0
 }
+
+func isPhaseTag(tag string) bool { return tag == "L1" || tag == "L2" || tag == "L3" }
+
+func getDelaySeconds(c models.Component) float64 { return propFloat(c, "delaySec", 3.0) }

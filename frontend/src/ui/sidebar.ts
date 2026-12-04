@@ -205,6 +205,10 @@ export class Sidebar {
           <input type="checkbox" id="set-flow" ${this.settings.showCurrentFlow ? 'checked' : ''} />
           <span>${labels.currentFlow}</span>
         </label>
+        <label class="settings-toggle">
+          <input type="checkbox" id="set-mute" ${this.settings.muted ? 'checked' : ''} />
+          <span>${labels.muteSounds}</span>
+        </label>
       </div>
     `;
 
@@ -223,6 +227,10 @@ export class Sidebar {
     });
     body.querySelector('#set-flow')?.addEventListener('change', (e) => {
       this.settings.showCurrentFlow = (e.target as HTMLInputElement).checked;
+      this.callbacks.onSettingsChange({ ...this.settings });
+    });
+    body.querySelector('#set-mute')?.addEventListener('change', (e) => {
+      this.settings.muted = (e.target as HTMLInputElement).checked;
       this.callbacks.onSettingsChange({ ...this.settings });
     });
     body.querySelectorAll<HTMLButtonElement>('.accent-swatch').forEach((btn) => {

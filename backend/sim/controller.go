@@ -1,7 +1,6 @@
 package sim
 
 import (
-	"math"
 	"sync"
 	"time"
 
@@ -78,6 +77,25 @@ func (c *Controller) SetProject(p models.Project) models.TickSnapshot {
 func (c *Controller) SetComponentInput(id string, active bool) models.TickSnapshot {
 	c.mu.Lock()
 	c.inputs[id] = active
+	c.analyzeLocked(0)
+	shouldStop := false
+	if c.hasShortLocked() && c.status == models.SimRunning {
+		c.status = models.SimError
+		shouldStop = true
+	}
+	snap := c.snapshotLocked()
+	c.emitLocked(snap, true)
+	c.mu.Unlock()
+	if shouldStop {
+		c.stopLoop()
+	}
+	return snap
+}
+
+// SetSwitchPosition updates a multi-position switch (e.g., cam switch 0/1/2) during simulation.
+func (c *Controller) SetSwitchPosition(id string, pos int) models.TickSnapshot {
+	c.mu.Lock()
+	c.electro.SwitchPositions[id] = pos
 	c.analyzeLocked(0)
 	shouldStop := false
 	if c.hasShortLocked() && c.status == models.SimRunning {
@@ -197,96 +215,3 @@ func (c *Controller) SetSpeed(speed float64) models.TickSnapshot {
 
 // Stop terminates any active background simulation loop.
 func (c *Controller) Stop() { c.stopLoop() }
-
-func (c *Controller) stopLoop() {
-	c.mu.Lock()
-	stopCh, doneCh := c.stopCh, c.doneCh
-	c.stopCh, c.doneCh = nil, nil
-	c.mu.Unlock()
-	if stopCh != nil {
-		close(stopCh)
-		<-doneCh
-	}
-}
-
-func (c *Controller) runLoop(stopCh <-chan struct{}, doneCh chan<- struct{}) {
-	defer close(doneCh)
-	ticker := time.NewTicker(baseTickDur)
-	defer ticker.Stop()
-	lastWall := time.Now()
-	simAccum := 0.0
-
-	for {
-		select {
-		case <-stopCh:
-			return
-		case now := <-ticker.C:
-			wallDt := math.Min(0.1, math.Max(0, now.Sub(lastWall).Seconds()))
-			lastWall = now
-
-			c.mu.Lock()
-			if c.status != models.SimRunning {
-				c.mu.Unlock()
-				return
-			}
-			simAccum += wallDt * c.speed
-			stepped := false
-			for steps := 0; simAccum >= baseDt && steps < 20; steps++ {
-				simAccum -= baseDt
-				c.advanceTickLocked(baseDt)
-				stepped = true
-				if c.hasShortLocked() {
-					c.status = models.SimError
-					snap := c.snapshotLocked()
-					c.emitLocked(snap, true)
-					c.mu.Unlock()
-					return
-				}
-			}
-			if stepped {
-				snap := c.snapshotLocked()
-				c.emitLocked(snap, false)
-			}
-			c.mu.Unlock()
-		}
-	}
-}
-
-func (c *Controller) hasShortLocked() bool {
-	sc := c.lastStep.Topology.ShortCircuit
-	return sc != nil && sc.Active
-}
-
-func (c *Controller) analyzeLocked(dt float64) {
-	activeSim := c.status == models.SimRunning || c.status == models.SimPaused
-	c.lastStep = c.electro.Step(c.project, c.inputs, dt, activeSim)
-}
-
-func (c *Controller) advanceTickLocked(dt float64) {
-	c.tick++
-	c.simTime += dt
-	c.analyzeLocked(dt)
-}
-
-func (c *Controller) snapshotLocked() models.TickSnapshot {
-	return models.TickSnapshot{
-		Status: c.status, Tick: c.tick, SimTime: c.simTime, Speed: c.speed,
-		PinStates: map[string]models.PinRuntimeState{}, WireTypes: copyMap(c.lastStep.Topology.WireTypes),
-		ComponentStates: copyMap(c.lastStep.ComponentStates), MotorDirections: copyMap(c.lastStep.MotorDirections),
-		MotorSpeeds: copyMap(c.lastStep.MotorSpeeds), MotorCurrents: copyMap(c.lastStep.MotorCurrents),
-		MotorModes:    copyMap(c.lastStep.MotorModes),
-		TimerProgress: copyMap(c.lastStep.TimerProgress), ThermalHeat: copyMap(c.lastStep.ThermalHeat),
-		TrippedDevices: copyMap(c.lastStep.TrippedDevices), ActiveWires: copyMap(c.lastStep.ActiveWires),
-		ShortCircuit: c.lastStep.Topology.ShortCircuit,
-	}
-}
-
-func (c *Controller) emitLocked(snap models.TickSnapshot, force bool) {
-	if c.emitter == nil {
-		return
-	}
-	if now := time.Now(); force || c.lastEmit.IsZero() || now.Sub(c.lastEmit) >= minEmitInterval {
-		c.lastEmit = now
-		c.emitter("sim:tick", snap)
-	}
-}

@@ -18,6 +18,8 @@ export function SetDirty(arg1:boolean):Promise<void>;
 
 export function SetLauncherMode():Promise<void>;
 
+export function SetSwitchPosition(arg1:string,arg2:number):Promise<models.TickSnapshot>;
+
 export function SimGetSnapshot():Promise<models.TickSnapshot>;
 
 export function SimPause():Promise<models.TickSnapshot>;

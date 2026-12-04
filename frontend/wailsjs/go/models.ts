@@ -232,6 +232,10 @@ export namespace models {
 	    thermalHeat: Record<string, number>;
 	    trippedDevices: Record<string, boolean>;
 	    activeWires: Record<string, number>;
+	    wireCurrents: Record<string, number>;
+	    wireVoltages: Record<string, number>;
+	    meterValues: Record<string, number>;
+	    switchPositions: Record<string, number>;
 	    shortCircuit?: ShortCircuitInfo;
 	
 	    static createFrom(source: any = {}) {
@@ -255,6 +259,10 @@ export namespace models {
 	        this.thermalHeat = source["thermalHeat"];
 	        this.trippedDevices = source["trippedDevices"];
 	        this.activeWires = source["activeWires"];
+	        this.wireCurrents = source["wireCurrents"];
+	        this.wireVoltages = source["wireVoltages"];
+	        this.meterValues = source["meterValues"];
+	        this.switchPositions = source["switchPositions"];
 	        this.shortCircuit = this.convertValues(source["shortCircuit"], ShortCircuitInfo);
 	    }
 	

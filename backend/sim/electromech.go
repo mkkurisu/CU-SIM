@@ -4,10 +4,11 @@ import "github.com/mkkurisu/cu-sim/backend/models"
 
 // ElectroState maintains coil, timer, motor, and protection states.
 type ElectroState struct {
-	EnergizedCoils map[string]bool
-	Timers         map[string]*TimerEntry
-	Motors         *MotorEngine
-	Protection     *ProtectionState
+	EnergizedCoils  map[string]bool
+	Timers          map[string]*TimerEntry
+	Motors          *MotorEngine
+	Protection      *ProtectionState
+	SwitchPositions map[string]int
 }
 
 // ElectroStepResult contains computed topology, states, motor spin/current, timers, heat, and flow.
@@ -22,6 +23,10 @@ type ElectroStepResult struct {
 	ThermalHeat     map[string]float64
 	TrippedDevices  map[string]bool
 	ActiveWires     map[string]int
+	WireCurrents    map[string]float64
+	WireVoltages    map[string]float64
+	MeterValues     map[string]float64
+	SwitchPositions map[string]int
 }
 
 // NewElectroState creates an initialized electromechanical simulation state.
@@ -35,6 +40,7 @@ func NewElectroState() *ElectroState {
 func (e *ElectroState) Reset() {
 	e.EnergizedCoils = make(map[string]bool)
 	e.Timers = make(map[string]*TimerEntry)
+	e.SwitchPositions = make(map[string]int)
 	e.Motors.Reset()
 	e.Protection.Reset()
 }
@@ -70,21 +76,25 @@ func (e *ElectroState) Step(
 			ThermalHeat:     map[string]float64{},
 			TrippedDevices:  map[string]bool{},
 			ActiveWires:     map[string]int{},
+			WireCurrents:    map[string]float64{},
+			WireVoltages:    computeWireVoltages(p, topo),
+			MeterValues:     map[string]float64{},
+			SwitchPositions: map[string]int{},
 		}
 	}
 
 	topo, closed, shorted := e.solveCoilsAndTopology(p, inputs)
 	if shorted {
-		return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
+		return e.buildResult(p, inputs, topo, BranchCurrentResult{}, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
 	}
 
 	if probeFault := validateScopeProbes(p, topo); probeFault != nil {
 		topo.ShortCircuit = probeFault
-		return e.buildResult(p, inputs, topo, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
+		return e.buildResult(p, inputs, topo, BranchCurrentResult{}, map[string]int{}, map[string]float64{}, map[string]float64{}, map[string]string{})
 	}
 
 	needReEval := false
-	if dt > 0 && advanceTimerEntries(p, e.Timers, e.poweredTimerMap(p, topo), dt) {
+	if dt > 0 && advanceTimerEntries(p, e.Timers, poweredTimerMap(p, topo), dt) {
 		needReEval = true
 	}
 
@@ -94,16 +104,19 @@ func (e *ElectroState) Step(
 		needReEval = true
 	}
 	if needReEval {
-		topo, _, shorted = e.solveCoilsAndTopology(p, inputs)
+		topo, closed, shorted = e.solveCoilsAndTopology(p, inputs)
 		if !shorted {
 			mDirs, mSpeeds, mCurrents, mModes = e.Motors.Step(p, topo, 0, true)
+			branchCur = ComputeBranchCurrents(p, topo, closed, mCurrents, mModes)
+		} else {
+			branchCur = BranchCurrentResult{}
 		}
 	}
 	if e.Protection.CriticalFault != "" {
 		topo.ShortCircuit = &models.ShortCircuitInfo{Active: true, Message: e.Protection.CriticalFault}
 	}
 
-	return e.buildResult(p, inputs, topo, mDirs, mSpeeds, mCurrents, mModes)
+	return e.buildResult(p, inputs, topo, branchCur, mDirs, mSpeeds, mCurrents, mModes)
 }
 
 func (e *ElectroState) solveCoilsAndTopology(
@@ -155,20 +168,11 @@ func (e *ElectroState) solveCoilsAndTopology(
 	return topo, closed, false
 }
 
-func (e *ElectroState) poweredTimerMap(p models.Project, topo TopologyResult) map[string]bool {
-	nextTimers := make(map[string]bool)
-	for _, c := range p.Components {
-		if (c.Type == "timer_coil" || c.Type == "timer_tof_coil") && isTwoPinPowered(topo.PinNetTags[c.ID]) {
-			nextTimers[c.Label] = true
-		}
-	}
-	return nextTimers
-}
-
 func (e *ElectroState) buildResult(
 	p models.Project,
 	inputs map[string]bool,
 	topo TopologyResult,
+	branchCur BranchCurrentResult,
 	mDirs map[string]int,
 	mSpeeds map[string]float64,
 	mCurrents map[string]float64,
@@ -181,10 +185,14 @@ func (e *ElectroState) buildResult(
 		MotorSpeeds:     mSpeeds,
 		MotorCurrents:   mCurrents,
 		MotorModes:      mModes,
-		TimerProgress:   e.buildTimerProgress(p),
+		TimerProgress:   buildTimerProgress(p, e.Timers),
 		ThermalHeat:     e.Protection.ThermalHeatPercent(),
 		TrippedDevices:  copyBoolMap(e.Protection.Tripped),
 		ActiveWires:     computeActiveWires(p, topo),
+		WireCurrents:    copyFloatMap(branchCur.WireCurrents),
+		WireVoltages:    computeWireVoltages(p, topo),
+		MeterValues:     computeMeterReadings(p, topo, branchCur),
+		SwitchPositions: copyMap(e.SwitchPositions),
 	}
 }
 
@@ -196,10 +204,18 @@ func (e *ElectroState) buildClosedPairs(p models.Project, inputs map[string]bool
 			if activeSim && inputs[c.ID] {
 				closed[c.ID] = [][2]int{{0, 1}}
 			}
-		case "push_button_nc":
+		case "push_button_nc", "emergency_stop":
 			if !(activeSim && inputs[c.ID]) {
 				closed[c.ID] = [][2]int{{0, 1}}
 			}
+		case "cam_switch":
+			if activeSim {
+				if pairs := camSwitchClosedPairs(c, e.SwitchPositions[c.ID]); len(pairs) > 0 {
+					closed[c.ID] = pairs
+				}
+			}
+		case "ammeter":
+			closed[c.ID] = [][2]int{{0, 1}}
 		case "jog_4pin":
 			if activeSim && inputs[c.ID] {
 				closed[c.ID] = [][2]int{{2, 3}}
@@ -248,7 +264,7 @@ func (e *ElectroState) buildComponentStates(p models.Project, inputs map[string]
 	states := make(map[string]bool, len(p.Components))
 	for _, c := range p.Components {
 		switch c.Type {
-		case "push_button", "push_button_nc", "jog_4pin", "jog_3pin":
+		case "push_button", "push_button_nc", "emergency_stop", "jog_4pin", "jog_3pin":
 			states[c.ID] = inputs[c.ID]
 		case "contactor_coil":
 			states[c.ID] = e.EnergizedCoils[c.Label]
@@ -258,25 +274,9 @@ func (e *ElectroState) buildComponentStates(p models.Project, inputs map[string]
 			}
 		case "contact_no", "contact_nc", "contact_3no", "contact_3nc", "timer_contact_no", "timer_contact_nc":
 			states[c.ID] = e.isLabelActive(c.Label)
-		case "signal_lamp":
+		case "signal_lamp", "buzzer":
 			states[c.ID] = isTwoPinPowered(topo.PinNetTags[c.ID])
 		}
 	}
 	return states
 }
-
-func (e *ElectroState) buildTimerProgress(p models.Project) map[string]float64 {
-	progress := make(map[string]float64)
-	for _, c := range p.Components {
-		if c.Type == "timer_coil" || c.Type == "timer_tof_coil" {
-			if t := e.Timers[c.Label]; t != nil {
-				progress[c.ID] = t.Elapsed
-			}
-		}
-	}
-	return progress
-}
-
-func isPhaseTag(tag string) bool { return tag == "L1" || tag == "L2" || tag == "L3" }
-
-func getDelaySeconds(c models.Component) float64 { return propFloat(c, "delaySec", 3.0) }

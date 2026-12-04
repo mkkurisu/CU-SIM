@@ -189,6 +189,11 @@ func (a *App) SetComponentInput(id string, active bool) models.TickSnapshot {
 	return a.sim.SetComponentInput(id, active)
 }
 
+// SetSwitchPosition updates a multi-position switch state during simulation.
+func (a *App) SetSwitchPosition(id string, pos int) models.TickSnapshot {
+	return a.sim.SetSwitchPosition(id, pos)
+}
+
 // ResetDevice resets a tripped fuse or thermal relay during simulation.
 func (a *App) ResetDevice(id string) models.TickSnapshot {
 	return a.sim.ResetDevice(id)

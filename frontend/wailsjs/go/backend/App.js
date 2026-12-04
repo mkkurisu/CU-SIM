@@ -34,6 +34,10 @@ export function SetLauncherMode() {
   return window['go']['backend']['App']['SetLauncherMode']();
 }
 
+export function SetSwitchPosition(arg1, arg2) {
+  return window['go']['backend']['App']['SetSwitchPosition'](arg1, arg2);
+}
+
 export function SimGetSnapshot() {
   return window['go']['backend']['App']['SimGetSnapshot']();
 }

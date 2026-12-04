@@ -1,4 +1,4 @@
-import type { Component, Point, Wire } from '../types/circuit';
+import type { Component, Point, TickSnapshot, Wire } from '../types/circuit';
 
 export const FIXED_LABELS = new Set(['src_l1', 'src_l2', 'src_l3', 'src_n', 'ground_pe']);
 export const COIL_AND_THERMAL_TYPES = new Set([
@@ -41,13 +41,14 @@ export function getCompBounds(compOrType: Component | string): { halfW: number; 
     type === 'contact_3nc' ||
     type === 'motor_3ph' ||
     type === 'thermal_relay' ||
-    type === 'fuse_3ph'
+    type === 'fuse_3ph' ||
+    type === 'cam_switch'
   ) {
     halfW = 44;
     halfH = 54;
   } else if (type === 'motor_3ph_6pin') {
-    halfW = 52;
-    halfH = 52;
+    halfW = 62;
+    halfH = 62;
   } else if (type === 'jog_4pin' || type === 'jog_3pin') {
     halfW = 44;
     halfH = 34;
@@ -60,6 +61,28 @@ export function getCompBounds(compOrType: Component | string): { halfW: number; 
     return { halfW: halfH, halfH: halfW };
   }
   return { halfW, halfH };
+}
+
+export function createInitialTickSnapshot(): TickSnapshot {
+  return {
+    status: 'idle',
+    tick: 0,
+    simTime: 0,
+    speed: 1,
+    pinStates: {},
+    wireTypes: {},
+    componentStates: {},
+    motorDirections: {},
+    timerProgress: {},
+    thermalHeat: {},
+    trippedDevices: {},
+    activeWires: {},
+    wireCurrents: {},
+    wireVoltages: {},
+    meterValues: {},
+    switchPositions: {},
+    shortCircuit: null,
+  };
 }
 
 export function nextUniqueLabel(baseLabel: string, used: Set<string>): string {

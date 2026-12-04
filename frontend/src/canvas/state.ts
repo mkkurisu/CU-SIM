@@ -13,6 +13,7 @@ import type {
 } from '../types/circuit';
 import {
   cloneClipboardToWorld,
+  createInitialTickSnapshot,
   createTextComponent,
   getCompBounds,
 } from './state_helpers';
@@ -44,6 +45,7 @@ export class CanvasState {
     theme: 'dark',
     accent: '#38bdf8',
     showCurrentFlow: false,
+    muted: false,
   };
   selectedComponentIds = new Set<string>();
   selectedWireIds = new Set<string>();
@@ -54,21 +56,7 @@ export class CanvasState {
   mouseWorld: Point = { x: 0, y: 0 };
   clipboard: { components: Component[]; wires: Wire[] } | null = null;
   isDirty = false;
-  latestTick: TickSnapshot = {
-    status: 'idle',
-    tick: 0,
-    simTime: 0,
-    speed: 1,
-    pinStates: {},
-    wireTypes: {},
-    componentStates: {},
-    motorDirections: {},
-    timerProgress: {},
-    thermalHeat: {},
-    trippedDevices: {},
-    activeWires: {},
-    shortCircuit: null,
-  };
+  latestTick: TickSnapshot = createInitialTickSnapshot();
 
   private nextId = 1;
 

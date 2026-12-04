@@ -83,3 +83,25 @@ func advanceTimerEntries(
 	}
 	return changed
 }
+
+func poweredTimerMap(p models.Project, topo TopologyResult) map[string]bool {
+	nextTimers := make(map[string]bool)
+	for _, c := range p.Components {
+		if (c.Type == "timer_coil" || c.Type == "timer_tof_coil") && isTwoPinPowered(topo.PinNetTags[c.ID]) {
+			nextTimers[c.Label] = true
+		}
+	}
+	return nextTimers
+}
+
+func buildTimerProgress(p models.Project, timers map[string]*TimerEntry) map[string]float64 {
+	progress := make(map[string]float64)
+	for _, c := range p.Components {
+		if c.Type == "timer_coil" || c.Type == "timer_tof_coil" {
+			if t := timers[c.Label]; t != nil {
+				progress[c.ID] = t.Elapsed
+			}
+		}
+	}
+	return progress
+}

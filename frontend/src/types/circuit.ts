@@ -27,6 +27,7 @@ export interface AppSettings {
   theme: ThemeMode;
   accent: string;
   showCurrentFlow: boolean;
+  muted: boolean;
 }
 
 export interface Point {
@@ -130,6 +131,10 @@ export interface TickSnapshot {
   thermalHeat?: Record<string, number>;
   trippedDevices?: Record<string, boolean>;
   activeWires?: Record<string, number>;
+  wireCurrents?: Record<string, number>;
+  wireVoltages?: Record<string, number>;
+  meterValues?: Record<string, number>;
+  switchPositions?: Record<string, number>;
   shortCircuit: ShortCircuitInfo | null;
 }
 

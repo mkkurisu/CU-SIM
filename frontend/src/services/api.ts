@@ -7,6 +7,7 @@ import {
   SetComponentInput,
   SetDirty,
   SetLauncherMode,
+  SetSwitchPosition,
   SimGetSnapshot,
   SimPause,
   SimReset,
@@ -40,6 +41,9 @@ export const api = {
 
   setComponentInput: (id: string, active: boolean): Promise<TickSnapshot> =>
     SetComponentInput(id, active) as unknown as Promise<TickSnapshot>,
+
+  setSwitchPosition: (id: string, pos: number): Promise<TickSnapshot> =>
+    SetSwitchPosition(id, pos) as unknown as Promise<TickSnapshot>,
 
   resetDevice: (id: string): Promise<TickSnapshot> =>
     ResetDevice(id) as unknown as Promise<TickSnapshot>,

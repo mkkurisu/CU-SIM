@@ -1,3 +1,4 @@
+import { findMotorPreset } from '../data/motor_presets';
 import type { Component, SymbolStandard } from '../types/circuit';
 import { collectSpecificProps, renderSpecificFields } from './properties_fields';
 
@@ -34,8 +35,8 @@ export function openPropertiesPopup(
 
   const modal = document.createElement('div');
   modal.className = 'props-modal';
-  modal.style.left = `${Math.min(window.innerWidth - 328, Math.max(12, clientX))}px`;
-  modal.style.top = `${Math.min(window.innerHeight - 400, Math.max(12, clientY))}px`;
+  modal.style.left = `${Math.min(window.innerWidth - 356, Math.max(12, clientX))}px`;
+  modal.style.top = `${Math.min(window.innerHeight - 440, Math.max(12, clientY))}px`;
 
   const isText = comp.type === 'text_note';
   const isFixedLabel = FIXED_LABEL_TYPES.has(comp.type);
@@ -133,6 +134,26 @@ export function openPropertiesPopup(
     sw.addEventListener('click', () => {
       if (colorInput && sw.dataset.color) colorInput.value = sw.dataset.color;
     });
+  });
+
+  const presetSel = modal.querySelector('#prop-motor-preset') as HTMLSelectElement | null;
+  presetSel?.addEventListener('change', () => {
+    const preset = findMotorPreset(presetSel.value);
+    const noteEl = modal.querySelector('#prop-motor-note') as HTMLElement | null;
+    if (!preset) {
+      if (noteEl) { noteEl.hidden = true; noteEl.innerHTML = ''; }
+      return;
+    }
+    const kwEl = modal.querySelector('#prop-kw') as HTMLInputElement | null;
+    const ampEl = modal.querySelector('#prop-amp') as HTMLInputElement | null;
+    const cosEl = modal.querySelector('#prop-cosphi') as HTMLInputElement | null;
+    if (kwEl) kwEl.value = String(preset.powerKw);
+    if (ampEl) ampEl.value = String(preset.nominalCurrent);
+    if (cosEl) cosEl.value = String(preset.cosPhi);
+    if (noteEl) {
+      noteEl.innerHTML = `<strong>Tavsiye Edilen Koruma:</strong> ${escapeHtml(preset.protectionNote)}`;
+      noteEl.hidden = false;
+    }
   });
 
   if (textInput) {

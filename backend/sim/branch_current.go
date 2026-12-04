@@ -143,13 +143,15 @@ func ComputeBranchCurrents(
 					}
 				}
 			}
-		case "resistor", "contactor_coil", "timer_coil", "timer_tof_coil", "signal_lamp":
+		case "resistor", "contactor_coil", "timer_coil", "timer_tof_coil", "signal_lamp", "buzzer":
 			if len(idxs) < 2 || len(tags) < 2 || !isTwoPinPowered(tags) {
 				continue
 			}
 			cur := 0.15
 			if c.Type == "signal_lamp" {
 				cur = 0.10
+			} else if c.Type == "buzzer" {
+				cur = 0.08
 			} else if c.Type == "resistor" {
 				cur = vSrc / propFloat(c, "ohms", 1000.0)
 			}

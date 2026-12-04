@@ -81,6 +81,17 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     pins: [{ id: 'p1', name: '1', relX: -40, relY: 0 }, { id: 'p2', name: '2', relX: 40, relY: 0 }],
   },
   {
+    type: 'emergency_stop', domain: 'electromechanical', category: 'buttons', modules: EM_ALL,
+    title: 'Acil Stop Butonu (NC)', subtitle: 'Mantar Kafa Kilitli (Latching)', defaultLabel: 'ES1',
+    pins: [{ id: 'p1', name: '1', relX: -40, relY: 0 }, { id: 'p2', name: '2', relX: 40, relY: 0 }],
+  },
+  {
+    type: 'cam_switch', domain: 'electromechanical', category: 'buttons', modules: EM_ALL,
+    title: 'Pako Şalter (3 Faz)', subtitle: '0-1 veya 1-0-2 Enversör', defaultLabel: 'QS1',
+    defaultProps: { mode: '0-1' },
+    pins: THREE_POLE_PINS,
+  },
+  {
     type: 'jog_4pin', domain: 'electromechanical', category: 'buttons', modules: EM_ALL,
     title: 'JOG Butonu (4 Pin)', subtitle: 'Çift Kontak (1-2 NC / 3-4 NO)', defaultLabel: 'J1',
     pins: [
@@ -142,9 +153,15 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     pins: [{ id: 'p1', name: 'X1', relX: -40, relY: 0 }, { id: 'p2', name: 'X2', relX: 40, relY: 0 }],
   },
   {
+    type: 'buzzer', domain: 'electromechanical', category: 'active', modules: EM_ALL,
+    title: 'Sesli İkaz / Buzzer (220V)', subtitle: 'X1 / X2 Sesli Uyarı', defaultLabel: 'BZ1',
+    defaultProps: { voltage: 220 },
+    pins: [{ id: 'p1', name: 'X1', relX: -40, relY: 0 }, { id: 'p2', name: 'X2', relX: 40, relY: 0 }],
+  },
+  {
     type: 'motor_3ph', domain: 'electromechanical', category: 'active', modules: EM_ALL,
     title: '3~ Asenkron Motor', subtitle: 'U1 / V1 / W1 (2.2 kW)', defaultLabel: 'MO1',
-    defaultProps: { nominalCurrent: 4.5, powerKw: 2.2, cosPhi: 0.85, loadRatio: 1.0 },
+    defaultProps: { nominalCurrent: 4.8, powerKw: 2.2, cosPhi: 0.83, loadRatio: 1.0, presetId: 'light_medium' },
     pins: [
       { id: 'p1', name: 'U1', relX: -40, relY: -40 },
       { id: 'p2', name: 'V1', relX: -40, relY: 0 },
@@ -154,14 +171,14 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   {
     type: 'motor_3ph_6pin', domain: 'electromechanical', category: 'active', modules: EM_ALL,
     title: '3~ Asenkron Motor (6 Uçlu / Y-Δ)', subtitle: 'U1-V1-W1 / W2-U2-V2 (2.2 kW)', defaultLabel: 'MO1',
-    defaultProps: { nominalCurrent: 4.5, powerKw: 2.2, cosPhi: 0.85, loadRatio: 1.0 },
+    defaultProps: { nominalCurrent: 4.8, powerKw: 2.2, cosPhi: 0.83, loadRatio: 1.0, presetId: 'light_medium' },
     pins: [
-      { id: 'p1', name: 'U1', relX: -40, relY: -40 },
-      { id: 'p2', name: 'V1', relX: 0, relY: -40 },
-      { id: 'p3', name: 'W1', relX: 40, relY: -40 },
-      { id: 'p4', name: 'W2', relX: -40, relY: 40 },
-      { id: 'p5', name: 'U2', relX: 0, relY: 40 },
-      { id: 'p6', name: 'V2', relX: 40, relY: 40 },
+      { id: 'p1', name: 'U1', relX: -40, relY: -60 },
+      { id: 'p2', name: 'V1', relX: 0, relY: -60 },
+      { id: 'p3', name: 'W1', relX: 40, relY: -60 },
+      { id: 'p4', name: 'W2', relX: 60, relY: -40 },
+      { id: 'p5', name: 'U2', relX: 60, relY: 0 },
+      { id: 'p6', name: 'V2', relX: 60, relY: 40 },
     ],
   },
   {
@@ -169,6 +186,16 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     title: 'Direnç', subtitle: 'Yol Verme / Yük Direnci', defaultLabel: 'R1',
     defaultProps: { ohms: 1000, powerW: 500 },
     pins: [{ id: 'p1', name: '1', relX: -40, relY: 0 }, { id: 'p2', name: '2', relX: 40, relY: 0 }],
+  },
+  {
+    type: 'ammeter', domain: 'measurement', category: 'measurement', modules: ALL_MODS,
+    title: 'Panel Tipi Ampermetre (A)', subtitle: 'Seri Bağlantı (RMS Akım)', defaultLabel: 'A1',
+    pins: [{ id: 'p1', name: '1', relX: -40, relY: 0 }, { id: 'p2', name: '2', relX: 40, relY: 0 }],
+  },
+  {
+    type: 'voltmeter', domain: 'measurement', category: 'measurement', modules: ALL_MODS,
+    title: 'Panel Tipi Voltmetre (V)', subtitle: 'Paralel Bağlantı (Gerilim Farkı)', defaultLabel: 'V1',
+    pins: [{ id: 'p1', name: '+', relX: -40, relY: 0 }, { id: 'p2', name: '-', relX: 40, relY: 0 }],
   },
   {
     type: 'scope_probe', domain: 'measurement', category: 'measurement', modules: ALL_MODS,

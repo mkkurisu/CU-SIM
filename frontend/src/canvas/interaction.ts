@@ -9,9 +9,12 @@ export interface InteractionCallbacks {
   onViewportChange: () => void;
   onToolChange: () => void;
   onComponentInput: (id: string, active: boolean) => void;
+  onSwitchPosition: (id: string, pos: number) => void;
   onResetDevice: (id: string) => void;
   onEditComponent: (comp: Component, clientX: number, clientY: number) => void;
   onPlaceText: (comp: Component, clientX: number, clientY: number) => void;
+  onHoverMove?: (clientX: number, clientY: number, worldX: number, worldY: number) => void;
+  onHoverClear?: () => void;
 }
 
 const INTERACTIVE_BUTTONS = new Set(['push_button', 'push_button_nc', 'jog_4pin', 'jog_3pin']);
@@ -45,6 +48,7 @@ export class CanvasInteraction {
     this.canvas.addEventListener('wheel', this.onWheel, { passive: false, signal: this.ac.signal });
     this.canvas.addEventListener('mousedown', this.onMouseDown, sig);
     this.canvas.addEventListener('contextmenu', this.onContextMenu, sig);
+    this.canvas.addEventListener('mouseleave', () => this.callbacks.onHoverClear?.(), sig);
     this.canvas.addEventListener('dragover', this.onDragOver, sig);
     this.canvas.addEventListener('drop', this.onDrop, sig);
     window.addEventListener('mousemove', this.onMouseMove, sig);
@@ -53,25 +57,25 @@ export class CanvasInteraction {
     window.addEventListener('keyup', this.onKeyUp, sig);
   }
 
-  private isLocked(): boolean {
-    return this.state.latestTick.status === 'running';
-  }
+  private isLocked(): boolean { return this.state.latestTick.status === 'running'; }
 
   private getCanvasCoords(e: MouseEvent): { sx: number; sy: number } {
     const rect = this.canvas.getBoundingClientRect();
     return { sx: e.clientX - rect.left, sy: e.clientY - rect.top };
   }
 
-  private onContextMenu = (e: MouseEvent): void => { e.preventDefault(); };
+  private onContextMenu = (e: MouseEvent): void => { e.preventDefault(); this.callbacks.onHoverClear?.(); };
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
+    this.callbacks.onHoverClear?.();
     const { sx, sy } = this.getCanvasCoords(e);
     this.viewport.zoomAt(sx, sy, e.deltaY < 0 ? 1.12 : 1 / 1.12);
     this.state.project.viewport = this.viewport.toState();
   };
 
   private onMouseDown = (e: MouseEvent): void => {
+    this.callbacks.onHoverClear?.();
     const { sx, sy } = this.getCanvasCoords(e);
     const world = this.viewport.screenToWorld(sx, sy);
 
@@ -108,6 +112,14 @@ export class CanvasInteraction {
       if (comp && INTERACTIVE_BUTTONS.has(comp.type)) {
         this.state.pressedComponentId = comp.id;
         this.callbacks.onComponentInput(comp.id, true);
+      } else if (comp && comp.type === 'emergency_stop') {
+        const latched = Boolean(this.state.latestTick.componentStates?.[comp.id]);
+        this.callbacks.onComponentInput(comp.id, !latched);
+      } else if (comp && comp.type === 'cam_switch') {
+        const mode = String(comp.props?.mode || '0-1');
+        const pos = this.state.latestTick.switchPositions?.[comp.id] ?? 0;
+        const nextPos = mode === '1-0-2' ? (pos + 1) % 3 : pos === 1 ? 0 : 1;
+        this.callbacks.onSwitchPosition(comp.id, nextPos);
       } else if (comp && RESETTABLE_DEVICES.has(comp.type)) {
         this.callbacks.onResetDevice(comp.id);
       }
@@ -195,14 +207,13 @@ export class CanvasInteraction {
         const o = this.dragWireOrigin.get(w.id);
         if (o) { w.x1 = o.x1 + dx; w.y1 = o.y1 + dy; w.x2 = o.x2 + dx; w.y2 = o.y2 + dy; }
       }
+      return;
     }
+    this.callbacks.onHoverMove?.(e.clientX, e.clientY, world.x, world.y);
   };
 
   private onMouseUp = (e: MouseEvent): void => {
-    if (this.isPanning) {
-      this.isPanning = false;
-      this.callbacks.onViewportChange();
-    }
+    if (this.isPanning) { this.isPanning = false; this.callbacks.onViewportChange(); }
     if (this.state.pressedComponentId) {
       const id = this.state.pressedComponentId;
       this.state.pressedComponentId = null;
@@ -254,11 +265,7 @@ export class CanvasInteraction {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
-    if (e.code === 'Space') {
-      e.preventDefault();
-      this.spacePressed = true;
-      return;
-    }
+    if (e.code === 'Space') { e.preventDefault(); this.spacePressed = true; return; }
     if (e.key === '0') {
       const rect = this.canvas.getBoundingClientRect();
       this.viewport.reset(rect.width, rect.height);
@@ -284,7 +291,5 @@ export class CanvasInteraction {
     }
   };
 
-  private onKeyUp = (e: KeyboardEvent): void => {
-    if (e.code === 'Space') this.spacePressed = false;
-  };
+  private onKeyUp = (e: KeyboardEvent): void => { if (e.code === 'Space') this.spacePressed = false; };
 }

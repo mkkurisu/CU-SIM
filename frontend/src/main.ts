@@ -4,6 +4,7 @@ import { CanvasRenderer } from './canvas/renderer';
 import { CanvasState } from './canvas/state';
 import { Viewport } from './canvas/viewport';
 import { api } from './services/api';
+import { AudioEngine } from './services/audio';
 import type { AppSettings, ModuleId, Project, TickSnapshot } from './types/circuit';
 import { renderLauncher } from './ui/launcher';
 import { OscilloscopePanel } from './ui/oscilloscope';
@@ -12,6 +13,7 @@ import { showConfirmDialog } from './ui/dialogs';
 import { openPropertiesPopup } from './ui/properties';
 import { Sidebar } from './ui/sidebar';
 import { SimBar } from './ui/simbar';
+import { HoverTooltip } from './ui/tooltip';
 
 const appRoot = document.getElementById('app') as HTMLElement;
 
@@ -22,6 +24,7 @@ let savedSettings: AppSettings = {
   theme: 'dark',
   accent: '#38bdf8',
   showCurrentFlow: false,
+  muted: false,
 };
 
 function applyThemeAndAccent(s: AppSettings): void {
@@ -78,6 +81,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
   const sidebarEl = document.getElementById('sidebar') as HTMLElement;
   const expandBtn = document.getElementById('btn-expand') as HTMLButtonElement;
   const shortBannerEl = document.getElementById('short-banner') as HTMLElement;
+  const canvasHostEl = document.getElementById('canvas-host') as HTMLElement;
   const canvasEl = document.getElementById('circuit-canvas') as HTMLCanvasElement;
   const scopeEl = document.getElementById('scope-drawer') as HTMLElement;
 
@@ -90,6 +94,9 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
 
   const renderer = new CanvasRenderer(canvasEl, viewport, state);
   const scopePanel = new OscilloscopePanel(scopeEl, () => renderer.resizeNow());
+  const audio = new AudioEngine();
+  audio.setMuted(state.settings.muted);
+  const tooltip = new HoverTooltip(canvasHostEl, state);
 
   const size = renderer.getSize();
   if (viewport.offsetX === 0 && viewport.offsetY === 0) {
@@ -102,6 +109,11 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
     state.latestTick = snap;
     simbar.updateSnapshot(snap);
     scopePanel.update(state.project.components, snap);
+    const buzzOn =
+      snap.status === 'running' &&
+      state.project.components.some((c) => c.type === 'buzzer' && Boolean(snap.componentStates?.[c.id]));
+    audio.setBuzzerActive(buzzOn);
+    tooltip.updateLive();
     if (snap.shortCircuit && snap.shortCircuit.active) {
       shortBannerEl.textContent = `⚠ ${snap.shortCircuit.message}`;
       shortBannerEl.hidden = false;
@@ -129,9 +141,14 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
     onComponentInput: (id, active) => {
       void api.setComponentInput(id, active).then(applySnapshot);
     },
+    onSwitchPosition: (id, pos) => {
+      void api.setSwitchPosition(id, pos).then(applySnapshot);
+    },
     onResetDevice: (id) => {
       void api.resetDevice(id).then(applySnapshot);
     },
+    onHoverMove: (cx, cy, wx, wy) => tooltip.handlePointerMove(cx, cy, wx, wy),
+    onHoverClear: () => tooltip.hide(),
     onEditComponent: (comp, cx, cy) => {
       openPropertiesPopup(comp, cx, cy, state.symbolStandard, state.project.components, (updated) => {
         comp.label = updated.label;
@@ -174,6 +191,7 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
       state.symbolStandard = next.standard;
       state.project.meta.symbolStandard = next.standard;
       applyThemeAndAccent(next);
+      audio.setMuted(next.muted);
       simbar.setLanguage(next.language);
       simbar.updateSnapshot(state.latestTick);
       syncToBackend(false);
@@ -252,6 +270,8 @@ function showWorkspace(moduleId: ModuleId, initialProject: Project): void {
 
   activeCleanup = () => {
     unsubTick();
+    audio.destroy();
+    tooltip.destroy();
     simbar.destroy();
     interaction.destroy();
     renderer.destroy();
