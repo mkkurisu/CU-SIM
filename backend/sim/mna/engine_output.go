@@ -33,6 +33,9 @@ func (e *Engine) populateResults(
 			res.ComponentStates[el.compID] = el.conducting || st.avgI > 1e-4
 		case "led":
 			iFwd := math.Max(0, st.avgI)
+			if totalDt < 0.002 {
+				iFwd = math.Max(0, el.curInst)
+			}
 			if iFwd > 1e-4 {
 				res.ComponentStates[el.compID] = true
 				res.LedBrightness[el.compID] = math.Min(1.0, math.Pow(iFwd/el.nomCur, 0.65))
@@ -44,12 +47,12 @@ func (e *Engine) populateResults(
 		case "ammeter":
 			res.MeterValues[el.compID] = pickDisplayValue(st.avgI, st.rmsI)
 		}
-		if st.rmsI > 1e-6 || math.Abs(el.curInst) > 1e-6 {
+		if st.rmsI > 1e-7 || math.Abs(el.curInst) > 1e-7 {
 			res.ActiveCompPaths[el.compID] = []int{0, 1}
 		}
 	}
 
-	gndAttached := false
+	gndActive := false
 	for _, w := range p.Wires {
 		nIdx := e.netlist.WireNodeIdx[w.ID]
 		st := e.stats.pushWire(w.ID, signalBucket{
@@ -62,7 +65,6 @@ func (e *Engine) populateResults(
 
 		if nIdx == 0 {
 			res.WireTypes[w.ID] = "GND"
-			gndAttached = true
 		} else if st.rmsV > 0.05 && math.Abs(st.avgV) < 0.7*st.rmsV {
 			res.WireTypes[w.ID] = "VAC"
 		} else if st.avgV > 0.05 {
@@ -73,16 +75,19 @@ func (e *Engine) populateResults(
 			res.WireTypes[w.ID] = "NONE"
 		}
 
-		if st.rmsI > 1e-6 || math.Abs(wireInstI[w.ID]) > 1e-6 {
+		if st.rmsI > 1e-7 || math.Abs(wireInstI[w.ID]) > 1e-7 {
 			dir := 1
-			if wireInstI[w.ID] < -1e-6 || (math.Abs(wireInstI[w.ID]) <= 1e-6 && st.avgI < -1e-6) {
+			if wireInstI[w.ID] < -1e-7 || (math.Abs(wireInstI[w.ID]) <= 1e-7 && st.avgI < -1e-7) {
 				dir = -1
 			}
 			res.ActiveWires[w.ID] = dir
+			if nIdx == 0 {
+				gndActive = true
+			}
 		}
 	}
 	for _, c := range p.Components {
-		if c.Type == "gnd" && len(e.netlist.PinNodeIdx[c.ID]) > 0 && gndAttached {
+		if (c.Type == "gnd" || c.Type == "ground_pe") && len(e.netlist.PinNodeIdx[c.ID]) > 0 && gndActive {
 			res.ActiveCompPaths[c.ID] = []int{-1, 0}
 		}
 	}
@@ -109,8 +114,12 @@ func chooseSubstepping(elems []Elem, dt float64) (float64, int) {
 	if dt <= 0 {
 		return 100e-6, 1
 	}
+	fMax := maxSourceFreq(elems)
+	if dt <= 100e-6 && fMax <= 500 {
+		return dt, 1
+	}
 	subDt := 100e-6
-	if fMax := maxSourceFreq(elems); fMax > 200 {
+	if fMax > 200 {
 		cand := 1.0 / (40.0 * fMax)
 		if cand < subDt {
 			subDt = math.Max(5e-6, cand)

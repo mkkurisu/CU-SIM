@@ -271,6 +271,10 @@ function drawSpstSwitch(ctx: CanvasRenderingContext2D, standard: SymbolStandard,
 
   ctx.beginPath();
   ctx.arc(-14, 0, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
   ctx.arc(14, 0, 2.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();

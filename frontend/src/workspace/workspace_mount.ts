@@ -64,8 +64,11 @@ export function mountCircuitWorkspace(
   const vpOpenBtn = stageEl.querySelector('#btn-vp-open') as HTMLButtonElement;
 
   const { state, viewport } = session;
-  if (session.moduleId === 'electronics') {
+  const supportsVirtualPlant =
+    session.moduleId === 'electromechanical' || session.moduleId === 'plc' || session.moduleId === 'hybrid';
+  if (!supportsVirtualPlant) {
     vpOpenBtn.hidden = true;
+    vpSlotEl.hidden = true;
   }
   const renderer = new CanvasRenderer(canvasEl, viewport, state);
   const scopePanel = new OscilloscopePanel(
@@ -76,7 +79,8 @@ export function mountCircuitWorkspace(
     session.scopeHeightPx,
     (enabled, keys) => {
       void api.setScopeWatch(session.id, enabled, keys);
-    }
+    },
+    session.scopeTriggerMode
   );
   scopePanel.syncWatchTargets();
   const tooltip = new HoverTooltip(canvasHostEl, state);
@@ -88,7 +92,7 @@ export function mountCircuitWorkspace(
   }
 
   let sidebar: Sidebar;
-  let virtualPlant: VirtualPlantPanel;
+  let virtualPlant: VirtualPlantPanel | null = null;
 
   const applySnapshot = (snap: TickSnapshot) => {
     const prevStatus = session.lastSnapshot.status;
@@ -224,16 +228,18 @@ export function mountCircuitWorkspace(
     },
   });
 
-  virtualPlant = new VirtualPlantPanel(vpSlotEl, vpOpenBtn, {
-    open: session.plantOpen, widthPx: session.plantWidthPx, scenario: session.plantScenario,
-    pressEnabled: session.plantPressEnabled, useDrainPump: session.plantUseDrainPump, bindings: session.plantBindings,
-  }, {
-    getComponents: () => state.project.components,
-    isLight: () => state.settings.theme === 'light',
-    onConfigure: (cfg) => { void api.configureScenario(session.id, cfg).then(applySnapshot); },
-    onAction: (act, val) => { void api.scenarioAction(session.id, act, val).then(applySnapshot); },
-    onLayoutChange: () => renderer.resizeNow(),
-  });
+  if (supportsVirtualPlant) {
+    virtualPlant = new VirtualPlantPanel(vpSlotEl, vpOpenBtn, {
+      open: session.plantOpen, widthPx: session.plantWidthPx, scenario: session.plantScenario,
+      pressEnabled: session.plantPressEnabled, useDrainPump: session.plantUseDrainPump, bindings: session.plantBindings,
+    }, {
+      getComponents: () => state.project.components,
+      isLight: () => state.settings.theme === 'light',
+      onConfigure: (cfg) => { void api.configureScenario(session.id, cfg).then(applySnapshot); },
+      onAction: (act, val) => { void api.scenarioAction(session.id, act, val).then(applySnapshot); },
+      onLayoutChange: () => renderer.resizeNow(),
+    });
+  }
 
   renderer.start();
   requestAnimationFrame(() => renderer.resizeNow());
@@ -261,16 +267,19 @@ export function mountCircuitWorkspace(
       session.scopeOpen = st.open;
       session.scopeHeightPx = st.heightPx;
       session.scopeSegments = st.segments;
-      const vp = virtualPlant.getState();
-      session.plantOpen = vp.open;
-      session.plantWidthPx = vp.widthPx;
-      session.plantScenario = vp.scenario;
-      session.plantPressEnabled = vp.pressEnabled;
-      session.plantUseDrainPump = vp.useDrainPump;
-      session.plantBindings = vp.bindings;
+      session.scopeTriggerMode = st.triggerMode;
+      if (virtualPlant) {
+        const vp = virtualPlant.getState();
+        session.plantOpen = vp.open;
+        session.plantWidthPx = vp.widthPx;
+        session.plantScenario = vp.scenario;
+        session.plantPressEnabled = vp.pressEnabled;
+        session.plantUseDrainPump = vp.useDrainPump;
+        session.plantBindings = vp.bindings;
+        virtualPlant.destroy();
+      }
       closeContextMenu();
       audioEngine.stopImmediate();
-      virtualPlant.destroy();
       scopePanel.destroy();
       tooltip.destroy();
       interaction.destroy();

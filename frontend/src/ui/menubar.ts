@@ -1,6 +1,16 @@
 import { APP_NAME } from '../config/app_info';
 import { t } from '../i18n';
-import type { AppSettings, TickSnapshot, ToolMode } from '../types/circuit';
+import type { AppSettings, ModuleId, TickSnapshot, ToolMode } from '../types/circuit';
+
+const ELEC_SPEED_OPTS: Array<{ v: number; lbl: string }> = [
+  { v: 0.001, lbl: '1 ms/s' },
+  { v: 0.005, lbl: '5 ms/s' },
+  { v: 0.01, lbl: '10 ms/s' },
+  { v: 0.02, lbl: '20 ms/s' },
+  { v: 0.05, lbl: '50 ms/s' },
+  { v: 0.1, lbl: '100 ms/s' },
+  { v: 1, lbl: '1x' },
+];
 
 export interface MenuBarActions {
   onOpenFile: () => void;
@@ -25,6 +35,7 @@ export class MenuBar {
   private actions: MenuBarActions;
   private settings: AppSettings;
   private hasCircuit = false;
+  private moduleId: ModuleId = 'electromechanical';
   private activeSpeed = 1;
   private activeTool: ToolMode = 'select';
   private canUndo = false;
@@ -55,10 +66,16 @@ export class MenuBar {
     this.render();
   }
 
-  setCircuitActive(hasCircuit: boolean, speed = 1, tool: ToolMode = 'select'): void {
+  setCircuitActive(
+    hasCircuit: boolean,
+    speed = 1,
+    tool: ToolMode = 'select',
+    moduleId: ModuleId = 'electromechanical'
+  ): void {
     this.hasCircuit = hasCircuit;
     this.activeSpeed = speed;
     this.activeTool = tool;
+    this.moduleId = moduleId;
     this.render();
   }
 
@@ -96,8 +113,11 @@ export class MenuBar {
           ? 'TESİS HATASI!'
           : l.statusError
         : l.statusIdle;
-    const dec = snap.speed < 1 ? 3 : 2;
-    tel.textContent = `${statusLabel} | T:${snap.tick} | ${snap.simTime.toFixed(dec)}s`;
+    const timeStr =
+      this.moduleId === 'electronics' && snap.simTime > 0 && snap.simTime < 1
+        ? `${(snap.simTime * 1000).toFixed(2)}ms`
+        : `${snap.simTime.toFixed(snap.speed < 1 ? 3 : 2)}s`;
+    tel.textContent = `${statusLabel} | T:${snap.tick} | ${timeStr}`;
     tel.classList.toggle('running', snap.status === 'running');
     tel.classList.toggle('error', snap.status === 'error');
     btnStart.classList.toggle('btn-primary', snap.status !== 'running');
@@ -105,7 +125,7 @@ export class MenuBar {
 
     this.container.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => {
       const spd = parseFloat(b.dataset.speed || '1');
-      b.classList.toggle('active', Math.abs(spd - this.activeSpeed) < 0.01);
+      b.classList.toggle('active', Math.abs(spd - this.activeSpeed) <= Math.max(1e-6, spd * 0.05));
     });
   }
 
@@ -139,15 +159,20 @@ export class MenuBar {
         <div class="menu-wrap">
           <button type="button" class="btn menu-trigger" id="menu-sim-btn">${l.simMenu} ▾</button>
           <div class="menu-dropdown" id="menu-sim-drop" hidden>
-            <div class="menu-subhead">${l.simSpeed}</div>
-            <div class="menu-speed-row">
-              ${[0.1, 1, 2, 5]
-                .map(
-                  (s) =>
-                    `<button type="button" class="menu-speed-btn ${Math.abs(s - this.activeSpeed) < 0.01 ? 'active' : ''}" data-speed="${s}" ${dis}>${s}x</button>`
-                )
-                .join('')}
-            </div>
+            <div class="menu-subhead">${this.moduleId === 'electronics' ? 'Elektronik Zaman Ölçeği' : l.simSpeed}</div>
+            ${
+              this.moduleId === 'electronics'
+                ? `<div class="menu-speed-grid">${ELEC_SPEED_OPTS.map(
+                    (o) =>
+                      `<button type="button" class="menu-speed-btn ${Math.abs(o.v - this.activeSpeed) <= Math.max(1e-6, o.v * 0.05) ? 'active' : ''}" data-speed="${o.v}" ${dis}>${o.lbl}</button>`
+                  ).join('')}</div>`
+                : `<div class="menu-speed-row">${[0.1, 1, 2, 5]
+                    .map(
+                      (s) =>
+                        `<button type="button" class="menu-speed-btn ${Math.abs(s - this.activeSpeed) < 0.01 ? 'active' : ''}" data-speed="${s}" ${dis}>${s}x</button>`
+                    )
+                    .join('')}</div>`
+            }
             <div class="menu-sep"></div>
             <button type="button" class="menu-item menu-check" id="mi-flow">
               <span>${this.settings.showCurrentFlow ? '☑' : '☐'}</span> ${l.currentFlow}

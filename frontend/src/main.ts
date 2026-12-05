@@ -126,7 +126,7 @@ const switchToTab = async (tabId: string) => {
 };
 
 const mountSession = (session: TabSession, snap: TickSnapshot) => {
-  menubar.setCircuitActive(true, snap.speed || 1, session.state.tool);
+  menubar.setCircuitActive(true, snap.speed || (session.moduleId === 'electronics' ? 0.01 : 1), session.state.tool, session.moduleId);
   activeMount = mountCircuitWorkspace(stageEl, session, {
     onDirtyChange: refreshTabBar,
     onHistoryChange: () => {

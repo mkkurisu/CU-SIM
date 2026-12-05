@@ -23,36 +23,46 @@ type netSpanTree struct {
 }
 
 type flowSolver struct {
-	trees map[string]*netSpanTree // keyed by physical copper nodeID (e.g. "n_3")
+	trees map[int]*netSpanTree // keyed by MNA electrical node index (0 = GND)
 }
 
 func newFlowSolver(p models.Project, nl *Netlist) *flowSolver {
-	fs := &flowSolver{trees: make(map[string]*netSpanTree)}
-	wiresByCopper := make(map[string][]models.Wire)
+	fs := &flowSolver{trees: make(map[int]*netSpanTree)}
+	wiresByNode := make(map[int][]models.Wire)
 	for _, w := range p.Wires {
-		nid := nl.WireNodeIDs[w.ID]
-		wiresByCopper[nid] = append(wiresByCopper[nid], w)
+		nIdx := nl.WireNodeIdx[w.ID]
+		wiresByNode[nIdx] = append(wiresByNode[nIdx], w)
 	}
-	pinsByCopper := make(map[string][]pinEntry)
+	pinsByNode := make(map[int][]pinEntry)
+	gndPins := make(map[string]bool)
 	for _, c := range p.Components {
-		nids := nl.PinNodeIDs[c.ID]
+		idxs := nl.PinNodeIdx[c.ID]
 		wpts := nl.PinWorldPos[c.ID]
+		if c.Type == "gnd" || c.Type == "ground_pe" {
+			gndPins[c.ID] = true
+		}
 		for j := range c.Pins {
-			if j < len(nids) && j < len(wpts) {
-				pinsByCopper[nids[j]] = append(pinsByCopper[nids[j]], pinEntry{
+			if j < len(idxs) && j < len(wpts) {
+				pinsByNode[idxs[j]] = append(pinsByNode[idxs[j]], pinEntry{
 					compID: c.ID, pinIdx: j, x: wpts[j][0], y: wpts[j][1],
 				})
 			}
 		}
 	}
 
-	for nid, wires := range wiresByCopper {
-		fs.trees[nid] = buildNetSpanTree(wires, pinsByCopper[nid], nl.LeadSegs)
+	for nIdx, wires := range wiresByNode {
+		fs.trees[nIdx] = buildNetSpanTree(nIdx, wires, pinsByNode[nIdx], nl.LeadSegs, gndPins)
 	}
 	return fs
 }
 
-func buildNetSpanTree(wires []models.Wire, pins []pinEntry, leadSegs map[string][]leadSeg) *netSpanTree {
+func buildNetSpanTree(
+	nodeIdx int,
+	wires []models.Wire,
+	pins []pinEntry,
+	leadSegs map[string][]leadSeg,
+	gndPins map[string]bool,
+) *netSpanTree {
 	type pt struct{ x, y float64 }
 	var pts []pt
 	addPt := func(x, y float64) int {
@@ -118,6 +128,23 @@ func buildNetSpanTree(wires []models.Wire, pins []pinEntry, leadSegs map[string]
 		for v, q := range pts {
 			if v != u && pointOnSegment(q.x, q.y, s.tipX, s.tipY, s.innerX, s.innerY) {
 				edges = append(edges, netEdge{u: u, v: v, dir: 0})
+			}
+		}
+	}
+
+	// Connect separate GND symbols on node 0 via virtual ground-plane edges so return currents sum to 0.
+	if nodeIdx == 0 {
+		var gVerts []int
+		for _, pe := range pins {
+			if gndPins[pe.compID] {
+				if v := pinVerts[pe.compID][pe.pinIdx]; v >= 0 {
+					gVerts = append(gVerts, v)
+				}
+			}
+		}
+		for i := 1; i < len(gVerts); i++ {
+			if gVerts[0] != gVerts[i] {
+				edges = append(edges, netEdge{u: gVerts[0], v: gVerts[i], dir: 0})
 			}
 		}
 	}

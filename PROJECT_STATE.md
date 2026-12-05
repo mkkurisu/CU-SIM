@@ -1,6 +1,6 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.1 TAMAMLANDI — Elektrik-Elektronik Modülü (Saf Go MNA Çözücü + Temel Elektronik + Canlı Çok Segmentli Osiloskop) TAMAMLANDI  
+**Güncel Durum:** FAZ 3.1r1 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Elektronik Zaman Ölçeği, Tetiklemeli Akıcı Osiloskop, Anahtar Sembolü & Canlı Akım Düzeltmeleri TAMAMLANDI  
 **Sonraki Aşama:** FAZ 3.2 — 1 Fazlı Motor, Kompanzasyon ve Hibrit Kuplaj; ardından FAZ 4 — Sanal PLC (S7-200 Ladder & Scan Cycle)
 
 ---
@@ -42,6 +42,7 @@ Project_CU-SIM/
 │       ├── controller.go
 │       ├── controller_loop.go
 │       ├── controller_mna.go
+│       ├── controller_mna_test.go
 │       ├── controller_test.go
 │       ├── electromech.go
 │       ├── electromech_test.go
@@ -55,6 +56,8 @@ Project_CU-SIM/
 │       ├── mna/
 │       │   ├── engine.go
 │       │   ├── engine_output.go
+│       │   ├── freq.go
+│       │   ├── freq_test.go
 │       │   ├── geometry.go
 │       │   ├── matrix.go
 │       │   ├── mna_test.go
@@ -267,6 +270,10 @@ Project_CU-SIM/
 - **Probsuz Çok Segmentli Canlı Osiloskop (`oscilloscope.ts`, `oscilloscope_draw.ts`, `oscilloscope_metrics.ts`, `app_scope.go`):**
   - Yalnızca osiloskop açıkken ve durdurulmamış hedefler için Go alt adımlarından toplanan `V(t)` / `I(t)` örnekleri `SetScopeWatch` üzerinden 60 FPS `sim:tick` paketine tamponlandı.
   - Her segmentte aç/kapa (`V` / `I`) toggle butonları, canlı **`Vrms`**, **`Vpp`**, **`Irms`** ve **`Frekans (Hz / DC)`** ölçüm değerleri, `+ Yakınlaştır` / `- Uzaklaştır` (`0.2ms–500ms/div`) ve `⏸ Durdur / ▶ Devam Et` kontrolleri eklendi.
+- **FAZ 3.1r1 Düzeltmeleri (Zaman Ölçeği, Akıcı Tetikleme, Anahtar & Akım Görünürlüğü):**
+  - `electronics` sekmeleri için `electromechanical` hızlarına (`0.1x/1x/2x/5x`) dokunmadan Falstad tarzı **Elektronik Zaman Ölçeği** (`1 ms/s`–`100 ms/s`, `1x`, varsayılan `10 ms/s`) ve `round6`/`round8` hassasiyet eklendi; 50 Hz stroboskopik donma çözüldü.
+  - Osiloskop geçmiş tamponu `20.000` örneğe çıkarıldı, **Serbest Akış / Tetikleme (Trigger)** modu, orta-seviye histerezisli (Schmitt-trigger + lineer enterpolasyon) frekans ölçümü (yarım dalga `50 Hz` / tam dalga köprü `100 Hz`) ve **`Ctrl + Tekerlek` / `Ctrl + Shift + Tekerlek`** segment bazlı zoom eklendi.
+  - `switch_spst` açık konumundaki yatay çizgi bug'ı giderildi; ayrı `gnd` sembolleri arasında KCL toprak dönüş akımı sağlandı ve `electronics` sekmelerinde `Sanal Tesis` butonu/paneli tamamen gizlendi.
 
 ---
 

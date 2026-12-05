@@ -39,10 +39,14 @@ func (c *Controller) runLoop(stopCh <-chan struct{}, doneCh chan<- struct{}) {
 				return
 			}
 			simAccum += wallDt * c.speed
+			stepDt := baseDt
+			if c.isElectronicsLocked() {
+				stepDt = baseDt * c.speed
+			}
 			stepped := false
-			for steps := 0; simAccum >= baseDt && steps < 20; steps++ {
-				simAccum -= baseDt
-				c.advanceTickLocked(baseDt)
+			for steps := 0; simAccum >= stepDt && steps < 20; steps++ {
+				simAccum -= stepDt
+				c.advanceTickLocked(stepDt)
 				stepped = true
 				if c.hasFaultLocked() {
 					c.status = models.SimError

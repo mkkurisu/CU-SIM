@@ -136,10 +136,12 @@ func (e *Engine) Step(
 	wireInstI := make(map[string]float64, len(p.Wires))
 
 	sampleStride := 1
-	if len(watchKeys) > 0 && substeps > 64 {
-		sampleStride = substeps / 64
-	}
 	if len(watchKeys) > 0 {
+		if dt > 0 && dt <= 200e-6 {
+			sampleStride = substeps // emit 1 crisp sample at the end of each fast tick
+		} else if substeps > 32 {
+			sampleStride = substeps / 32
+		}
 		res.ScopeSamples = make(map[string][]models.ScopeSample, len(watchKeys))
 	}
 
@@ -179,7 +181,7 @@ func (e *Engine) Step(
 				wSumI2[w.ID] += ic * ic * wDt
 			}
 		}
-		if len(watchKeys) > 0 && (s%sampleStride == 0 || s == substeps-1) {
+		if len(watchKeys) > 0 && ((sampleStride == substeps && s == substeps-1) || (sampleStride < substeps && (s%sampleStride == 0 || s == substeps-1))) {
 			e.appendScopeSamples(p, elems, wireInstI, watchKeys, res.ScopeSamples)
 		}
 	}

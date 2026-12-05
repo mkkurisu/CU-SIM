@@ -21,6 +21,7 @@ export interface TabSession {
   scopeSegments: ScopeSegment[];
   scopeOpen: boolean;
   scopeHeightPx: number;
+  scopeTriggerMode: 'free' | 'trigger';
   plantOpen: boolean;
   plantWidthPx: number;
   plantScenario: ScenarioType;
@@ -54,6 +55,7 @@ export function createTabSession(
     scopeSegments: [],
     scopeOpen: false,
     scopeHeightPx: 210,
+    scopeTriggerMode: 'free',
     plantOpen: false,
     plantWidthPx: 320,
     plantScenario: 'elevator',

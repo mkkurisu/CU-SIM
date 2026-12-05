@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"math"
 	"strings"
 	"time"
 
@@ -9,8 +10,23 @@ import (
 
 const (
 	elecEmitInterval = 16 * time.Millisecond
-	maxScopePending  = 400
+	maxScopePending  = 800
+	defaultElecSpeed = 0.01
 )
+
+var elecSpeeds = []float64{0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 1.0}
+
+func normalizeElecSpeed(speed float64) float64 {
+	best := elecSpeeds[2]
+	bestDiff := math.Abs(speed - best)
+	for _, s := range elecSpeeds {
+		if d := math.Abs(speed - s); d < bestDiff {
+			bestDiff = d
+			best = s
+		}
+	}
+	return best
+}
 
 func (c *Controller) isElectronicsLocked() bool {
 	return c.project.Meta.Module == "electronics"
@@ -123,7 +139,7 @@ func (c *Controller) buildMNASnapshotLocked() models.TickSnapshot {
 		TabID:             c.tabID,
 		Status:            c.status,
 		Tick:              c.tick,
-		SimTime:           round3(c.simTime),
+		SimTime:           round6(c.simTime),
 		Speed:             c.speed,
 		Warning:           c.lastMNA.Warning,
 		PinStates:         map[string]models.PinRuntimeState{},
@@ -133,16 +149,16 @@ func (c *Controller) buildMNASnapshotLocked() models.TickSnapshot {
 		ComponentStates:   copyMap(c.lastMNA.ComponentStates),
 		ActiveWires:       copyMap(c.lastMNA.ActiveWires),
 		ActiveCompPaths:   copyIntSliceMap(c.lastMNA.ActiveCompPaths),
-		WireCurrents:      copyFloatMap3(c.lastMNA.WireCurrents),
-		WireVoltages:      copyFloatMap3(c.lastMNA.WireVoltages),
-		WireCurrentsRms:   copyFloatMap3(c.lastMNA.WireCurrentsRms),
-		WireVoltagesRms:   copyFloatMap3(c.lastMNA.WireVoltagesRms),
-		ComponentVoltages: copyFloatMap3(c.lastMNA.ComponentVoltages),
-		ComponentCurrents: copyFloatMap3(c.lastMNA.ComponentCurrents),
-		CompCurrentsRms:   copyFloatMap3(c.lastMNA.CompCurrentsRms),
+		WireCurrents:      copyFloatMap8(c.lastMNA.WireCurrents),
+		WireVoltages:      copyFloatMap8(c.lastMNA.WireVoltages),
+		WireCurrentsRms:   copyFloatMap8(c.lastMNA.WireCurrentsRms),
+		WireVoltagesRms:   copyFloatMap8(c.lastMNA.WireVoltagesRms),
+		ComponentVoltages: copyFloatMap8(c.lastMNA.ComponentVoltages),
+		ComponentCurrents: copyFloatMap8(c.lastMNA.ComponentCurrents),
+		CompCurrentsRms:   copyFloatMap8(c.lastMNA.CompCurrentsRms),
 		LedBrightness:     copyFloatMap3(c.lastMNA.LedBrightness),
 		AcFrequency:       c.lastMNA.AcFrequency,
-		MeterValues:       copyFloatMap3(c.lastMNA.MeterValues),
+		MeterValues:       copyFloatMap8(c.lastMNA.MeterValues),
 		SwitchPositions:   map[string]int{},
 		ShortCircuit:      c.lastMNA.ShortCircuit,
 	}

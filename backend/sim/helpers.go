@@ -235,6 +235,14 @@ func round3(v float64) float64 {
 	return math.Round(v*1000.0) / 1000.0
 }
 
+func round6(v float64) float64 {
+	return math.Round(v*1e6) / 1e6
+}
+
+func round8(v float64) float64 {
+	return math.Round(v*1e8) / 1e8
+}
+
 func copyFloatMap(src map[string]float64) map[string]float64 {
 	dst := make(map[string]float64, len(src))
 	for k, v := range src {
@@ -247,6 +255,14 @@ func copyFloatMap3(src map[string]float64) map[string]float64 {
 	dst := make(map[string]float64, len(src))
 	for k, v := range src {
 		dst[k] = round3(v)
+	}
+	return dst
+}
+
+func copyFloatMap8(src map[string]float64) map[string]float64 {
+	dst := make(map[string]float64, len(src))
+	for k, v := range src {
+		dst[k] = round8(v)
 	}
 	return dst
 }

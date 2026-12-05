@@ -25,6 +25,7 @@ type Controller struct {
 	tick               uint64
 	simTime            float64
 	speed              float64
+	elecSpeedInit      bool
 	project            models.Project
 	inputs             map[string]bool
 	prevScenarioLimits map[string]bool
@@ -86,6 +87,10 @@ func (c *Controller) SetProject(p models.Project) models.TickSnapshot {
 	pruneMissingBoolMaps(p, c.inputs, c.prevScenarioLimits)
 	c.electro.PruneMissing(p)
 	if c.isElectronicsLocked() {
+		if !c.elecSpeedInit {
+			c.speed = defaultElecSpeed
+			c.elecSpeedInit = true
+		}
 		c.mna.PruneMissing(p)
 	}
 	c.analyzeLocked(0)
@@ -259,10 +264,15 @@ func (c *Controller) Reset() models.TickSnapshot {
 	return snap
 }
 
-// SetSpeed sets the speed multiplier (0.1x, 1x, 2x, 5x).
+// SetSpeed sets the speed multiplier (0.1x..5x electromechanical; 1ms/s..1x electronics).
 func (c *Controller) SetSpeed(speed float64) models.TickSnapshot {
 	c.mu.Lock()
-	c.speed = normalizeSpeed(speed)
+	if c.isElectronicsLocked() {
+		c.speed = normalizeElecSpeed(speed)
+		c.elecSpeedInit = true
+	} else {
+		c.speed = normalizeSpeed(speed)
+	}
 	snap := c.snapshotLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()

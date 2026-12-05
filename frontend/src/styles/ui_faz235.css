@@ -145,6 +145,13 @@
   padding: 3px 6px 5px;
 }
 
+.menu-speed-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px 6px 5px;
+}
+
 .menu-speed-btn {
   flex: 1;
   background: var(--bg-card);

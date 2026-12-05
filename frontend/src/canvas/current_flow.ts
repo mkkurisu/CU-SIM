@@ -43,11 +43,12 @@ export class CurrentFlowAnimator {
     for (const w of state.project.wires) {
       const inst = snap.wireCurrents?.[w.id] ?? 0;
       const rms = snap.wireCurrentsRms?.[w.id] ?? Math.abs(inst);
-      if (rms <= 1e-6 && Math.abs(inst) <= 1e-6) continue;
+      if (rms <= 1e-7 && Math.abs(inst) <= 1e-7) continue;
 
       const netType = snap.wireTypes?.[w.id] || 'NONE';
       const fallbackDir = snap.activeWires?.[w.id] ?? (inst >= 0 ? 1 : -1);
       const vel = computeElectronicVelocity(inst, rms, acFreq, simSpeed, wallTimeSec, netType, fallbackDir);
+      if (vel === null) continue;
       let off = this.wireOffsets.get(w.id) ?? 0;
       if (!frozen) {
         off = (((off + vel * dtFrame) % SPACING) + SPACING) % SPACING;
@@ -64,12 +65,14 @@ export class CurrentFlowAnimator {
         if (!comp || !seq || seq.length < 2) continue;
         const inst = snap.componentCurrents?.[compId] ?? 0;
         const rms = snap.compCurrentsRms?.[compId] ?? Math.abs(inst);
+        if (comp.type !== 'gnd' && rms <= 1e-7 && Math.abs(inst) <= 1e-7) continue;
         const isRect = comp.type === 'diode' || comp.type === 'led';
         const netHint = isRect ? 'VPOS' : acFreq > 0 ? 'VAC' : 'VPOS';
         const vel =
           comp.type === 'gnd'
             ? 32
             : computeElectronicVelocity(inst, rms, acFreq, simSpeed, wallTimeSec, netHint, inst >= 0 ? 1 : -1);
+        if (vel === null) continue;
 
         let off = this.compOffsets.get(compId) ?? 0;
         if (!frozen) {
@@ -133,24 +136,22 @@ function computeElectronicVelocity(
   wallTimeSec: number,
   netType: string,
   fallbackDir: number
-): number {
-  const mag = Math.max(Math.abs(inst), rms);
-  const speedPx = Math.min(160, Math.max(10, 38 * Math.log10(1 + mag / 1e-3)));
-  if (acFreq > 0) {
-    if (acFreq <= 8 && acFreq * simSpeed <= 8) {
-      const norm = Math.max(-1, Math.min(1, inst / Math.max(rms * Math.SQRT2, 1e-9)));
-      return norm * speedPx;
-    }
-    if (netType === 'VPOS' || netType === 'VNEG') {
-      return (fallbackDir >= 0 ? 1 : -1) * speedPx;
-    }
-    if (netType === 'VAC' || netType === 'GND' || Math.abs(inst) < 0.35 * rms) {
-      const visFreq = Math.min(8, Math.max(2, 2 + 3 * Math.log10(Math.max(1, (acFreq * simSpeed) / 8))));
-      return Math.sin(2 * Math.PI * visFreq * wallTimeSec) * speedPx;
-    }
+): number | null {
+  const slowOrDc = acFreq === 0 || acFreq * simSpeed <= 4;
+  if (slowOrDc) {
+    if (Math.abs(inst) < 1e-7) return null;
+    const speedPx = Math.min(150, Math.max(12, 34 * Math.log10(1 + Math.abs(inst) / 1e-4)));
+    return (inst >= 0 ? 1 : -1) * speedPx;
   }
-  const dir = Math.abs(inst) > 1e-7 ? (inst >= 0 ? 1 : -1) : fallbackDir >= 0 ? 1 : -1;
-  return dir * speedPx;
+
+  const mag = Math.max(Math.abs(inst), rms);
+  if (mag < 1e-7) return null;
+  const speedPx = Math.min(150, Math.max(12, 34 * Math.log10(1 + mag / 1e-4)));
+  if (netType === 'VPOS' || netType === 'VNEG') {
+    return (fallbackDir >= 0 ? 1 : -1) * speedPx;
+  }
+  const visFreq = Math.min(7, Math.max(2, 2 + 2.5 * Math.log10(Math.max(1, (acFreq * simSpeed) / 4))));
+  return Math.sin(2 * Math.PI * visFreq * wallTimeSec) * speedPx;
 }
 
 function drawWireDots(ctx: CanvasRenderingContext2D, w: Wire, offset: number, radius: number): void {
