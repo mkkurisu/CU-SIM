@@ -62,7 +62,6 @@ export function showWorkspaceContextMenu(
   const { state, viewport, scopePanel, commitAndSync, setComponentInput } = deps;
   openContextMenu(target, cx, cy, {
     hasClipboard: () => state.hasClipboard(),
-    isRunning: () => state.latestTick.status === 'running',
     onEdit: () => {
       if (target.kind === 'component') openEditPopup(target.comp, cx, cy, state, commitAndSync);
     },

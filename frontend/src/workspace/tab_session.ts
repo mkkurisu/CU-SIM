@@ -74,6 +74,6 @@ export function nextTabTitle(moduleId: ModuleId, sessions: TabSession[]): string
 
 export function titleFromPath(path: string, fallback: string): string {
   const base = path.split(/[/\\]/).pop() || '';
-  const stripped = base.replace(/\.(cuecad|cusim|json)$/i, '').trim();
+  const stripped = base.replace(/\.(cuecad|json)$/i, '').trim();
   return stripped || fallback;
 }

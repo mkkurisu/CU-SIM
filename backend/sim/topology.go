@@ -11,12 +11,14 @@ import (
 
 const eps = 1.0
 
-// TopologyResult holds per-wire net colors, pin net tags, net roots, and short status.
+// TopologyResult holds per-wire net colors, pre-bridge copper node IDs, pin net tags, net roots, and short status.
 type TopologyResult struct {
 	WireTypes    map[string]string
 	WireRoots    map[string]int
+	WireNodeIDs  map[string]string
 	PinNetTags   map[string][]map[string]bool
 	PinRoots     map[string][]int
+	PinNodeIDs   map[string][]string
 	ShortRoots   map[int]bool
 	ShortCircuit *models.ShortCircuitInfo
 }
@@ -46,13 +48,6 @@ func (d *dsu) union(a, b int) {
 	}
 }
 
-type pinEntry struct {
-	idx int
-	x   float64
-	y   float64
-	tag string
-}
-
 // AnalyzeTopology computes electrical nets using interactive button inputs only.
 func AnalyzeTopology(p models.Project, inputs map[string]bool) TopologyResult {
 	closed := make(map[string][][2]int, len(p.Components))
@@ -68,58 +63,28 @@ func AnalyzeTopology(p models.Project, inputs map[string]bool) TopologyResult {
 // AnalyzeTopologyWithContacts computes nets given bridged pin pairs per component ID.
 func AnalyzeTopologyWithContacts(p models.Project, closedPairs map[string][][2]int) TopologyResult {
 	res := TopologyResult{
-		WireTypes:  make(map[string]string, len(p.Wires)),
-		WireRoots:  make(map[string]int, len(p.Wires)),
-		PinNetTags: make(map[string][]map[string]bool, len(p.Components)),
-		PinRoots:   make(map[string][]int, len(p.Components)),
-		ShortRoots: make(map[int]bool),
+		WireTypes:   make(map[string]string, len(p.Wires)),
+		WireRoots:   make(map[string]int, len(p.Wires)),
+		WireNodeIDs: make(map[string]string, len(p.Wires)),
+		PinNetTags:  make(map[string][]map[string]bool, len(p.Components)),
+		PinRoots:    make(map[string][]int, len(p.Components)),
+		PinNodeIDs:  make(map[string][]string, len(p.Components)),
+		ShortRoots:  make(map[int]bool),
 	}
-	numWires := len(p.Wires)
-	var pins []pinEntry
-	compPinIdx := make(map[string][]int, len(p.Components))
-	var groundIndices []int
+	cg := buildPhysicalCopperDSU(p)
+	uf, pins, compPinIdx := cg.uf, cg.pins, cg.compPinIdx
 
+	// Record physical copper node IDs before bridging through closed contacts/fuses.
+	for i, w := range p.Wires {
+		res.WireNodeIDs[w.ID] = fmt.Sprintf("n_%d", uf.find(i))
+	}
 	for _, c := range p.Components {
-		indices := make([]int, len(c.Pins))
-		for j, pin := range c.Pins {
-			idx := numWires + len(pins)
-			wx, wy := pinWorldPos(c, pin)
-			pins = append(pins, pinEntry{idx: idx, x: wx, y: wy, tag: sourceTagForPin(c.Type, pin)})
-			indices[j] = idx
-			if c.Type == "ground_pe" {
-				groundIndices = append(groundIndices, idx)
-			}
+		idxs := compPinIdx[c.ID]
+		nodeList := make([]string, len(idxs))
+		for j, pIdx := range idxs {
+			nodeList[j] = fmt.Sprintf("n_%d", uf.find(pIdx))
 		}
-		compPinIdx[c.ID] = indices
-	}
-
-	uf := newDSU(numWires + len(pins))
-
-	// Union two wires ONLY when an endpoint of one lies on the other (never X-crossing).
-	for i := 0; i < numWires; i++ {
-		for j := i + 1; j < numWires; j++ {
-			if wiresConnect(p.Wires[i], p.Wires[j]) {
-				uf.union(i, j)
-			}
-		}
-	}
-
-	for _, pe := range pins {
-		for i, w := range p.Wires {
-			if pointOnSegment(pe.x, pe.y, w.X1, w.Y1, w.X2, w.Y2) {
-				uf.union(pe.idx, i)
-			}
-		}
-	}
-	for i := 0; i < len(pins); i++ {
-		for j := i + 1; j < len(pins); j++ {
-			if math.Abs(pins[i].x-pins[j].x) <= eps && math.Abs(pins[i].y-pins[j].y) <= eps {
-				uf.union(pins[i].idx, pins[j].idx)
-			}
-		}
-	}
-	for i := 1; i < len(groundIndices); i++ {
-		uf.union(groundIndices[0], groundIndices[i])
+		res.PinNodeIDs[c.ID] = nodeList
 	}
 
 	// Union closed pin pairs for switches, buttons, JOG, contacts, fuses, and relays.

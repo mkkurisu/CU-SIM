@@ -3,7 +3,6 @@ import { getSliderDefs } from './sliders';
 
 export interface ContextMenuCallbacks {
   hasClipboard: () => boolean;
-  isRunning?: () => boolean;
   onEdit: () => void;
   onCopy: () => void;
   onRotate: () => void;

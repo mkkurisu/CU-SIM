@@ -1,4 +1,4 @@
-import type { Point, Wire } from '../types/circuit';
+import type { Component, Pin, Point, Wire } from '../types/circuit';
 
 const EPS = 1.0;
 
@@ -6,20 +6,37 @@ export interface JunctionDot {
   x: number;
   y: number;
   wireId: string;
+  compId?: string;
+  pinIdx?: number;
+}
+
+export interface LeadSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  tipX: number;
+  tipY: number;
+  compId: string;
+  pinIdx: number;
+}
+
+export function pointOnSegCoords(px: number, py: number, x1: number, y1: number, x2: number, y2: number): boolean {
+  const minX = Math.min(x1, x2) - EPS;
+  const maxX = Math.max(x1, x2) + EPS;
+  const minY = Math.min(y1, y2) - EPS;
+  const maxY = Math.max(y1, y2) + EPS;
+  if (px < minX || px > maxX || py < minY || py > maxY) return false;
+
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (len <= EPS) return Math.hypot(px - x1, py - y1) <= EPS;
+  return Math.abs((px - x1) * dy - (py - y1) * dx) / len <= EPS;
 }
 
 export function pointOnSegment(px: number, py: number, w: Wire): boolean {
-  const minX = Math.min(w.x1, w.x2) - EPS;
-  const maxX = Math.max(w.x1, w.x2) + EPS;
-  const minY = Math.min(w.y1, w.y2) - EPS;
-  const maxY = Math.max(w.y1, w.y2) + EPS;
-  if (px < minX || px > maxX || py < minY || py > maxY) return false;
-
-  const dx = w.x2 - w.x1;
-  const dy = w.y2 - w.y1;
-  const len = Math.hypot(dx, dy);
-  if (len <= EPS) return Math.hypot(px - w.x1, py - w.y1) <= EPS;
-  return Math.abs((px - w.x1) * dy - (py - w.y1) * dx) / len <= EPS;
+  return pointOnSegCoords(px, py, w.x1, w.y1, w.x2, w.y2);
 }
 
 export function pointStrictlyInsideSegment(px: number, py: number, w: Wire): boolean {
@@ -111,6 +128,41 @@ export function findJunctionDots(
     }
   }
 
+  return Array.from(dots.values());
+}
+
+export function findLeadTJunctionDots(
+  wires: Wire[],
+  components: Component[],
+  getPinPos: (c: Component, p: Pin) => Point,
+  leads: LeadSegment[]
+): JunctionDot[] {
+  const dots = new Map<string, JunctionDot>();
+  const addDot = (dot: JunctionDot) => {
+    const key = `${Math.round(dot.x)},${Math.round(dot.y)}`;
+    if (!dots.has(key)) dots.set(key, dot);
+  };
+
+  for (const leg of leads) {
+    for (const w of wires) {
+      for (const pt of [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }]) {
+        if (Math.hypot(pt.x - leg.tipX, pt.y - leg.tipY) <= EPS) continue;
+        if (pointOnSegCoords(pt.x, pt.y, leg.x1, leg.y1, leg.x2, leg.y2)) {
+          addDot({ x: pt.x, y: pt.y, wireId: w.id, compId: leg.compId, pinIdx: leg.pinIdx });
+        }
+      }
+    }
+    for (const other of components) {
+      if (other.id === leg.compId) continue;
+      for (const pin of other.pins) {
+        const pos = getPinPos(other, pin);
+        if (Math.hypot(pos.x - leg.tipX, pos.y - leg.tipY) <= EPS) continue;
+        if (pointOnSegCoords(pos.x, pos.y, leg.x1, leg.y1, leg.x2, leg.y2)) {
+          addDot({ x: pos.x, y: pos.y, wireId: '', compId: leg.compId, pinIdx: leg.pinIdx });
+        }
+      }
+    }
+  }
   return Array.from(dots.values());
 }
 

@@ -143,8 +143,8 @@ export class CanvasRenderer {
     else drawGrid(ctx, this.viewport, this.width, this.height, isLight);
 
     this.drawComponents(ctx, isLight, timeMs, interactiveUi, simDelta);
-    drawWires(ctx, this.state, isLight, interactiveUi);
-    drawJunctions(ctx, this.state, isLight, interactiveUi);
+    const extraDots = drawWires(ctx, this.state, isLight, interactiveUi);
+    drawJunctions(ctx, this.state, isLight, interactiveUi, extraDots);
 
     const showFlow = this.state.settings.showCurrentFlow && (snap.status === 'running' || (snap.status === 'paused' && snap.tick > 0));
     if (showFlow) {

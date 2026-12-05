@@ -201,6 +201,16 @@ func copyIntSliceMap(src map[string][]int) map[string][]int {
 	return dst
 }
 
+func copyStringSliceMap(src map[string][]string) map[string][]string {
+	dst := make(map[string][]string, len(src))
+	for k, v := range src {
+		cp := make([]string, len(v))
+		copy(cp, v)
+		dst[k] = cp
+	}
+	return dst
+}
+
 func boolMapsEqual(a, b map[string]bool) bool {
 	if len(a) != len(b) {
 		return false

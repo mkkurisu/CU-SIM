@@ -185,6 +185,8 @@ export interface TickSnapshot {
   speed: number;
   pinStates: Record<string, PinRuntimeState>;
   wireTypes: Record<string, string>;
+  wireNodeIds?: Record<string, string>;
+  pinNodeIds?: Record<string, string[]>;
   componentStates: Record<string, boolean>;
   motorDirections?: Record<string, -1 | 0 | 1>;
   motorLastDirections?: Record<string, -1 | 0 | 1>;

@@ -1,10 +1,6 @@
 package sim
 
-import (
-	"math"
-
-	"github.com/mkkurisu/cu-sim/backend/models"
-)
+import "github.com/mkkurisu/cu-sim/backend/models"
 
 // BranchCurrentResult holds computed per-pin, per-pole, and per-wire currents.
 type BranchCurrentResult struct {
@@ -34,58 +30,12 @@ func ComputeBranchCurrents(
 		WireCurrents: make(map[string]float64, len(p.Wires)),
 	}
 
-	numWires := len(p.Wires)
-	type pinPt struct {
-		idx int
-		x   float64
-		y   float64
-		tag string
-	}
-	var pins []pinPt
-	compPinIdx := make([][]int, len(p.Components))
-	var groundIndices []int
-
-	for ci, c := range p.Components {
-		idxs := make([]int, len(c.Pins))
+	for _, c := range p.Components {
 		res.PinCurrents[c.ID] = make([]float64, len(c.Pins))
 		res.PoleCurrents[c.ID] = make([]float64, len(closedPairs[c.ID]))
-		for j, pin := range c.Pins {
-			idx := numWires + len(pins)
-			wx, wy := pinWorldPos(c, pin)
-			pins = append(pins, pinPt{idx: idx, x: wx, y: wy, tag: sourceTagForPin(c.Type, pin)})
-			idxs[j] = idx
-			if c.Type == "ground_pe" {
-				groundIndices = append(groundIndices, idx)
-			}
-		}
-		compPinIdx[ci] = idxs
 	}
-
-	uf := newDSU(numWires + len(pins))
-	for i := 0; i < numWires; i++ {
-		for j := i + 1; j < numWires; j++ {
-			if wiresConnect(p.Wires[i], p.Wires[j]) {
-				uf.union(i, j)
-			}
-		}
-	}
-	for _, pe := range pins {
-		for i, w := range p.Wires {
-			if pointOnSegment(pe.x, pe.y, w.X1, w.Y1, w.X2, w.Y2) {
-				uf.union(pe.idx, i)
-			}
-		}
-	}
-	for i := 0; i < len(pins); i++ {
-		for j := i + 1; j < len(pins); j++ {
-			if math.Abs(pins[i].x-pins[j].x) <= eps && math.Abs(pins[i].y-pins[j].y) <= eps {
-				uf.union(pins[i].idx, pins[j].idx)
-			}
-		}
-	}
-	for i := 1; i < len(groundIndices); i++ {
-		uf.union(groundIndices[0], groundIndices[i])
-	}
+	cg := buildPhysicalCopperDSU(p)
+	uf, pins, compPinIdx := cg.uf, cg.pins, cg.compPinSlice
 
 	adj := make(map[int][]closedEdge)
 	for ci, c := range p.Components {

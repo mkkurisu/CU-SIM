@@ -341,6 +341,8 @@ export namespace models {
 	    speed: number;
 	    pinStates: Record<string, PinRuntimeState>;
 	    wireTypes: Record<string, string>;
+	    wireNodeIds: Record<string, string>;
+	    pinNodeIds: Record<string, Array<string>>;
 	    componentStates: Record<string, boolean>;
 	    motorDirections: Record<string, number>;
 	    motorLastDirections: Record<string, number>;
@@ -372,6 +374,8 @@ export namespace models {
 	        this.speed = source["speed"];
 	        this.pinStates = this.convertValues(source["pinStates"], PinRuntimeState, true);
 	        this.wireTypes = source["wireTypes"];
+	        this.wireNodeIds = source["wireNodeIds"];
+	        this.pinNodeIds = source["pinNodeIds"];
 	        this.componentStates = source["componentStates"];
 	        this.motorDirections = source["motorDirections"];
 	        this.motorLastDirections = source["motorLastDirections"];

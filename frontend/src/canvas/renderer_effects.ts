@@ -1,8 +1,8 @@
 import type { Rect, Wire } from '../types/circuit';
 import type { CanvasState } from './state';
 import type { Viewport } from './viewport';
-import { constrainOrthogonal, findJunctionDots } from './wire_geometry';
-import { computeWireJumps, traceWireWithJumps } from './wire_jumps';
+import { constrainOrthogonal, findJunctionDots, findLeadTJunctionDots, type JunctionDot } from './wire_geometry';
+import { computeWireJumps, getComponentLeadSegments, traceWireWithJumps } from './wire_jumps';
 
 const NET_COLORS: Record<string, string> = {
   SHORT: '#ef4444',
@@ -161,15 +161,28 @@ export function drawWires(
   state: CanvasState,
   isLight: boolean,
   showSelection: boolean
-): void {
+): JunctionDot[] {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const idleCol = isLight ? '#475569' : NET_COLORS.NONE;
-  const pinPoints = state.project.components.flatMap((c) => c.pins.map((p) => state.getPinWorldPos(c, p)));
-  const dots = findJunctionDots(state.project.wires, pinPoints);
-  const junctionKeys = new Set(dots.map((d) => `${Math.round(d.x)},${Math.round(d.y)}`));
-  const jumps = computeWireJumps(state.project.wires, state.project.components, (c, p) => state.getPinWorldPos(c, p), junctionKeys);
+  const getPinPos = (c: CanvasState['project']['components'][number], p: CanvasState['project']['components'][number]['pins'][number]) =>
+    state.getPinWorldPos(c, p);
+  const pinPoints = state.project.components.flatMap((c) => c.pins.map((p) => getPinPos(c, p)));
+  const leads = getComponentLeadSegments(state.project.components);
+  const baseDots = findJunctionDots(state.project.wires, pinPoints);
+  const leadDots = findLeadTJunctionDots(state.project.wires, state.project.components, getPinPos, leads);
+  const junctionKeys = new Set([
+    ...baseDots.map((d) => `${Math.round(d.x)},${Math.round(d.y)}`),
+    ...leadDots.map((d) => `${Math.round(d.x)},${Math.round(d.y)}`),
+  ]);
+  const { jumps, sameNodeDots } = computeWireJumps(
+    state.project.wires,
+    leads,
+    junctionKeys,
+    state.latestTick.wireNodeIds,
+    state.latestTick.pinNodeIds
+  );
 
   for (const w of state.project.wires) {
     const netType = state.latestTick.wireTypes?.[w.id] || 'NONE';
@@ -198,18 +211,49 @@ export function drawWires(
     }
   }
   ctx.restore();
+  return [...leadDots, ...sameNodeDots];
+}
+
+function resolveDotNetType(dot: JunctionDot, state: CanvasState): string {
+  if (dot.wireId) return state.latestTick.wireTypes?.[dot.wireId] || 'NONE';
+  if (dot.compId != null && dot.pinIdx != null) {
+    const pinNode = state.latestTick.pinNodeIds?.[dot.compId]?.[dot.pinIdx];
+    if (pinNode) {
+      if (state.latestTick.wireNodeIds) {
+        for (const w of state.project.wires) {
+          if (state.latestTick.wireNodeIds[w.id] === pinNode) {
+            return state.latestTick.wireTypes?.[w.id] || 'NONE';
+          }
+        }
+      }
+      const srcMap: Record<string, string> = { src_l1: 'L1', src_l2: 'L2', src_l3: 'L3', src_n: 'N', ground_pe: 'PE' };
+      for (const c of state.project.components) {
+        const tag = srcMap[c.type];
+        if (tag && state.latestTick.pinNodeIds?.[c.id]?.some((n) => n === pinNode)) return tag;
+      }
+    }
+  }
+  return 'NONE';
 }
 
 export function drawJunctions(
   ctx: CanvasRenderingContext2D,
   state: CanvasState,
   isLight: boolean,
-  interactiveUi = true
+  interactiveUi = true,
+  extraDots: JunctionDot[] = []
 ): void {
   const pinPoints = state.project.components.flatMap((c) => c.pins.map((p) => state.getPinWorldPos(c, p)));
-  const dots = findJunctionDots(state.project.wires, pinPoints, !interactiveUi);
-  for (const dot of dots) {
-    const netType = state.latestTick.wireTypes?.[dot.wireId] || 'NONE';
+  const merged = new Map<string, JunctionDot>();
+  for (const d of findJunctionDots(state.project.wires, pinPoints, !interactiveUi)) {
+    merged.set(`${Math.round(d.x)},${Math.round(d.y)}`, d);
+  }
+  for (const d of extraDots) {
+    const key = `${Math.round(d.x)},${Math.round(d.y)}`;
+    if (!merged.has(key)) merged.set(key, d);
+  }
+  for (const dot of merged.values()) {
+    const netType = resolveDotNetType(dot, state);
     ctx.beginPath();
     ctx.arc(dot.x, dot.y, 4.5, 0, Math.PI * 2);
     ctx.fillStyle =

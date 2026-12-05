@@ -157,6 +157,8 @@ export function createInitialTickSnapshot(): TickSnapshot {
     speed: 1,
     pinStates: {},
     wireTypes: {},
+    wireNodeIds: {},
+    pinNodeIds: {},
     componentStates: {},
     motorDirections: {},
     timerProgress: {},
@@ -169,16 +171,6 @@ export function createInitialTickSnapshot(): TickSnapshot {
     switchPositions: {},
     shortCircuit: null,
   };
-}
-
-export function nextUniqueLabel(baseLabel: string, used: Set<string>): string {
-  const match = /^(.*?)(\d+)$/.exec(baseLabel.trim());
-  const prefix = match ? match[1] : baseLabel.trim() || 'X';
-  let num = match ? parseInt(match[2], 10) + 1 : 2;
-  while (used.has(`${prefix}${num}`)) {
-    num++;
-  }
-  return `${prefix}${num}`;
 }
 
 export function createTextComponent(id: string, x: number, y: number, isLight: boolean): Component {

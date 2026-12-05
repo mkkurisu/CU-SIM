@@ -54,10 +54,3 @@ export function renderModulePlaceholder(
 
   container.querySelector('#plc-return-btn')?.addEventListener('click', onBackToStart);
 }
-
-export function renderPlcPlaceholder(
-  container: HTMLElement,
-  onBackToStart: () => void
-): void {
-  renderModulePlaceholder(container, 'plc', onBackToStart);
-}
