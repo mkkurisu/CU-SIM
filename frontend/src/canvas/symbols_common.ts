@@ -9,6 +9,7 @@ import {
   drawUprightText,
 } from './symbols_devices';
 
+import { drawElectronicsSymbol } from './symbols_electronics';
 import { drawLimitSwitch } from './symbols_limit';
 import {
   drawBuzzer,
@@ -36,6 +37,7 @@ export interface ExtraDrawState {
   motorSpeed?: number;
   switchPos?: number;
   meterValue?: number;
+  ledBrightness?: number;
   leadHalfLen?: number;
 }
 
@@ -85,10 +87,10 @@ export function drawCommonElement(
       drawCamSwitch(ctx, String(comp.props?.mode || '0-1'), extra.switchPos ?? 0, comp.rotation, extra.accentColor, extra.isLight, p);
       return true;
     case 'ammeter':
-      drawPanelMeter(ctx, 'A', comp.rotation, extra.simActive && (extra.meterValue ?? 0) > 0, extra.isLight, halfLen);
+      drawPanelMeter(ctx, 'A', comp.rotation, extra.simActive && Math.abs(extra.meterValue ?? 0) > 1e-6, extra.isLight, halfLen);
       return true;
     case 'voltmeter':
-      drawPanelMeter(ctx, 'V', comp.rotation, extra.simActive && (extra.meterValue ?? 0) > 0, extra.isLight, halfLen);
+      drawPanelMeter(ctx, 'V', comp.rotation, extra.simActive && Math.abs(extra.meterValue ?? 0) > 1e-6, extra.isLight, halfLen);
       return true;
     case 'signal_lamp':
       drawSignalLamp(ctx, extra.active, String(comp.props?.color || 'green'), extra.isLight, halfLen);
@@ -106,7 +108,13 @@ export function drawCommonElement(
       drawTextNote(ctx, comp, extra.isLight);
       return true;
     default:
-      return false;
+      return drawElectronicsSymbol(ctx, comp, standard, {
+        active: extra.active,
+        isLight: extra.isLight,
+        halfLen,
+        ledBrightness: extra.ledBrightness ?? 0,
+        pinY: p[0]?.relY ?? -20,
+      });
   }
 }
 

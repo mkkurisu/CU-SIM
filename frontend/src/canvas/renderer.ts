@@ -1,3 +1,4 @@
+import { CurrentFlowAnimator } from './current_flow';
 import {
   computeCircuitBounds,
   drawExportGrid,
@@ -7,7 +8,6 @@ import {
 } from './export_bounds';
 import {
   drawActiveWire,
-  drawCurrentDots,
   drawGrid,
   drawHud,
   drawJunctions,
@@ -17,7 +17,6 @@ import {
 import { type CanvasState } from './state';
 import { getCompBodyRect } from './state_helpers';
 import { drawComponentSymbol, type LinkedTimerInfo } from './symbols';
-import { drawComponentCurrentDots } from './wire_jumps';
 import type { Viewport } from './viewport';
 
 export class CanvasRenderer {
@@ -34,6 +33,7 @@ export class CanvasRenderer {
   private lastFrameMs = 0;
   private visualSimTime = 0;
   private prevVisualSimTime = 0;
+  private flowAnimator = new CurrentFlowAnimator();
 
   constructor(canvas: HTMLCanvasElement, viewport: Viewport, state: CanvasState) {
     const ctx = canvas.getContext('2d');
@@ -148,8 +148,9 @@ export class CanvasRenderer {
 
     const showFlow = this.state.settings.showCurrentFlow && (snap.status === 'running' || (snap.status === 'paused' && snap.tick > 0));
     if (showFlow) {
-      drawCurrentDots(ctx, this.state.project.wires, snap.activeWires, isLight, this.visualSimTime, this.state.settings.accent);
-      drawComponentCurrentDots(ctx, this.state, isLight, this.visualSimTime, this.state.settings.accent);
+      this.flowAnimator.draw(ctx, this.state, isLight, this.visualSimTime, dtSec, timeMs / 1000, this.state.settings.accent);
+    } else if (snap.status === 'idle') {
+      this.flowAnimator.reset();
     }
 
     if (interactiveUi) {
@@ -266,6 +267,7 @@ export class CanvasRenderer {
           motorSpeed: speedRatio,
           switchPos: this.state.latestTick.switchPositions?.[comp.id] ?? 0,
           meterValue: this.state.latestTick.meterValues?.[comp.id] ?? 0,
+          ledBrightness: this.state.latestTick.ledBrightness?.[comp.id] ?? 0,
         },
       });
     }

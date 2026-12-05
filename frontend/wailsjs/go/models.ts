@@ -317,6 +317,22 @@ export namespace models {
 	        this.triggeredLabels = source["triggeredLabels"];
 	    }
 	}
+	export class ScopeSample {
+	    t: number;
+	    v: number;
+	    i: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScopeSample(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.t = source["t"];
+	        this.v = source["v"];
+	        this.i = source["i"];
+	    }
+	}
 	export class ShortCircuitInfo {
 	    active: boolean;
 	    message: string;
@@ -339,6 +355,7 @@ export namespace models {
 	    tick: number;
 	    simTime: number;
 	    speed: number;
+	    warning?: string;
 	    pinStates: Record<string, PinRuntimeState>;
 	    wireTypes: Record<string, string>;
 	    wireNodeIds: Record<string, string>;
@@ -356,8 +373,16 @@ export namespace models {
 	    activeCompPaths: Record<string, Array<number>>;
 	    wireCurrents: Record<string, number>;
 	    wireVoltages: Record<string, number>;
+	    wireCurrentsRms?: Record<string, number>;
+	    wireVoltagesRms?: Record<string, number>;
+	    componentVoltages?: Record<string, number>;
+	    componentCurrents?: Record<string, number>;
+	    compCurrentsRms?: Record<string, number>;
+	    ledBrightness?: Record<string, number>;
+	    acFrequency?: number;
 	    meterValues: Record<string, number>;
 	    switchPositions: Record<string, number>;
+	    scopeSamples?: Record<string, Array<ScopeSample>>;
 	    shortCircuit?: ShortCircuitInfo;
 	    scenario?: ScenarioSnapshot;
 	
@@ -372,6 +397,7 @@ export namespace models {
 	        this.tick = source["tick"];
 	        this.simTime = source["simTime"];
 	        this.speed = source["speed"];
+	        this.warning = source["warning"];
 	        this.pinStates = this.convertValues(source["pinStates"], PinRuntimeState, true);
 	        this.wireTypes = source["wireTypes"];
 	        this.wireNodeIds = source["wireNodeIds"];
@@ -389,8 +415,16 @@ export namespace models {
 	        this.activeCompPaths = source["activeCompPaths"];
 	        this.wireCurrents = source["wireCurrents"];
 	        this.wireVoltages = source["wireVoltages"];
+	        this.wireCurrentsRms = source["wireCurrentsRms"];
+	        this.wireVoltagesRms = source["wireVoltagesRms"];
+	        this.componentVoltages = source["componentVoltages"];
+	        this.componentCurrents = source["componentCurrents"];
+	        this.compCurrentsRms = source["compCurrentsRms"];
+	        this.ledBrightness = source["ledBrightness"];
+	        this.acFrequency = source["acFrequency"];
 	        this.meterValues = source["meterValues"];
 	        this.switchPositions = source["switchPositions"];
+	        this.scopeSamples = this.convertValues(source["scopeSamples"], Array<ScopeSample>, true);
 	        this.shortCircuit = this.convertValues(source["shortCircuit"], ShortCircuitInfo);
 	        this.scenario = this.convertValues(source["scenario"], ScenarioSnapshot);
 	    }

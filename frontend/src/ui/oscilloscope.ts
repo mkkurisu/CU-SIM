@@ -1,8 +1,9 @@
 import type { Component, ScopeSegment, TickSnapshot, Wire } from '../types/circuit';
-import { drawScopeSegmentWaveform, escHtml, sampleComponentForScope } from './oscilloscope_draw';
+import { sampleComponentForScope } from './oscilloscope_draw';
+import { bindScopeResizer, buildScopeSegmentCard, drawScopeSegmentCard, stepMsPerDiv } from './oscilloscope_segment';
 
 const SEGMENT_COLORS = ['#38bdf8', '#22c55e', '#f59e0b', '#a855f7', '#fb7185', '#2dd4bf'];
-const MAX_SAMPLES = 500;
+const MAX_SAMPLES = 8000;
 
 export class OscilloscopePanel {
   private root: HTMLElement;
@@ -20,6 +21,7 @@ export class OscilloscopePanel {
   private heightPx = 210;
   private nextColorIdx = 0;
   private onResize: () => void;
+  private onWatchChange?: (enabled: boolean, activeKeys: string[]) => void;
   private ac = new AbortController();
 
   constructor(
@@ -27,13 +29,15 @@ export class OscilloscopePanel {
     onResize: () => void,
     initialSegments: ScopeSegment[] = [],
     initialOpen = false,
-    initialHeight = 210
+    initialHeight = 210,
+    onWatchChange?: (enabled: boolean, activeKeys: string[]) => void
   ) {
     this.root = root;
     this.onResize = onResize;
     this.segments = initialSegments;
     this.open = initialOpen;
     this.heightPx = initialHeight;
+    this.onWatchChange = onWatchChange;
     this.selectedId = initialSegments[0]?.id ?? null;
 
     this.root.innerHTML = `
@@ -75,12 +79,26 @@ export class OscilloscopePanel {
     return { open: this.open, heightPx: this.heightPx, segments: this.segments };
   }
 
+  syncWatchTargets(): void {
+    this.notifyWatch();
+  }
+
   addWatchComponent(comp: Component): void {
     this.addWatchTarget('component', comp.id, `${comp.label} (${comp.type})`);
   }
 
   addWatchWire(wire: Wire, label: string): void {
     this.addWatchTarget('wire', wire.id, label);
+  }
+
+  private notifyWatch(): void {
+    if (!this.onWatchChange) return;
+    const keys = this.open
+      ? this.segments
+          .filter((s) => !s.frozen)
+          .map((s) => `${s.targetKind === 'component' ? 'c' : 'w'}:${s.targetId}`)
+      : [];
+    this.onWatchChange(this.open && keys.length > 0, keys);
   }
 
   private addWatchTarget(targetKind: 'component' | 'wire', targetId: string, label: string): void {
@@ -95,8 +113,10 @@ export class OscilloscopePanel {
         targetId,
         label,
         color: SEGMENT_COLORS[this.nextColorIdx++ % SEGMENT_COLORS.length],
-        msPerDiv: 20,
+        msPerDiv: 10,
         frozen: false,
+        showV: true,
+        showI: true,
         samples: [],
       };
       this.segments.push(seg);
@@ -105,6 +125,7 @@ export class OscilloscopePanel {
     this.ensureOpen();
     this.renderSegments();
     this.syncToolbar();
+    this.notifyWatch();
   }
 
   update(components: Component[], wires: Wire[], snap: TickSnapshot): void {
@@ -119,6 +140,22 @@ export class OscilloscopePanel {
       }
       if (snap.status !== 'running' && snap.status !== 'paused') continue;
 
+      const key = `${seg.targetKind === 'component' ? 'c' : 'w'}:${seg.targetId}`;
+      const batch = snap.scopeSamples?.[key];
+      if (batch && batch.length > 0) {
+        let lastT = seg.samples.length > 0 ? seg.samples[seg.samples.length - 1].t : -1;
+        for (const pt of batch) {
+          if (pt.t > lastT) {
+            seg.samples.push(pt);
+            lastT = pt.t;
+          }
+        }
+        if (seg.samples.length > MAX_SAMPLES) {
+          seg.samples.splice(0, seg.samples.length - MAX_SAMPLES);
+        }
+        continue;
+      }
+
       let v = 0;
       let cur = 0;
       if (seg.targetKind === 'wire' && wireMap.has(seg.targetId)) {
@@ -126,11 +163,8 @@ export class OscilloscopePanel {
         cur = snap.wireCurrents?.[seg.targetId] ?? 0;
       } else if (seg.targetKind === 'component') {
         const comp = compMap.get(seg.targetId);
-        if (comp) {
-          ({ v, cur } = sampleComponentForScope(comp, snap));
-        }
+        if (comp) ({ v, cur } = sampleComponentForScope(comp, snap));
       }
-
       const last = seg.samples[seg.samples.length - 1];
       if (!last || snap.simTime > last.t) {
         seg.samples.push({ t: snap.simTime, v, i: cur });
@@ -162,7 +196,6 @@ export class OscilloscopePanel {
   }
 
   private bindControls(): void {
-    const sig = { signal: this.ac.signal };
     this.toggleBtn.addEventListener('click', () => {
       this.open = !this.open;
       this.bodyEl.hidden = !this.open;
@@ -170,6 +203,7 @@ export class OscilloscopePanel {
       this.controlsEl.hidden = !this.open;
       this.bodyEl.style.height = this.open ? `${this.heightPx}px` : '0px';
       this.toggleBtn.textContent = this.open ? '▼ Osiloskop' : '▲ Osiloskop';
+      this.notifyWatch();
       requestAnimationFrame(() => {
         this.drawAllSegments();
         this.onResize();
@@ -179,14 +213,14 @@ export class OscilloscopePanel {
     this.root.querySelector('#scope-zoom-in')?.addEventListener('click', () => {
       const sel = this.getSelected();
       if (!sel) return;
-      sel.msPerDiv = Math.max(2, Math.round(sel.msPerDiv / 2));
+      sel.msPerDiv = stepMsPerDiv(sel.msPerDiv, -1);
       this.syncToolbar();
       this.drawAllSegments();
     });
     this.root.querySelector('#scope-zoom-out')?.addEventListener('click', () => {
       const sel = this.getSelected();
       if (!sel) return;
-      sel.msPerDiv = Math.min(500, sel.msPerDiv * 2);
+      sel.msPerDiv = stepMsPerDiv(sel.msPerDiv, 1);
       this.syncToolbar();
       this.drawAllSegments();
     });
@@ -194,27 +228,22 @@ export class OscilloscopePanel {
       const sel = this.getSelected();
       if (!sel) return;
       sel.frozen = !sel.frozen;
+      this.notifyWatch();
       this.syncToolbar();
       this.drawAllSegments();
     });
 
-    let dragging = false;
-    let startY = 0;
-    let startH = 0;
-    this.resizerEl.addEventListener('mousedown', (e) => {
-      dragging = true;
-      startY = e.clientY;
-      startH = this.heightPx;
-      e.preventDefault();
-    });
-    window.addEventListener('mousemove', (e) => {
-      if (!dragging) return;
-      this.heightPx = Math.min(420, Math.max(120, startH + (startY - e.clientY)));
-      this.bodyEl.style.height = `${this.heightPx}px`;
-      this.drawAllSegments();
-      this.onResize();
-    }, sig);
-    window.addEventListener('mouseup', () => { dragging = false; }, sig);
+    bindScopeResizer(
+      this.resizerEl,
+      this.ac.signal,
+      () => this.heightPx,
+      (h) => {
+        this.heightPx = h;
+        this.bodyEl.style.height = `${h}px`;
+        this.drawAllSegments();
+        this.onResize();
+      }
+    );
   }
 
   private syncToolbar(): void {
@@ -237,37 +266,25 @@ export class OscilloscopePanel {
     }
     this.segmentsEl.innerHTML = '';
     for (const seg of this.segments) {
-      const card = document.createElement('div');
-      card.className = `scope-segment ${this.selectedId === seg.id ? 'selected' : ''}`;
-      card.dataset.segId = seg.id;
-      card.innerHTML = `
-        <div class="scope-seg-header">
-          <div class="scope-seg-title">
-            <span class="scope-dot" style="background:${seg.color}"></span>
-            <span>${escHtml(seg.label)}</span>
-          </div>
-          <div class="scope-seg-meta">
-            <span class="scope-seg-readout" id="ro-${escHtml(seg.id)}"></span>
-            <button type="button" class="scope-seg-close" title="Segmenti Kapat">×</button>
-          </div>
-        </div>
-        <canvas class="scope-seg-canvas"></canvas>
-      `;
-      card.addEventListener('click', (e) => {
-        if ((e.target as HTMLElement).closest('.scope-seg-close')) return;
-        this.selectedId = seg.id;
-        this.renderSegments();
-        this.syncToolbar();
-        this.drawAllSegments();
-      });
-      card.querySelector('.scope-seg-close')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.segments = this.segments.filter((s) => s.id !== seg.id);
-        if (this.selectedId === seg.id) this.selectedId = this.segments[0]?.id ?? null;
-        this.renderSegments();
-        this.syncToolbar();
-        this.drawAllSegments();
-      });
+      const card = buildScopeSegmentCard(
+        seg,
+        this.selectedId === seg.id,
+        () => {
+          this.selectedId = seg.id;
+          this.renderSegments();
+          this.syncToolbar();
+          this.drawAllSegments();
+        },
+        () => {
+          this.segments = this.segments.filter((s) => s.id !== seg.id);
+          if (this.selectedId === seg.id) this.selectedId = this.segments[0]?.id ?? null;
+          this.notifyWatch();
+          this.renderSegments();
+          this.syncToolbar();
+          this.drawAllSegments();
+        },
+        () => this.drawAllSegments()
+      );
       this.segmentsEl.appendChild(card);
     }
     this.drawAllSegments();
@@ -276,16 +293,7 @@ export class OscilloscopePanel {
   private drawAllSegments(): void {
     for (const seg of this.segments) {
       const card = this.segmentsEl.querySelector<HTMLElement>(`[data-seg-id="${seg.id}"]`);
-      if (!card) continue;
-      const roEl = card.querySelector('.scope-seg-readout') as HTMLElement | null;
-      const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
-      if (!canvas) continue;
-      const last = seg.samples[seg.samples.length - 1];
-      if (roEl) {
-        const valStr = last ? `${last.v.toFixed(2)} V / ${last.i.toFixed(3)} A` : '0.00 V / 0.000 A';
-        roEl.textContent = `${valStr} • ${seg.msPerDiv}ms/div${seg.frozen ? ' • DURDURULDU' : ''}`;
-      }
-      drawScopeSegmentWaveform(canvas, seg);
+      if (card) drawScopeSegmentCard(card, seg);
     }
   }
 }

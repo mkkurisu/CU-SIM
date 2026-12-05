@@ -27,6 +27,8 @@ export function SetComponentInput(arg1:string,arg2:string,arg3:boolean):Promise<
 
 export function SetLowSystemOptimization(arg1:boolean):Promise<void>;
 
+export function SetScopeWatch(arg1:string,arg2:boolean,arg3:Array<string>):Promise<void>;
+
 export function SetSwitchPosition(arg1:string,arg2:string,arg3:number):Promise<models.TickSnapshot>;
 
 export function SetTabDirty(arg1:string,arg2:boolean):Promise<void>;

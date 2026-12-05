@@ -46,15 +46,14 @@ func (c *Controller) runLoop(stopCh <-chan struct{}, doneCh chan<- struct{}) {
 				stepped = true
 				if c.hasFaultLocked() {
 					c.status = models.SimError
-					snap := c.snapshotLocked()
+					snap := c.snapshotWithScopeLocked()
 					c.emitLocked(snap, true)
 					c.mu.Unlock()
 					return
 				}
 			}
 			if stepped {
-				snap := c.snapshotLocked()
-				c.emitLocked(snap, false)
+				c.maybeEmitLoopLocked()
 			}
 			c.mu.Unlock()
 		}
@@ -62,11 +61,18 @@ func (c *Controller) runLoop(stopCh <-chan struct{}, doneCh chan<- struct{}) {
 }
 
 func (c *Controller) hasShortLocked() bool {
+	if c.isElectronicsLocked() {
+		sc := c.lastMNA.ShortCircuit
+		return sc != nil && sc.Active
+	}
 	sc := c.lastStep.Topology.ShortCircuit
 	return sc != nil && sc.Active
 }
 
 func (c *Controller) hasFaultLocked() bool {
+	if c.isElectronicsLocked() {
+		return c.hasShortLocked()
+	}
 	return c.hasShortLocked() || c.scenario.HasFault()
 }
 
@@ -106,6 +112,10 @@ func (c *Controller) syncLatchingLimitsLocked() bool {
 
 func (c *Controller) analyzeLocked(dt float64) {
 	activeSim := c.status == models.SimRunning || c.status == models.SimPaused
+	if c.isElectronicsLocked() {
+		c.analyzeElectronicsLocked(dt, activeSim)
+		return
+	}
 	if activeSim {
 		c.syncLatchingLimitsLocked()
 	}
@@ -120,6 +130,9 @@ func (c *Controller) analyzeLocked(dt float64) {
 		c.lastStep = c.electro.Step(c.project, c.inputs, 0, activeSim)
 		c.scenario.UpdateIndicators(c.project, c.lastStep)
 	}
+	if activeSim && dt > 0 {
+		c.appendElectroScopeSampleLocked()
+	}
 }
 
 func (c *Controller) advanceTickLocked(dt float64) {
@@ -128,7 +141,18 @@ func (c *Controller) advanceTickLocked(dt float64) {
 	c.analyzeLocked(dt)
 }
 
+func (c *Controller) snapshotWithScopeLocked() models.TickSnapshot {
+	snap := c.snapshotLocked()
+	if c.scopeEnabled {
+		snap.ScopeSamples = c.drainScopeBufLocked()
+	}
+	return snap
+}
+
 func (c *Controller) snapshotLocked() models.TickSnapshot {
+	if c.isElectronicsLocked() {
+		return c.buildMNASnapshotLocked()
+	}
 	return models.TickSnapshot{
 		TabID: c.tabID, Status: c.status, Tick: c.tick, SimTime: round3(c.simTime), Speed: c.speed,
 		PinStates: map[string]models.PinRuntimeState{}, WireTypes: copyMap(c.lastStep.Topology.WireTypes),
@@ -147,11 +171,29 @@ func (c *Controller) snapshotLocked() models.TickSnapshot {
 	}
 }
 
+func (c *Controller) maybeEmitLoopLocked() {
+	if c.emitter == nil {
+		return
+	}
+	interval := minEmitInterval
+	if c.isElectronicsLocked() {
+		interval = elecEmitInterval
+	}
+	if now := time.Now(); c.lastEmit.IsZero() || now.Sub(c.lastEmit) >= interval {
+		c.lastEmit = now
+		c.emitter("sim:tick", c.snapshotWithScopeLocked())
+	}
+}
+
 func (c *Controller) emitLocked(snap models.TickSnapshot, force bool) {
 	if c.emitter == nil {
 		return
 	}
-	if now := time.Now(); force || c.lastEmit.IsZero() || now.Sub(c.lastEmit) >= minEmitInterval {
+	interval := minEmitInterval
+	if c.isElectronicsLocked() {
+		interval = elecEmitInterval
+	}
+	if now := time.Now(); force || c.lastEmit.IsZero() || now.Sub(c.lastEmit) >= interval {
 		c.lastEmit = now
 		c.emitter("sim:tick", snap)
 	}

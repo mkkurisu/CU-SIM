@@ -1,0 +1,99 @@
+import type { ScopeSegment } from '../types/circuit';
+import {
+  drawScopeSegmentWaveform,
+  escHtml,
+  getSegmentTraceColors,
+  getVisibleSlice,
+  MS_PER_DIV_STEPS,
+} from './oscilloscope_draw';
+import { computeScopeMetrics, formatScopeAmp, formatScopeFreq, formatScopeVolt } from './oscilloscope_metrics';
+
+export function stepMsPerDiv(current: number, dir: -1 | 1): number {
+  let idx = MS_PER_DIV_STEPS.findIndex((s) => s >= current);
+  if (idx < 0) idx = MS_PER_DIV_STEPS.length - 1;
+  return MS_PER_DIV_STEPS[Math.min(MS_PER_DIV_STEPS.length - 1, Math.max(0, idx + dir))];
+}
+
+export function bindScopeResizer(
+  resizerEl: HTMLElement,
+  signal: AbortSignal,
+  getHeight: () => number,
+  setHeight: (h: number) => void
+): void {
+  let dragging = false;
+  let startY = 0;
+  let startH = 0;
+  resizerEl.addEventListener('mousedown', (e) => {
+    dragging = true;
+    startY = e.clientY;
+    startH = getHeight();
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    setHeight(Math.min(420, Math.max(120, startH + (startY - e.clientY))));
+  }, { signal });
+  window.addEventListener('mouseup', () => { dragging = false; }, { signal });
+}
+
+export function buildScopeSegmentCard(
+  seg: ScopeSegment,
+  selected: boolean,
+  onSelect: () => void,
+  onClose: () => void,
+  onToggleTrace: () => void
+): HTMLElement {
+  const { vColor, iColor } = getSegmentTraceColors(seg);
+  const showV = seg.showV !== false;
+  const showI = seg.showI !== false;
+  const card = document.createElement('div');
+  card.className = `scope-segment ${selected ? 'selected' : ''}`;
+  card.dataset.segId = seg.id;
+  card.innerHTML = `
+    <div class="scope-seg-header">
+      <div class="scope-seg-title">
+        <span class="scope-dot" style="background:${vColor}"></span>
+        <span>${escHtml(seg.label)}</span>
+        <button type="button" class="scope-trace-toggle ${showV ? 'active' : ''}" data-trace="v" style="--tc:${vColor}" title="Gerilim V(t) Aç/Kapa">V</button>
+        <button type="button" class="scope-trace-toggle ${showI ? 'active' : ''}" data-trace="i" style="--tc:${iColor}" title="Akım I(t) Aç/Kapa">I</button>
+      </div>
+      <div class="scope-seg-meta">
+        <span class="scope-seg-readout"></span>
+        <button type="button" class="scope-seg-close" title="Segmenti Kapat">×</button>
+      </div>
+    </div>
+    <canvas class="scope-seg-canvas"></canvas>
+  `;
+  card.querySelectorAll<HTMLButtonElement>('.scope-trace-toggle').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (btn.dataset.trace === 'v') seg.showV = seg.showV === false;
+      else seg.showI = seg.showI === false;
+      btn.classList.toggle('active', btn.dataset.trace === 'v' ? seg.showV !== false : seg.showI !== false);
+      onToggleTrace();
+    });
+  });
+  card.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('.scope-seg-close, .scope-trace-toggle')) return;
+    onSelect();
+  });
+  card.querySelector('.scope-seg-close')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onClose();
+  });
+  return card;
+}
+
+export function drawScopeSegmentCard(card: HTMLElement, seg: ScopeSegment): void {
+  const roEl = card.querySelector('.scope-seg-readout') as HTMLElement | null;
+  const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
+  if (!canvas) return;
+  if (roEl) {
+    const winSec = Math.max(0.002, (seg.msPerDiv / 1000) * 10);
+    const { slice } = getVisibleSlice(seg.samples, winSec);
+    const m = computeScopeMetrics(slice.length > 0 ? slice : seg.samples.slice(-64));
+    const freezeTag = seg.frozen ? ' • DURDURULDU' : '';
+    roEl.textContent = `Vrms ${formatScopeVolt(m.vRms)} • Vpp ${formatScopeVolt(m.vPp)} • Irms ${formatScopeAmp(m.iRms)} • ${formatScopeFreq(m.freqHz)} • ${seg.msPerDiv}ms/div${freezeTag}`;
+  }
+  drawScopeSegmentWaveform(canvas, seg);
+}

@@ -20,7 +20,7 @@ export function beginRunningInteraction(
     cb.onComponentInput(comp.id, true);
     return null;
   }
-  if (comp.type === 'emergency_stop' || comp.type === 'limit_switch' || comp.type === 'cam_switch' || RESETTABLE_DEVICES.has(comp.type)) {
+  if (comp.type === 'emergency_stop' || comp.type === 'limit_switch' || comp.type === 'cam_switch' || comp.type === 'switch_spst' || RESETTABLE_DEVICES.has(comp.type)) {
     return comp;
   }
   return null;
@@ -33,6 +33,10 @@ export function finishRunningClick(
 ): void {
   if (comp.type === 'limit_switch' || comp.type === 'emergency_stop') {
     cb.onComponentInput(comp.id, !state.latestTick.componentStates?.[comp.id]);
+  } else if (comp.type === 'switch_spst') {
+    const base = Boolean(comp.props?.closed);
+    const cur = state.latestTick.componentStates?.[comp.id] ?? base;
+    cb.onComponentInput(comp.id, cur === base);
   } else if (comp.type === 'cam_switch') {
     const mode = String(comp.props?.mode || '0-1');
     const pos = state.latestTick.switchPositions?.[comp.id] ?? 0;

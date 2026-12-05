@@ -43,6 +43,12 @@ export interface LoadedProject {
   path: string;
 }
 
+export interface ScopeSample {
+  t: number;
+  v: number;
+  i: number;
+}
+
 export interface ScopeSegment {
   id: string;
   targetKind: 'component' | 'wire';
@@ -51,7 +57,9 @@ export interface ScopeSegment {
   color: string;
   msPerDiv: number;
   frozen: boolean;
-  samples: Array<{ t: number; v: number; i: number }>;
+  showV?: boolean;
+  showI?: boolean;
+  samples: ScopeSample[];
 }
 
 export interface Point {
@@ -183,6 +191,7 @@ export interface TickSnapshot {
   tick: number;
   simTime: number;
   speed: number;
+  warning?: string;
   pinStates: Record<string, PinRuntimeState>;
   wireTypes: Record<string, string>;
   wireNodeIds?: Record<string, string>;
@@ -200,8 +209,16 @@ export interface TickSnapshot {
   activeCompPaths?: Record<string, number[]>;
   wireCurrents?: Record<string, number>;
   wireVoltages?: Record<string, number>;
+  wireCurrentsRms?: Record<string, number>;
+  wireVoltagesRms?: Record<string, number>;
+  componentVoltages?: Record<string, number>;
+  componentCurrents?: Record<string, number>;
+  compCurrentsRms?: Record<string, number>;
+  ledBrightness?: Record<string, number>;
+  acFrequency?: number;
   meterValues?: Record<string, number>;
   switchPositions?: Record<string, number>;
+  scopeSamples?: Record<string, ScopeSample[]>;
   shortCircuit: ShortCircuitInfo | null;
   scenario?: ScenarioSnapshot;
 }

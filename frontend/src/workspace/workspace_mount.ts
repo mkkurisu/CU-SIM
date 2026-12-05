@@ -64,8 +64,21 @@ export function mountCircuitWorkspace(
   const vpOpenBtn = stageEl.querySelector('#btn-vp-open') as HTMLButtonElement;
 
   const { state, viewport } = session;
+  if (session.moduleId === 'electronics') {
+    vpOpenBtn.hidden = true;
+  }
   const renderer = new CanvasRenderer(canvasEl, viewport, state);
-  const scopePanel = new OscilloscopePanel(scopeEl, () => renderer.resizeNow(), session.scopeSegments, session.scopeOpen, session.scopeHeightPx);
+  const scopePanel = new OscilloscopePanel(
+    scopeEl,
+    () => renderer.resizeNow(),
+    session.scopeSegments,
+    session.scopeOpen,
+    session.scopeHeightPx,
+    (enabled, keys) => {
+      void api.setScopeWatch(session.id, enabled, keys);
+    }
+  );
+  scopePanel.syncWatchTargets();
   const tooltip = new HoverTooltip(canvasHostEl, state);
 
   const size = renderer.getSize();
@@ -92,12 +105,19 @@ export function mountCircuitWorkspace(
     tooltip.updateLive();
 
     if (snap.shortCircuit && snap.shortCircuit.active) {
+      shortBannerEl.classList.remove('warning');
       shortBannerEl.textContent = `⚠ ${snap.shortCircuit.message}`;
       shortBannerEl.hidden = false;
     } else if (snap.status === 'error' && snap.scenario?.faultActive && snap.scenario.faultMessage) {
+      shortBannerEl.classList.remove('warning');
       shortBannerEl.textContent = `⚠ ${snap.scenario.faultMessage}`;
       shortBannerEl.hidden = false;
+    } else if (snap.warning && (snap.status === 'running' || snap.status === 'paused')) {
+      shortBannerEl.classList.add('warning');
+      shortBannerEl.textContent = `⚠ ${snap.warning}`;
+      shortBannerEl.hidden = false;
     } else {
+      shortBannerEl.classList.remove('warning');
       shortBannerEl.hidden = true;
     }
   };

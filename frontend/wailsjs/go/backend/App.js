@@ -50,6 +50,10 @@ export function SetLowSystemOptimization(arg1) {
   return window['go']['backend']['App']['SetLowSystemOptimization'](arg1);
 }
 
+export function SetScopeWatch(arg1, arg2, arg3) {
+  return window['go']['backend']['App']['SetScopeWatch'](arg1, arg2, arg3);
+}
+
 export function SetSwitchPosition(arg1, arg2, arg3) {
   return window['go']['backend']['App']['SetSwitchPosition'](arg1, arg2, arg3);
 }

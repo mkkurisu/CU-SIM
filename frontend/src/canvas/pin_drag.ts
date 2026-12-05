@@ -22,6 +22,8 @@ export function minTwoPinSpan(type: string): number {
     case 'timer_tof_coil':
     case 'ammeter':
     case 'voltmeter':
+    case 'dc_source':
+    case 'ac_source':
       return 60;
     default:
       return 40;
@@ -45,6 +47,7 @@ export function getPinExitSpec(comp: Component, pinIdx: number): PinExitSpec | n
     case 'src_n':
       return { axis: 'x', sign: 1, minDist: 20, bodyEdge: 8 };
     case 'ground_pe':
+    case 'gnd':
       return { axis: 'y', sign: -1, minDist: 20, bodyEdge: 2 };
     case 'src_3ph':
       return { axis: 'y', sign: 1, minDist: 40, bodyEdge: 20 };
@@ -74,14 +77,16 @@ export function getPinExitSpec(comp: Component, pinIdx: number): PinExitSpec | n
       const bodyEdge =
         comp.type === 'contactor_coil' || comp.type === 'timer_coil' || comp.type === 'timer_tof_coil'
           ? 21
-          : comp.type === 'ammeter' || comp.type === 'voltmeter' || comp.type === 'resistor'
+          : comp.type === 'ammeter' || comp.type === 'voltmeter' || comp.type === 'resistor' || comp.type === 'inductor'
           ? 20
-          : comp.type === 'fuse'
+          : comp.type === 'fuse' || comp.type === 'dc_source' || comp.type === 'ac_source'
           ? 18
           : comp.type === 'signal_lamp'
           ? 16
-          : comp.type === 'push_button' || comp.type === 'push_button_nc' || comp.type === 'emergency_stop' || comp.type === 'buzzer'
+          : comp.type === 'push_button' || comp.type === 'push_button_nc' || comp.type === 'emergency_stop' || comp.type === 'buzzer' || comp.type === 'switch_spst'
           ? 14
+          : comp.type === 'capacitor'
+          ? 5
           : 12;
       return { axis: 'x', sign: pinIdx === 0 ? -1 : 1, minDist: 20, bodyEdge };
     }

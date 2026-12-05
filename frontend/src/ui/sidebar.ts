@@ -114,13 +114,21 @@ export class Sidebar {
     const labels = t(this.settings.language);
     const filters = document.createElement('div');
     filters.className = 'palette-filters';
+    const modCats = new Set(PALETTE_ITEMS.filter((i) => i.modules.includes(this.moduleId)).map((i) => i.category));
     filters.innerHTML = `
       <input class="props-input" id="palette-search" type="text" placeholder="Eleman ara..." value="${esc(this.searchQuery)}" />
       <select class="sim-select" id="palette-cat">
-        ${CATEGORIES.map((c) => {
-          const lbl = c.id === 'favorites' ? labels.favoritesCat : c.label;
-          return `<option value="${c.id}" ${this.category === c.id ? 'selected' : ''}>${lbl}</option>`;
-        }).join('')}
+        ${CATEGORIES.filter((c) => c.id === 'all' || c.id === 'favorites' || modCats.has(c.id))
+          .map((c) => {
+            const lbl =
+              c.id === 'favorites'
+                ? labels.favoritesCat
+                : c.id === 'buttons' && this.moduleId === 'electronics'
+                ? 'Anahtarlar'
+                : c.label;
+            return `<option value="${c.id}" ${this.category === c.id ? 'selected' : ''}>${lbl}</option>`;
+          })
+          .join('')}
       </select>
     `;
     body.appendChild(filters);

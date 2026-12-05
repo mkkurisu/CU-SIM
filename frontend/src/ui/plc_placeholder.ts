@@ -7,11 +7,6 @@ interface PlaceholderMeta {
 }
 
 const PLACEHOLDERS: Partial<Record<ModuleId, PlaceholderMeta>> = {
-  electronics: {
-    badge: 'FAZ 3 • Hibrit MNA Çözücü & Analog/Dijital',
-    title: 'Elektrik-Elektronik Modülü — Çok Yakında',
-    desc: 'Bu modülde MNA matris çözücüsü, DC/AC güç kaynakları, kondansatörler, reaktif güç kompanzasyonu, yarı iletkenler ve canlı RMS/Frekans/cos φ osiloskop dalga formları Faz 3 kapsamında eklenecektir.',
-  },
   plc: {
     badge: 'FAZ 4 • S7-200 & Step7-Micro/WIN',
     title: 'Sanal PLC Editörü — Çok Yakında',

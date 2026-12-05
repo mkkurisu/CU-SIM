@@ -33,7 +33,7 @@ export function pickInitialComponentLabel(item: PaletteItem, existing: Component
   return `${prefix}${n}`;
 }
 
-export const FIXED_LABELS = new Set(['src_l1', 'src_l2', 'src_l3', 'src_n', 'ground_pe']);
+export const FIXED_LABELS = new Set(['src_l1', 'src_l2', 'src_l3', 'src_n', 'ground_pe', 'gnd']);
 export const COIL_AND_THERMAL_TYPES = new Set([
   'contactor_coil',
   'timer_coil',
@@ -78,7 +78,20 @@ function getLocalBodyBox(compOrType: Component | string): { cx: number; cy: numb
     case 'src_3ph':
       return { cx: 0, cy: -2, halfW: 54, halfH: 22 };
     case 'ground_pe':
+    case 'gnd':
       return { cx: 0, cy: 4, halfW: 15, halfH: 10 };
+    case 'dc_source':
+    case 'ac_source':
+      return { cx: 0, cy: 0, halfW: 19, halfH: 19 };
+    case 'capacitor':
+      return { cx: 0, cy: 0, halfW: 12, halfH: 16 };
+    case 'inductor':
+      return { cx: 0, cy: 0, halfW: 21, halfH: 12 };
+    case 'diode':
+    case 'led':
+      return { cx: 0, cy: 0, halfW: 15, halfH: 14 };
+    case 'switch_spst':
+      return { cx: 0, cy: 0, halfW: 16, halfH: 14 };
     case 'motor_3ph':
       return { cx: 16, cy: 0, halfW: 26, halfH: 26 };
     case 'motor_3ph_6pin':

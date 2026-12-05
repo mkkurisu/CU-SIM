@@ -1,7 +1,8 @@
 import type { Component } from '../types/circuit';
 
 const KNOWN_PREFIXES = new Set([
-  'coil', 'tmr', 'cont', 'but', 'prot', 'eng', 'meas', 'src', 'act', 'pas', 'txt', 'cmp',
+  'coil', 'tmr', 'cont', 'but', 'prot', 'eng', 'meas', 'src', 'act', 'pas',
+  'res', 'cap', 'ind', 'dio', 'led', 'sw', 'gnd', 'txt', 'cmp',
 ]);
 
 export function getIdPrefix(type: string): string {
@@ -42,12 +43,26 @@ export function getIdPrefix(type: string): string {
     case 'src_n':
     case 'src_3ph':
     case 'ground_pe':
+    case 'dc_source':
+    case 'ac_source':
       return 'src';
+    case 'gnd':
+      return 'gnd';
     case 'signal_lamp':
     case 'buzzer':
       return 'act';
     case 'resistor':
-      return 'pas';
+      return 'res';
+    case 'capacitor':
+      return 'cap';
+    case 'inductor':
+      return 'ind';
+    case 'diode':
+      return 'dio';
+    case 'led':
+      return 'led';
+    case 'switch_spst':
+      return 'sw';
     case 'text_note':
       return 'txt';
     default:
@@ -100,7 +115,20 @@ export function buildComponentId(type: string, label: string, existingIds: Set<s
     while (existingIds.has(`txt_${n}`)) n++;
     return `txt_${n}`;
   }
+  if (prefix === 'gnd') {
+    let n = 1;
+    while (existingIds.has(`gnd_${n}`)) n++;
+    return `gnd_${n}`;
+  }
   const slug = sanitizeSlug(extractTagToken(label) || label);
+  if (prefix === 'led') {
+    const m = /^led_?(\d+)$/.exec(slug);
+    const base = m ? `led_${m[1]}` : `led_${slug}`;
+    if (!existingIds.has(base)) return base;
+    let n = 2;
+    while (existingIds.has(`${base}_${n}`)) n++;
+    return `${base}_${n}`;
+  }
   if (prefix === 'cont') {
     let n = 1;
     while (existingIds.has(`cont_${slug}_${n}`)) n++;

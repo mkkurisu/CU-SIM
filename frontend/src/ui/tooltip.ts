@@ -1,5 +1,6 @@
 import { PALETTE_ITEMS } from '../canvas/palette_items';
 import type { CanvasState } from '../canvas/state';
+import { formatAmpShort, formatCap, formatInd, formatVoltShort } from '../canvas/symbols_elec_label';
 import { findMotorPreset } from '../data/motor_presets';
 import type { Component, Wire } from '../types/circuit';
 
@@ -168,9 +169,26 @@ export class HoverTooltip {
       if (simActive) rows.push(`<div class="tooltip-live">Sanal Isı: %${Math.round(snap.thermalHeat?.[c.id] ?? 0)}</div>`);
     } else if (c.type === 'ammeter' || c.type === 'voltmeter') {
       const val = simActive ? snap.meterValues?.[c.id] ?? 0 : 0;
-      const unit = c.type === 'ammeter' ? 'A' : 'V';
-      rows.push(c.type === 'ammeter' ? 'Seri RMS Akım Ölçer' : 'Paralel Potansiyel Fark Ölçer');
-      if (simActive) rows.push(`<div class="tooltip-live">Ölçüm: ${val.toFixed(c.type === 'ammeter' ? 3 : 2)} ${unit}</div>`);
+      rows.push(c.type === 'ammeter' ? 'Seri RMS / DC Akım Ölçer' : 'Paralel Potansiyel Fark Ölçer');
+      if (simActive) {
+        const txt = c.type === 'ammeter' ? formatAmpShort(val) : formatVoltShort(val);
+        rows.push(`<div class="tooltip-live">Ölçüm: ${txt}</div>`);
+      }
+    } else if (c.type === 'dc_source' || c.type === 'ac_source' || c.type === 'capacitor' || c.type === 'inductor' || c.type === 'diode' || c.type === 'led' || c.type === 'switch_spst' || c.type === 'gnd') {
+      if (c.type === 'dc_source') rows.push(`DC Kaynak: <b>${num(p.voltage, 5)} V</b>`);
+      else if (c.type === 'ac_source') rows.push(`AC Kaynak: <b>${num(p.voltageRms, 12)} Vrms</b> • <b>${num(p.frequency, 50)} Hz</b>`);
+      else if (c.type === 'capacitor') rows.push(`Kapasite: <b>${formatCap(num(p.capacitance, 100e-6))}</b>`);
+      else if (c.type === 'inductor') rows.push(`Endüktans: <b>${formatInd(num(p.inductance, 10e-3))}</b>`);
+      else if (c.type === 'diode') rows.push(`Eşik: <b>Vf = ${num(p.forwardVoltage, 0.7)} V</b>`);
+      else if (c.type === 'led') rows.push(`Vf: <b>${num(p.forwardVoltage, 2.0)} V</b> • Parlaklık: <b>%${Math.round((snap.ledBrightness?.[c.id] ?? 0) * 100)}</b>`);
+      else if (c.type === 'switch_spst') rows.push(`Durum: <b>${(simActive ? snap.componentStates?.[c.id] : p.closed) ? 'Kapalı' : 'Açık'}</b>`);
+      else if (meta?.subtitle) rows.push(esc(meta.subtitle));
+      if (simActive && c.type !== 'gnd') {
+        const v = snap.componentVoltages?.[c.id] ?? 0;
+        const i = snap.componentCurrents?.[c.id] ?? 0;
+        const irms = snap.compCurrentsRms?.[c.id] ?? Math.abs(i);
+        rows.push(`<div class="tooltip-live">V: ${formatVoltShort(v)} • I: ${formatAmpShort(i)} (RMS: ${formatAmpShort(irms)})</div>`);
+      }
     } else if (c.type === 'cam_switch') {
       const mode = String(p.mode || '0-1');
       rows.push(`Mod: <b>${esc(mode)}</b>`);
@@ -189,6 +207,11 @@ export class HoverTooltip {
       rows.push(`Gecikme: <b>${num(p.delaySec, 3)} sn</b> • Bobin: <b>${num(p.coilVoltage, 220)}V</b>`);
     } else if (c.type === 'resistor') {
       rows.push(`Direnç: <b>${num(p.ohms, 1000)} Ω</b> • Güç: <b>${num(p.powerW, 500)} W</b>`);
+      if (simActive && this.state.project.meta.module === 'electronics') {
+        const v = snap.componentVoltages?.[c.id] ?? 0;
+        const i = snap.componentCurrents?.[c.id] ?? 0;
+        rows.push(`<div class="tooltip-live">V: ${formatVoltShort(v)} • I: ${formatAmpShort(i)}</div>`);
+      }
     } else if (meta?.subtitle) {
       rows.push(esc(meta.subtitle));
     }
@@ -205,9 +228,13 @@ export class HoverTooltip {
     const cur = snap.wireCurrents?.[w.id] ?? 0;
     const volt = snap.wireVoltages?.[w.id] ?? 0;
     const netLabel = netType === 'NONE' ? 'Enerjisiz' : netType === 'SHORT' ? 'KISA DEVRE!' : `Hat: ${netType}`;
+    const isElec = this.state.project.meta.module === 'electronics';
+    const liveStr = isElec
+      ? `Akım: ${formatAmpShort(cur)} (RMS: ${formatAmpShort(snap.wireCurrentsRms?.[w.id] ?? Math.abs(cur))}) • Gerilim: ${formatVoltShort(volt)}`
+      : `Akım: ${cur.toFixed(3)} A • Gerilim: ${volt.toFixed(2)} V`;
     return `
       <div class="tooltip-header"><span>İletken Hat</span><span class="tooltip-type">${esc(netLabel)}</span></div>
-      <div class="tooltip-live">Akım: ${cur.toFixed(3)} A • Gerilim: ${volt.toFixed(2)} V</div>
+      <div class="tooltip-live">${liveStr}</div>
     `;
   }
 }

@@ -1,4 +1,4 @@
-import type { Rect, Wire } from '../types/circuit';
+import type { Rect } from '../types/circuit';
 import type { CanvasState } from './state';
 import type { Viewport } from './viewport';
 import { constrainOrthogonal, findJunctionDots, findLeadTJunctionDots, type JunctionDot } from './wire_geometry';
@@ -11,6 +11,10 @@ const NET_COLORS: Record<string, string> = {
   L3: '#9E9E9E',
   N: '#2196F3',
   PE: '#FFD600',
+  GND: '#64748b',
+  VPOS: '#22c55e',
+  VNEG: '#f97316',
+  VAC: '#38bdf8',
   NONE: '#cbd5e1',
 };
 
@@ -49,45 +53,6 @@ export function drawGrid(
   ctx.moveTo(0, startY);
   ctx.lineTo(0, endY);
   ctx.stroke();
-}
-
-export function drawCurrentDots(
-  ctx: CanvasRenderingContext2D,
-  wires: Wire[],
-  activeWires: Record<string, number> | undefined,
-  isLight: boolean,
-  simTimeSec: number,
-  accentColor = '#38bdf8'
-): void {
-  if (!activeWires) return;
-  const spacing = 28;
-  const offset = ((simTimeSec * 48) % spacing + spacing) % spacing;
-
-  ctx.save();
-  ctx.fillStyle = accentColor;
-  ctx.strokeStyle = isLight ? '#0f172a' : 'rgba(15, 23, 42, 0.72)';
-  ctx.lineWidth = 0.9;
-
-  for (const w of wires) {
-    const dir = activeWires[w.id];
-    if (!dir) continue;
-    const dx = w.x2 - w.x1;
-    const dy = w.y2 - w.y1;
-    const len = Math.hypot(dx, dy);
-    if (len < 6) continue;
-
-    const ux = dx / len;
-    const uy = dy / len;
-    for (let d = offset; d < len; d += spacing) {
-      const px = w.x1 + ux * d;
-      const py = w.y1 + uy * d;
-      ctx.beginPath();
-      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
 }
 
 export function drawHud(
@@ -226,7 +191,7 @@ function resolveDotNetType(dot: JunctionDot, state: CanvasState): string {
           }
         }
       }
-      const srcMap: Record<string, string> = { src_l1: 'L1', src_l2: 'L2', src_l3: 'L3', src_n: 'N', ground_pe: 'PE' };
+      const srcMap: Record<string, string> = { src_l1: 'L1', src_l2: 'L2', src_l3: 'L3', src_n: 'N', ground_pe: 'PE', gnd: 'GND' };
       for (const c of state.project.components) {
         const tag = srcMap[c.type];
         if (tag && state.latestTick.pinNodeIds?.[c.id]?.some((n) => n === pinNode)) return tag;

@@ -11,6 +11,7 @@ import {
   ScenarioAction,
   SetComponentInput,
   SetLowSystemOptimization,
+  SetScopeWatch,
   SetSwitchPosition,
   SetTabDirty,
   SimGetSnapshot,
@@ -39,6 +40,9 @@ export const api = {
 
   setLowSystemOptimization: (enabled: boolean): Promise<void> =>
     SetLowSystemOptimization(enabled),
+
+  setScopeWatch: (tabId: string, enabled: boolean, targetKeys: string[]): Promise<void> =>
+    SetScopeWatch(tabId, enabled, targetKeys),
 
   setTabDirty: (tabId: string, dirty: boolean): Promise<void> =>
     SetTabDirty(tabId, dirty),

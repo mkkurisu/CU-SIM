@@ -1,10 +1,13 @@
 import type { Component, SymbolStandard } from '../types/circuit';
+import { collectElectronicsProps, renderElectronicsFields } from './properties_electronics';
 import { collectMotorProps, renderMotorFields } from './properties_motor';
 
 const FUSE_CURRENTS = [6, 10, 13, 16, 20, 25, 32, 40, 50, 63];
 const TEXT_COLORS = ['#f1f5f9', '#0f172a', '#38bdf8', '#22c55e', '#f59e0b', '#ef4444'];
 
 export function renderSpecificFields(comp: Component, standard: SymbolStandard): string {
+  const elecHtml = renderElectronicsFields(comp);
+  if (elecHtml !== null) return elecHtml;
   const p = comp.props || {};
   switch (comp.type) {
     case 'text_note': {
@@ -182,6 +185,9 @@ export function collectSpecificProps(comp: Component, modal: HTMLElement): Recor
     return positiveOnly && v <= 0 ? fallback : v;
   };
 
+  if (collectElectronicsProps(comp, modal, next, readNum)) {
+    return next;
+  }
   if (comp.type === 'text_note') {
     const txtEl = modal.querySelector('#prop-text') as HTMLInputElement | null;
     const colEl = modal.querySelector('#prop-text-color') as HTMLInputElement | null;

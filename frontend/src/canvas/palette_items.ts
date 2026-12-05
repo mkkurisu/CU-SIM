@@ -1,4 +1,5 @@
 import type { ModuleId, PaletteItem } from '../types/circuit';
+import { ELECTRONICS_PALETTE_ITEMS } from './palette_electronics';
 
 const EM_ALL: ModuleId[] = ['electromechanical', 'hybrid', 'tutorial'];
 const ELEC_ALL: ModuleId[] = ['electronics', 'hybrid', 'tutorial'];
@@ -48,7 +49,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     ],
   },
   {
-    type: 'ground_pe', domain: 'electromechanical', category: 'sources', modules: ALL_MODS,
+    type: 'ground_pe', domain: 'electromechanical', category: 'sources', modules: EM_ALL,
     title: 'Toprak (Ground / PE)', subtitle: 'Ortak Toprak Düğümü', defaultLabel: 'PE', fixedLabel: true,
     pins: [{ id: 'p1', name: 'PE', relX: 0, relY: -20 }],
   },
@@ -207,4 +208,5 @@ export const PALETTE_ITEMS: PaletteItem[] = [
     title: 'Panel Tipi Voltmetre (V)', subtitle: 'Paralel Bağlantı (Gerilim Farkı)', defaultLabel: 'V1',
     pins: [{ id: 'p1', name: '+', relX: -40, relY: 0 }, { id: 'p2', name: '-', relX: 40, relY: 0 }],
   },
+  ...ELECTRONICS_PALETTE_ITEMS,
 ];

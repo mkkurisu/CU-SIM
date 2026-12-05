@@ -1,6 +1,5 @@
 import type { Component, Point, Wire } from '../types/circuit';
 import { getPinExitSpec } from './pin_drag';
-import type { CanvasState } from './state';
 import type { JunctionDot, LeadSegment } from './wire_geometry';
 
 export interface WireJumpResult {
@@ -189,78 +188,4 @@ export function traceWireWithJumps(
   }
   ctx.lineTo(w.x2, w.y2);
   ctx.stroke();
-}
-
-export function drawComponentCurrentDots(
-  ctx: CanvasRenderingContext2D,
-  state: CanvasState,
-  isLight: boolean,
-  simTimeSec: number,
-  accentColor: string
-): void {
-  const paths = state.latestTick.activeCompPaths;
-  if (!paths) return;
-
-  const compMap = new Map(state.project.components.map((c) => [c.id, c]));
-  const spacing = 28;
-  const offset = ((simTimeSec * 48) % spacing + spacing) % spacing;
-
-  ctx.save();
-  ctx.fillStyle = accentColor;
-  ctx.strokeStyle = isLight ? '#0f172a' : 'rgba(15, 23, 42, 0.72)';
-  ctx.lineWidth = 0.9;
-
-  for (const [compId, seq] of Object.entries(paths)) {
-    const comp = compMap.get(compId);
-    if (!comp || !seq || seq.length < 2) continue;
-
-    for (let i = 0; i + 1 < seq.length; i += 2) {
-      const a = seq[i];
-      const b = seq[i + 1];
-      let pts: Point[];
-      if (a === -1) {
-        const pinB = comp.pins[b];
-        if (!pinB) continue;
-        const pB = state.getPinWorldPos(comp, pinB);
-        pts = [{ x: comp.x, y: comp.y }, pB];
-      } else {
-        const pinA = comp.pins[a];
-        const pinB = comp.pins[b];
-        if (!pinA || !pinB) continue;
-        const pA = state.getPinWorldPos(comp, pinA);
-        const pB = state.getPinWorldPos(comp, pinB);
-        const aligned = Math.abs(pA.x - pB.x) < 1 || Math.abs(pA.y - pB.y) < 1;
-        pts = comp.pins.length === 2 || aligned ? [pA, pB] : [pA, { x: comp.x, y: comp.y }, pB];
-      }
-      drawDotsAlongPolyline(ctx, pts, offset, spacing);
-    }
-  }
-  ctx.restore();
-}
-
-function drawDotsAlongPolyline(
-  ctx: CanvasRenderingContext2D,
-  pts: Point[],
-  offset: number,
-  spacing: number
-): void {
-  let acc = 0;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const dx = p2.x - p1.x;
-    const dy = p2.y - p1.y;
-    const len = Math.hypot(dx, dy);
-    if (len < 2) continue;
-    const ux = dx / len;
-    const uy = dy / len;
-    const first = ((offset - acc) % spacing + spacing) % spacing;
-    for (let d = first; d < len; d += spacing) {
-      ctx.beginPath();
-      ctx.arc(p1.x + ux * d, p1.y + uy * d, 3.0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    acc += len;
-  }
 }

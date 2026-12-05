@@ -1,7 +1,7 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2 TAMAMLANDI — FAZ 3'E HAZIR (Aynı Hat Kablo Birleşmesi, Eleman Bacağına Bölünmesiz T-Bağlantısı ve Kod/Belge Temizliği TAMAMLANDI)  
-**Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (Hibrit MNA Çözücü), 1 Fazlı Motor, Kondansatör / Kompanzasyon ve Canlı Sanal Osiloskop Dalga Formları
+**Güncel Durum:** FAZ 3.1 TAMAMLANDI — Elektrik-Elektronik Modülü (Saf Go MNA Çözücü + Temel Elektronik + Canlı Çok Segmentli Osiloskop) TAMAMLANDI  
+**Sonraki Aşama:** FAZ 3.2 — 1 Fazlı Motor, Kompanzasyon ve Hibrit Kuplaj; ardından FAZ 4 — Sanal PLC (S7-200 Ladder & Scan Cycle)
 
 ---
 
@@ -25,6 +25,7 @@ Project_CU-SIM/
 │   ├── app.go
 │   ├── app_files.go
 │   ├── app_scenario.go
+│   ├── app_scope.go
 │   ├── models/
 │   │   ├── circuit.go
 │   │   ├── scenario.go
@@ -40,6 +41,7 @@ Project_CU-SIM/
 │       ├── calibration_test.go
 │       ├── controller.go
 │       ├── controller_loop.go
+│       ├── controller_mna.go
 │       ├── controller_test.go
 │       ├── electromech.go
 │       ├── electromech_test.go
@@ -50,6 +52,17 @@ Project_CU-SIM/
 │       ├── id_match.go
 │       ├── lead_geometry.go
 │       ├── meters.go
+│       ├── mna/
+│       │   ├── engine.go
+│       │   ├── engine_output.go
+│       │   ├── geometry.go
+│       │   ├── matrix.go
+│       │   ├── mna_test.go
+│       │   ├── netlist.go
+│       │   ├── stamps.go
+│       │   ├── stamps_eval.go
+│       │   ├── stats.go
+│       │   └── wire_flow.go
 │       ├── motor.go
 │       ├── motor_6pin.go
 │       ├── motor_physics_test.go
@@ -74,11 +87,13 @@ Project_CU-SIM/
         ├── i18n.ts
         ├── main.ts
         ├── canvas/
+        │   ├── current_flow.ts
         │   ├── export_bounds.ts
         │   ├── history.ts
         │   ├── id_utils.ts
         │   ├── interaction.ts
         │   ├── interaction_helpers.ts
+        │   ├── palette_electronics.ts
         │   ├── palette_items.ts
         │   ├── pin_drag.ts
         │   ├── renderer.ts
@@ -91,6 +106,8 @@ Project_CU-SIM/
         │   ├── symbols_common.ts
         │   ├── symbols_devices.ts
         │   ├── symbols_din.ts
+        │   ├── symbols_elec_label.ts
+        │   ├── symbols_electronics.ts
         │   ├── symbols_iec.ts
         │   ├── symbols_limit.ts
         │   ├── symbols_new.ts
@@ -121,13 +138,17 @@ Project_CU-SIM/
         │   ├── new_tab_modal.ts
         │   ├── oscilloscope.ts
         │   ├── oscilloscope_draw.ts
+        │   ├── oscilloscope_metrics.ts
+        │   ├── oscilloscope_segment.ts
         │   ├── plc_placeholder.ts
         │   ├── properties.ts
+        │   ├── properties_electronics.ts
         │   ├── properties_fields.ts
         │   ├── properties_motor.ts
         │   ├── settings_modal.ts
         │   ├── sidebar.ts
         │   ├── slider_add_popup.ts
+        │   ├── slider_defs.ts
         │   ├── sliders.ts
         │   ├── tabbar.ts
         │   ├── toast.ts
@@ -235,9 +256,23 @@ Project_CU-SIM/
 
 ---
 
-## 4. Sonraki Aşamalar İçin Mimari Kararlar (FAZ 3 ve FAZ 6)
-- **FAZ 3 (Hibrit Çözücü + 1~ Motor + Kompanzasyon + Canlı Osiloskop):**
-  - Mevcut KCL / [topology.go](file:///c:/Users/Kurisu/Documents/Project_CU-SIM/backend/sim/topology.go) + [branch_current.go](file:///c:/Users/Kurisu/Documents/Project_CU-SIM/backend/sim/branch_current.go) çözücüsü elektromekanik modül için korunacaktır; yalnızca `electronics` alt ağları MNA matris çözücüsüne bağlanıp kuplaj düğümleri üzerinden haberleşecektir.
-  - 1 Fazlı Asenkron Motor (`motor_1ph`), kondansatörler, reaktif güç kompanzasyonu ve canlı osiloskop segmentlerinde gerçek zamanlı RMS/Frekans/`cos φ` ölçüm kutucukları eklenecektir.
-- **FAZ 6 (Eğitim & Arıza Bulma Modu):**
-  - Hocaların ders dokümanlarıyla uyumlu hazır deney föyleri (`konu.md` + `devre.json`), otomatik devre doğrulama kuralları ve **Arıza Bulma (Troubleshooting)** modu eklenecektir.
+## 4. FAZ 3.1 Tamamlanan Özellikler (Elektrik-Elektronik Modülü & Canlı Osiloskop)
+- **Saf Go MNA Çözücüsü (`backend/sim/mna/`):**
+  - Harici kütüphane olmadan kısmi pivotlu (partial pivoting) LU ayrıştırma (`matrix.go`) ve topoloji/anahtar/diyot iletim durumu değişmedikçe $G$/LU çarpan önbellekleme (`CacheHits` / `FactorCount`).
+  - Kondansatör ($C$) ve Bobin ($L$) için alt adımlı (`5µs–100µs`) Backward Euler eşdeğer modelleri (`stamps.go`), Diyot/LED ($V_f \approx 0.7\text{V} / 2.0\text{V}$) iletim-kesim iterasyonu ve KCL tabanlı işaretli kablo kol akımı çözücüsü (`wire_flow.go`).
+  - Devrede `gnd` düğümü olmadığında çökmeden kaynak negatif ucunu geçici 0V referansı kabul etme ve kullanıcıya nazik uyarı (`TickSnapshot.Warning`) iletme; mevcut `electromechanical` KCL çözücüsü ve Sanal Tesis tamamen korundu (`controller_mna.go`).
+- **Elektrik-Elektronik Modülü & Temel Palet (`palette_electronics.ts`, `symbols_electronics.ts`, `current_flow.ts`):**
+  - `Elektrik-Elektronik` sekmesinde tam çalışma alanı aktifleştirildi; `dc_source`, `ac_source`, `gnd`, `resistor`, `capacitor`, `inductor`, `diode`, `led`, `switch_spst`, `ammeter`, `voltmeter` ANSI/DIN/IEC uyumlu semboller, 2 pinli Falstad sürükleme, standart önekli ID'ler (`src_v1`, `gnd_1`, `res_r1`, `cap_c1`, `ind_l1`, `dio_d1`, `led_1`, `sw_s1`, `meas_v1`, `meas_a1`) ve canlı sürgüler eklendi.
+  - LED ileri akımıyla orantılı parlaklık halosu, simülasyonda tıklanabilir SPST anahtar ve `CurrentFlowAnimator` ile gerçek kol akımı yönü/hızında (AC devrelerde frekansa bağlı ileri-geri salınımlı) `accentColor` akım noktaları eklendi.
+- **Probsuz Çok Segmentli Canlı Osiloskop (`oscilloscope.ts`, `oscilloscope_draw.ts`, `oscilloscope_metrics.ts`, `app_scope.go`):**
+  - Yalnızca osiloskop açıkken ve durdurulmamış hedefler için Go alt adımlarından toplanan `V(t)` / `I(t)` örnekleri `SetScopeWatch` üzerinden 60 FPS `sim:tick` paketine tamponlandı.
+  - Her segmentte aç/kapa (`V` / `I`) toggle butonları, canlı **`Vrms`**, **`Vpp`**, **`Irms`** ve **`Frekans (Hz / DC)`** ölçüm değerleri, `+ Yakınlaştır` / `- Uzaklaştır` (`0.2ms–500ms/div`) ve `⏸ Durdur / ▶ Devam Et` kontrolleri eklendi.
+
+---
+
+## 5. Sonraki Aşamalar ve Gelecek Vizyon Kararları
+- **FAZ 3.2 (1~ Motor, Kompanzasyon & Hibrit Kuplaj):**
+  - 1 Fazlı Asenkron Motor (`motor_1ph`), güç faktörü düzeltme kondansatörleri, reaktif güç kompanzasyonu ve `electromechanical` ile `electronics` alt ağlarının kuplaj düğümleri üzerinden hibrit haberleşmesi.
+- **FAZ 4+ (Gerçek PLC Köprüsü):** Go backend üzerinden Modbus TCP / Siemens S7 haberleşmesi ile laboratuvardaki gerçek PLC'lerin CU-ECAD Sanal Tesislerini sürebilmesi.
+- **FAZ 5/6 (Otomatik 2D Pano Yerleşimi & BOM):** Tuvaldeki devreden tek tıkla DIN rayı üzerine otomatik pano yerleşimi ve dışa aktarılabilir Malzeme Listesi (BOM) üretimi.
+- **FAZ 6 (Kilitlenmeyen Eğitim Modu & Eksik Eleman):** Dersleri kilitlemeyen serbest müfredat ağacı + tamamlanma rozetleri + *"Serbest İnceleme"*, *"Eksik Elemanı Yerine Koy"* ve *"Arıza Bulma"* alt modları. (`konu.md` + `devre.json` harici ders dokümanları ile).

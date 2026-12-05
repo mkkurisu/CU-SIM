@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mkkurisu/cu-sim/backend/models"
+	"github.com/mkkurisu/cu-sim/backend/sim/mna"
 )
 
 const (
@@ -28,8 +29,13 @@ type Controller struct {
 	inputs             map[string]bool
 	prevScenarioLimits map[string]bool
 	electro            *ElectroState
+	mna                *mna.Engine
 	scenario           *ScenarioEngine
 	lastStep           ElectroStepResult
+	lastMNA            mna.StepResult
+	scopeEnabled       bool
+	scopeWatch         map[string]bool
+	scopeBuf           map[string][]models.ScopeSample
 	emitter            Emitter
 	lastEmit           time.Time
 	stopCh             chan struct{}
@@ -44,7 +50,10 @@ func NewController(emitter Emitter) *Controller {
 		inputs:             make(map[string]bool),
 		prevScenarioLimits: make(map[string]bool),
 		electro:            NewElectroState(),
+		mna:                mna.NewEngine(),
 		scenario:           NewScenarioEngine(),
+		scopeWatch:         make(map[string]bool),
+		scopeBuf:           make(map[string][]models.ScopeSample),
 		emitter:            emitter,
 	}
 }
@@ -76,6 +85,9 @@ func (c *Controller) SetProject(p models.Project) models.TickSnapshot {
 	c.project = p
 	pruneMissingBoolMaps(p, c.inputs, c.prevScenarioLimits)
 	c.electro.PruneMissing(p)
+	if c.isElectronicsLocked() {
+		c.mna.PruneMissing(p)
+	}
 	c.analyzeLocked(0)
 	hasFault := c.hasFaultLocked()
 	if !hasFault && c.status == models.SimError {
@@ -221,7 +233,7 @@ func (c *Controller) Step() models.TickSnapshot {
 	if c.hasFaultLocked() {
 		c.status = models.SimError
 	}
-	snap := c.snapshotLocked()
+	snap := c.snapshotWithScopeLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
 	return snap
@@ -237,6 +249,8 @@ func (c *Controller) Reset() models.TickSnapshot {
 	c.inputs = make(map[string]bool)
 	c.prevScenarioLimits = make(map[string]bool)
 	c.electro.Reset()
+	c.mna.Reset()
+	c.scopeBuf = make(map[string][]models.ScopeSample)
 	c.scenario.ResetState()
 	c.analyzeLocked(0)
 	snap := c.snapshotLocked()

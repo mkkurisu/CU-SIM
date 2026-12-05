@@ -24,6 +24,13 @@ type ShortCircuitInfo struct {
 	WireIDs []string `json:"wireIds"`
 }
 
+// ScopeSample stores a single time-series voltage/current sample for live oscilloscope plotting.
+type ScopeSample struct {
+	T float64 `json:"t"`
+	V float64 `json:"v"`
+	I float64 `json:"i"`
+}
+
 // TickSnapshot is emitted to the frontend at a throttled rate for 60 FPS rendering.
 type TickSnapshot struct {
 	TabID               string                     `json:"tabId,omitempty"`
@@ -31,6 +38,7 @@ type TickSnapshot struct {
 	Tick                uint64                     `json:"tick"`
 	SimTime             float64                    `json:"simTime"`
 	Speed               float64                    `json:"speed"`
+	Warning             string                     `json:"warning,omitempty"`
 	PinStates           map[string]PinRuntimeState `json:"pinStates"`
 	WireTypes           map[string]string          `json:"wireTypes"`
 	WireNodeIDs         map[string]string          `json:"wireNodeIds"`
@@ -48,8 +56,16 @@ type TickSnapshot struct {
 	ActiveCompPaths     map[string][]int           `json:"activeCompPaths"`
 	WireCurrents        map[string]float64         `json:"wireCurrents"`
 	WireVoltages        map[string]float64         `json:"wireVoltages"`
+	WireCurrentsRms     map[string]float64         `json:"wireCurrentsRms,omitempty"`
+	WireVoltagesRms     map[string]float64         `json:"wireVoltagesRms,omitempty"`
+	ComponentVoltages   map[string]float64         `json:"componentVoltages,omitempty"`
+	ComponentCurrents   map[string]float64         `json:"componentCurrents,omitempty"`
+	CompCurrentsRms     map[string]float64         `json:"compCurrentsRms,omitempty"`
+	LedBrightness       map[string]float64         `json:"ledBrightness,omitempty"`
+	AcFrequency         float64                    `json:"acFrequency,omitempty"`
 	MeterValues         map[string]float64         `json:"meterValues"`
 	SwitchPositions     map[string]int             `json:"switchPositions"`
+	ScopeSamples        map[string][]ScopeSample   `json:"scopeSamples,omitempty"`
 	ShortCircuit        *ShortCircuitInfo          `json:"shortCircuit"`
 	Scenario            *ScenarioSnapshot          `json:"scenario,omitempty"`
 }

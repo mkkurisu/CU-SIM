@@ -43,7 +43,7 @@ func pinExitSpec(compType string, pinCount, pinIdx int) (axis byte, sign float64
 	switch compType {
 	case "src_l1", "src_l2", "src_l3", "src_n":
 		return 'x', 1, 8, true
-	case "ground_pe":
+	case "ground_pe", "gnd":
 		return 'y', -1, 2, true
 	case "src_3ph":
 		return 'y', 1, 20, true
@@ -85,14 +85,16 @@ func pinExitSpec(compType string, pinCount, pinIdx int) (axis byte, sign float64
 		switch compType {
 		case "contactor_coil", "timer_coil", "timer_tof_coil":
 			edge = 21
-		case "ammeter", "voltmeter", "resistor":
+		case "ammeter", "voltmeter", "resistor", "inductor":
 			edge = 20
-		case "fuse":
+		case "fuse", "dc_source", "ac_source":
 			edge = 18
 		case "signal_lamp":
 			edge = 16
-		case "push_button", "push_button_nc", "emergency_stop", "buzzer":
+		case "push_button", "push_button_nc", "emergency_stop", "buzzer", "switch_spst":
 			edge = 14
+		case "capacitor":
+			edge = 5
 		}
 		sign = 1
 		if pinIdx == 0 {

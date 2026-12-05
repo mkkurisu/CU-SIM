@@ -4,6 +4,7 @@ import { extractDisplayTag } from './id_utils';
 import { drawAnsiSymbol } from './symbols_ansi';
 import type { ExtraDrawState } from './symbols_common';
 import { drawDinSymbol } from './symbols_din';
+import { drawElectronicsSubLabel, formatAmpShort, formatVoltShort } from './symbols_elec_label';
 import { drawIecSymbol } from './symbols_iec';
 
 export { PALETTE_ITEMS } from './palette_items';
@@ -143,7 +144,7 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
   } else if (comp.type === 'ammeter' || comp.type === 'voltmeter') {
     if (vertical) { dx = 26; dy = -4; align = 'left'; }
     else { dy = -26; }
-  } else if (comp.type === 'ground_pe') {
+  } else if (comp.type === 'ground_pe' || comp.type === 'gnd') {
     dy = rot === 180 ? -28 : 24;
   } else if (vertical) {
     dx = 22;
@@ -208,12 +209,14 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     ctx.fillText(String(comp.props?.mode || '0-1'), valX, valY);
   } else if (comp.type === 'ammeter') {
     const val = opts.extra.simActive ? (opts.extra.meterValue ?? 0) : 0;
-    ctx.fillStyle = opts.extra.simActive && val > 0 ? '#38bdf8' : subCol;
-    ctx.fillText(`${val.toFixed(3)} A`, valX, valY);
+    ctx.fillStyle = opts.extra.simActive && Math.abs(val) > 1e-6 ? '#38bdf8' : subCol;
+    ctx.fillText(formatAmpShort(val), valX, valY);
   } else if (comp.type === 'voltmeter') {
     const val = opts.extra.simActive ? (opts.extra.meterValue ?? 0) : 0;
-    ctx.fillStyle = opts.extra.simActive && val > 0 ? '#f59e0b' : subCol;
-    ctx.fillText(`${val.toFixed(2)} V`, valX, valY);
+    ctx.fillStyle = opts.extra.simActive && Math.abs(val) > 1e-6 ? '#f59e0b' : subCol;
+    ctx.fillText(formatVoltShort(val), valX, valY);
+  } else if (drawElectronicsSubLabel(ctx, comp, opts.extra, valX, valY, subCol)) {
+    // rendered by drawElectronicsSubLabel
   } else if (comp.type === 'thermal_relay') {
     const amp = numProp(comp, 'nominalCurrent', 4.8);
     const tc = String(comp.props?.tripClass || '10A');

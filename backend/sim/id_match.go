@@ -11,7 +11,8 @@ import (
 var knownIDPrefixes = map[string]bool{
 	"coil": true, "tmr": true, "cont": true, "but": true, "prot": true,
 	"eng": true, "meas": true, "src": true, "act": true, "pas": true,
-	"txt": true, "cmp": true,
+	"res": true, "cap": true, "ind": true, "dio": true, "led": true,
+	"sw": true, "gnd": true, "txt": true, "cmp": true,
 }
 
 // ExtractIDPrefix returns the standardized English category prefix for a component ID or type.
@@ -37,12 +38,24 @@ func ExtractIDPrefix(id, compType string) string {
 		return "eng"
 	case "ammeter", "voltmeter":
 		return "meas"
-	case "src_l1", "src_l2", "src_l3", "src_n", "src_3ph", "ground_pe":
+	case "src_l1", "src_l2", "src_l3", "src_n", "src_3ph", "ground_pe", "dc_source", "ac_source":
 		return "src"
+	case "gnd":
+		return "gnd"
 	case "signal_lamp", "buzzer":
 		return "act"
 	case "resistor":
-		return "pas"
+		return "res"
+	case "capacitor":
+		return "cap"
+	case "inductor":
+		return "ind"
+	case "diode":
+		return "dio"
+	case "led":
+		return "led"
+	case "switch_spst":
+		return "sw"
 	case "text_note":
 		return "txt"
 	default:
