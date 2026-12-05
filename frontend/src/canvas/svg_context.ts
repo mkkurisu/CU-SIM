@@ -153,19 +153,37 @@ export class SvgRecordingContext {
   fill(): void { this.emitPath(true); }
 
   fillText(text: string, x: number, y: number): void {
-    if (!text) return;
-    const p = this.pt(x, y);
-    const rotDeg = (Math.atan2(this.st.mat[1], this.st.mat[0]) * 180) / Math.PI;
+    const str = String(text ?? '');
+    if (!str.length) return;
     const { weight, size, family } = parseFont(this.st.font);
     const sScale = Math.hypot(this.st.mat[0], this.st.mat[1]);
-    const anchor = this.st.textAlign === 'center' ? 'middle' : this.st.textAlign === 'right' || this.st.textAlign === 'end' ? 'end' : 'start';
-    const base = this.st.textBaseline === 'middle' ? 'central' : this.st.textBaseline === 'top' || this.st.textBaseline === 'hanging' ? 'hanging' : 'alphabetic';
+    const fs = size * sScale;
+    const baseOff =
+      this.st.textBaseline === 'middle'
+        ? 0.35 * size
+        : this.st.textBaseline === 'top' || this.st.textBaseline === 'hanging'
+        ? 0.82 * size
+        : this.st.textBaseline === 'bottom' || this.st.textBaseline === 'ideographic'
+        ? -0.15 * size
+        : 0;
+    const p = this.pt(x, y + baseOff);
+    const rotDeg = (Math.atan2(this.st.mat[1], this.st.mat[0]) * 180) / Math.PI;
+    const anchor =
+      this.st.textAlign === 'center'
+        ? 'middle'
+        : this.st.textAlign === 'right' || this.st.textAlign === 'end'
+        ? 'end'
+        : 'start';
     const { color, opacity } = parseCssColor(this.st.fillStyle, this.st.globalAlpha);
     const tf = Math.abs(rotDeg) > 0.05 ? ` transform="rotate(${fmt(rotDeg)} ${fmt(p.x)} ${fmt(p.y)})"` : '';
     const op = opacity < 0.999 ? ` fill-opacity="${fmt(opacity)}"` : '';
     this.els.push(
-      `<text x="${fmt(p.x)}" y="${fmt(p.y)}" fill="${color}"${op} font-family="${escXml(family)}" font-size="${fmt(size * sScale)}px" font-weight="${weight}" text-anchor="${anchor}" dominant-baseline="${base}"${tf}>${escXml(text)}</text>`
+      `<text x="${fmt(p.x)}" y="${fmt(p.y)}" fill="${color}"${op} stroke="none" font-family="${escXml(family)}" font-size="${fmt(fs)}" font-weight="${weight}" text-anchor="${anchor}" xml:space="preserve"${tf}>${escXml(str)}</text>`
     );
+  }
+
+  strokeText(text: string, x: number, y: number): void {
+    this.fillText(text, x, y);
   }
 
   toSvgString(): string {
@@ -254,8 +272,15 @@ function escXml(s: string): string {
 
 function parseFont(font: string): { weight: string; size: number; family: string } {
   const m = /(?:(bold|normal|[1-9]00)\s+)?([\d.]+)px\s+(.+)/i.exec(font.trim());
-  if (!m) return { weight: '600', size: 12, family: 'Segoe UI, sans-serif' };
-  return { weight: m[1] || 'normal', size: parseFloat(m[2]) || 12, family: m[3].replace(/"/g, '') };
+  if (!m) return { weight: '600', size: 12, family: "'Segoe UI', Arial, sans-serif" };
+  const fam = m[3]
+    .split(',')
+    .map((part) => {
+      const t = part.trim().replace(/^["']|["']$/g, '');
+      return /\s/.test(t) ? `'${t}'` : t;
+    })
+    .join(', ');
+  return { weight: m[1] || 'normal', size: parseFloat(m[2]) || 12, family: fam };
 }
 
 function parseCssColor(raw: string, alphaMult: number): { color: string; opacity: number } {

@@ -22,11 +22,25 @@ export class TabBar {
   private activeId = 'start';
   private items: TabBarItem[] = [];
   private lastRenderKey = '';
+  private lastScrolledActiveId = '';
 
   constructor(container: HTMLElement, lang: Language, actions: TabBarActions) {
     this.container = container;
     this.lang = lang;
     this.actions = actions;
+    this.container.addEventListener(
+      'wheel',
+      (e: WheelEvent) => {
+        const strip = this.container.querySelector('.tabbar-strip') as HTMLElement | null;
+        if (!strip) return;
+        const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+        if (delta !== 0) {
+          e.preventDefault();
+          strip.scrollLeft += delta;
+        }
+      },
+      { passive: false }
+    );
     this.render();
   }
 
@@ -43,6 +57,11 @@ export class TabBar {
   }
 
   private render(): void {
+    const prevStrip = this.container.querySelector('.tabbar-strip') as HTMLElement | null;
+    const prevScrollLeft = prevStrip ? prevStrip.scrollLeft : 0;
+    const activeChanged = this.lastScrolledActiveId !== this.activeId;
+    this.lastScrolledActiveId = this.activeId;
+
     const l = t(this.lang);
     const showAdd = this.activeId !== 'start' && this.items.length > 0;
     this.container.innerHTML = `
@@ -90,6 +109,19 @@ export class TabBar {
       e.stopPropagation();
       openNewTabModal((mod) => this.actions.onNewModule(mod));
     });
+
+    const nextStrip = this.container.querySelector('.tabbar-strip') as HTMLElement | null;
+    if (nextStrip) {
+      nextStrip.scrollLeft = prevScrollLeft;
+      if (activeChanged) {
+        const activeEl = nextStrip.querySelector('.tab-item.active') as HTMLElement | null;
+        if (activeEl) {
+          requestAnimationFrame(() => {
+            activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+          });
+        }
+      }
+    }
   }
 }
 

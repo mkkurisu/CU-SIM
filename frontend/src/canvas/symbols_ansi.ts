@@ -1,4 +1,5 @@
 import type { Component } from '../types/circuit';
+import { extractDisplayTag } from './id_utils';
 import {
   drawCommonElement,
   drawThreePoleTie,
@@ -13,13 +14,15 @@ export function drawAnsiSymbol(
 ): void {
   if (drawCommonElement(ctx, comp, 'ANSI', extra)) return;
   const active = extra.active;
+  const hl = extra.leadHalfLen ?? 40;
+  const tag = extractDisplayTag(comp);
 
   switch (comp.type) {
     case 'push_button':
-      drawAnsiNOButton(ctx, active);
+      drawAnsiNOButton(ctx, active, hl);
       break;
     case 'push_button_nc':
-      drawAnsiNCButton(ctx, active);
+      drawAnsiNCButton(ctx, active, hl);
       break;
     case 'jog_4pin':
       drawAnsiJog4(ctx, active);
@@ -28,10 +31,10 @@ export function drawAnsiSymbol(
       drawAnsiJog3(ctx, active);
       break;
     case 'contact_no':
-      drawAnsiContactNO(ctx, active);
+      drawAnsiContactNO(ctx, active, hl);
       break;
     case 'contact_nc':
-      drawAnsiContactNC(ctx, active);
+      drawAnsiContactNC(ctx, active, hl);
       break;
     case 'contact_3no':
       drawThreePoles(ctx, () => drawAnsiContactNO(ctx, active));
@@ -40,16 +43,16 @@ export function drawAnsiSymbol(
       drawThreePoles(ctx, () => drawAnsiContactNC(ctx, active));
       break;
     case 'contactor_coil':
-      drawAnsiCoil(ctx, comp.label, comp.rotation, active, null, 0, extra.isLight);
+      drawAnsiCoil(ctx, tag, comp.rotation, active, null, 0, extra.isLight, hl);
       break;
     case 'timer_coil':
-      drawAnsiCoil(ctx, comp.label, comp.rotation, active, 'TON', extra.timerRatio, extra.isLight);
+      drawAnsiCoil(ctx, tag, comp.rotation, active, 'TON', extra.timerRatio, extra.isLight, hl);
       break;
     case 'timer_tof_coil':
-      drawAnsiCoil(ctx, comp.label, comp.rotation, active, 'TOF', extra.timerRatio, extra.isLight);
+      drawAnsiCoil(ctx, tag, comp.rotation, active, 'TOF', extra.timerRatio, extra.isLight, hl);
       break;
     case 'resistor':
-      drawAnsiResistor(ctx);
+      drawAnsiResistor(ctx, hl);
       break;
     default:
       ctx.fillRect(-24, -18, 48, 36);
@@ -68,8 +71,8 @@ function drawThreePoles(ctx: CanvasRenderingContext2D, drawOne: () => void): voi
 }
 
 // Vertical plunger only (top T horizontal bar removed per Faz 2 Final spec).
-function drawAnsiNOButton(ctx: CanvasRenderingContext2D, pressed: boolean): void {
-  drawLeads(ctx, 14);
+function drawAnsiNOButton(ctx: CanvasRenderingContext2D, pressed: boolean, halfLen = 40): void {
+  drawLeads(ctx, 14, halfLen);
   drawTerminalDot(ctx, -14, 0);
   drawTerminalDot(ctx, 14, 0);
   const barY = pressed ? -2 : -11;
@@ -84,8 +87,8 @@ function drawAnsiNOButton(ctx: CanvasRenderingContext2D, pressed: boolean): void
   ctx.restore();
 }
 
-function drawAnsiNCButton(ctx: CanvasRenderingContext2D, pressed: boolean): void {
-  drawLeads(ctx, 14);
+function drawAnsiNCButton(ctx: CanvasRenderingContext2D, pressed: boolean, halfLen = 40): void {
+  drawLeads(ctx, 14, halfLen);
   drawTerminalDot(ctx, -14, 0);
   drawTerminalDot(ctx, 14, 0);
   const barY = pressed ? 12 : 2.5;
@@ -160,8 +163,8 @@ function drawAnsiJog3(ctx: CanvasRenderingContext2D, pressed: boolean): void {
   ctx.restore();
 }
 
-function drawAnsiContactNO(ctx: CanvasRenderingContext2D, closed: boolean): void {
-  drawLeads(ctx, 10);
+function drawAnsiContactNO(ctx: CanvasRenderingContext2D, closed: boolean, halfLen = 40): void {
+  drawLeads(ctx, 10, halfLen);
   ctx.save();
   if (closed) ctx.strokeStyle = '#22c55e';
   ctx.beginPath();
@@ -177,8 +180,8 @@ function drawAnsiContactNO(ctx: CanvasRenderingContext2D, closed: boolean): void
   ctx.restore();
 }
 
-function drawAnsiContactNC(ctx: CanvasRenderingContext2D, opened: boolean): void {
-  drawLeads(ctx, 10);
+function drawAnsiContactNC(ctx: CanvasRenderingContext2D, opened: boolean, halfLen = 40): void {
+  drawLeads(ctx, 10, halfLen);
   ctx.save();
   if (opened) ctx.strokeStyle = '#f59e0b';
   ctx.beginPath();
@@ -201,9 +204,10 @@ function drawAnsiCoil(
   energized: boolean,
   timerKind: 'TON' | 'TOF' | null,
   timerRatio: number,
-  isLight: boolean
+  isLight: boolean,
+  halfLen = 40
 ): void {
-  drawLeads(ctx, 19);
+  drawLeads(ctx, 19, halfLen);
   ctx.save();
   if (energized) {
     ctx.fillStyle = isLight ? '#bbf7d0' : '#14532d';
@@ -232,25 +236,25 @@ function drawAnsiCoil(
   drawUprightText(ctx, label, 0, 0, rotationDeg, '700 12px "Segoe UI", sans-serif', textCol);
 }
 
-function drawAnsiResistor(ctx: CanvasRenderingContext2D): void {
+function drawAnsiResistor(ctx: CanvasRenderingContext2D, halfLen = 40): void {
   ctx.beginPath();
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(-halfLen, 0);
   ctx.lineTo(-20, 0);
   ctx.lineTo(-15, -8);
   ctx.lineTo(-5, 8);
   ctx.lineTo(5, -8);
   ctx.lineTo(15, 8);
   ctx.lineTo(20, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(halfLen, 0);
   ctx.stroke();
 }
 
-function drawLeads(ctx: CanvasRenderingContext2D, gap: number): void {
+function drawLeads(ctx: CanvasRenderingContext2D, gap: number, halfLen = 40): void {
   ctx.beginPath();
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(-halfLen, 0);
   ctx.lineTo(-gap, 0);
   ctx.moveTo(gap, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(halfLen, 0);
   ctx.stroke();
 }
 

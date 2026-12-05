@@ -1,6 +1,6 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2.4r1 TAMAMLANDI (FAZ 3'E HAZIR) — Elektromanyetik Fren (`hasBrake`), Yükle Ters Orantılı Yavaşlama, Frekans–Hız Ölçeklemesi, Sanal Tesis Motor Hızı/Duraklatma/Kalıcı Limit Senkronizasyonu ve Mekanik Kaza/Taşma Güvenlik Korumaları TAMAMLANDI  
+**Güncel Durum:** FAZ 2.4r2 TAMAMLANDI (FAZ 3'E HAZIR) — Sekme Yatay Kaydırma, Sekmeye Özel Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), `.cuecad` Sadeleştirme, Modül "Çok Yakında" Ekranları, SVG `<text>` & Temiz Dışa Aktarma, Kablo Atlama Yayı (`r ≈ 5px`), Eleman İçi Akım Noktaları, 2 Pinli Falstad Pin Sürükleme, Canlı Düzenleme, Global Pano, İngilizce Önekli ID Sistemi ve Asansör/Garaj Kapısı Mekanik Sıkışma (%300) Fiziği TAMAMLANDI  
 **Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (Hibrit MNA Çözücü), 1 Fazlı Motor, Kondansatör / Kompanzasyon ve Canlı Sanal Osiloskop Dalga Formları
 
 ---
@@ -45,7 +45,9 @@ Project_CU-SIM/
 │       ├── electromech_test.go
 │       ├── faz23_fix_test.go
 │       ├── faz23_test.go
+│       ├── faz24r2_test.go
 │       ├── helpers.go
+│       ├── id_match.go
 │       ├── meters.go
 │       ├── motor.go
 │       ├── motor_6pin.go
@@ -72,8 +74,11 @@ Project_CU-SIM/
         ├── main.ts
         ├── canvas/
         │   ├── export_bounds.ts
+        │   ├── history.ts
+        │   ├── id_utils.ts
         │   ├── interaction.ts
         │   ├── palette_items.ts
+        │   ├── pin_drag.ts
         │   ├── renderer.ts
         │   ├── renderer_effects.ts
         │   ├── state.ts
@@ -88,7 +93,8 @@ Project_CU-SIM/
         │   ├── symbols_limit.ts
         │   ├── symbols_new.ts
         │   ├── viewport.ts
-        │   └── wire_geometry.ts
+        │   ├── wire_geometry.ts
+        │   └── wire_jumps.ts
         ├── config/
         │   └── app_info.ts
         ├── data/
@@ -96,6 +102,7 @@ Project_CU-SIM/
         ├── services/
         │   ├── api.ts
         │   ├── audio.ts
+        │   ├── clipboard.ts
         │   ├── favorites_store.ts
         │   └── settings_store.ts
         ├── styles/
@@ -129,6 +136,7 @@ Project_CU-SIM/
         │   └── virtual_plant_ui.ts
         └── workspace/
             ├── tab_session.ts
+            ├── workspace_menus.ts
             └── workspace_mount.ts
 ```
 
@@ -227,6 +235,12 @@ Project_CU-SIM/
   - 3 ve 6 uçlu motorlara varsayılan açık (`true`) **Elektromanyetik Fren (Balata)** (`hasBrake`) eklendi (`~0.15s` hızlı duruş); fren kapalıyken atalet yavaşlaması `loadRatio` ile doğru orantılı sürtünmeyle hızlanır; bağlı faz kaynağının frekansı (`freqHz`) ile hedef hız `100 * (freqHz / 50)` olarak ölçeklenir.
   - Sanal Tesis motor dönüşleri ve hareketleri `virtualSpeed` ile senkronize edildi, `Duraklat` durumunda animasyonlar donduruldu ve `Kalıcı (Latching)` sınır anahtarlarının yükselen kenarda kilitli kalması sağlandı.
   - Tüm tesislerde güvenlik payı ve hata ile durdurma (`SimError` + kırmızı toast + tesis uyarı şeridi) eklendi: Asansör mekanik çarpma, Konveyör banttan düşme + opsiyonel `MO2`/`LS3` Pres İstasyonu ezilme koruması, Garaj Kapısı `<= %2` engel kilidi + mekanik zorlama koruması, Hidrofor `>= %15` gerçek alt şamandıra mantığı + taşma koruması + opsiyonel `MO3` tahliye pompası modu.
+- **FAZ 2.4r2 — CAD Etkileşimleri, Canlı Düzenleme, Önekli ID Sistemi ve Sıkışma Fiziği:**
+  - **Sekme Yatay Kaydırma, Undo/Redo, `.cuecad` ve Modül Ekranları (`tabbar.ts`, `menubar.ts`, `history.ts`, `plc_placeholder.ts`, `app_files.go`):** 11+ sekmede yatay kaydırma + fare tekerleği kaydırma + yeni sekmeye otomatik odaklanma eklendi; her sekmede son 40 işlem izole Undo/Redo (`Ctrl+Z`/`Ctrl+Y`) ile `Kablo (W)` ve `Başlat` ortasına `↶ Geri Al` / `↷ İleri Al` ikon butonları eklendi; `Aç` diyalogu yalnızca `.cuecad` / `.json` olarak sadeleştirildi; `Elektrik-Elektronik`, `Sanal PLC`, `Hibrit Proje` ve `Eğitim & Müfredat` modüllerine faz bazlı "Çok Yakında" ekranı eklendi.
+  - **Temiz Dışa Aktarma, Kablo Atlama Yayı & Eleman İçi Akım (`svg_context.ts`, `wire_jumps.ts`, `renderer.ts`, `renderer_effects.ts`, `helpers.go`):** `.svg/.png/.jpg/.pdf` dışa aktarmalarında pin noktaları gizlendi ve SVG `<text>` konum/font/baseline dönüşümü düzeltildi; düğümsüz kablo-kablo ve kablo-pin bacağı kesişimlerine `r = 5px` yarım daire atlama köprüleri eklendi; akım noktaları `activeCompPaths` üzerinden enerjili eleman gövdeleri/bacakları içinde de kesintisiz `accentColor` renginde akacak ve pin noktaları nötr gümüş-gri (`#94a3b8`) çizilecek şekilde ayrıştırıldı.
+  - **2 Pinli Falstad Pin Sürükleme & Metin Düzeltmeleri (`pin_drag.ts`, `interaction.ts`, `symbols*.ts`, `context_menu.ts`):** 2 pinli elemanların pininden tutularak eksen boyunca orantılı uzatma/kısaltma ve dik eksende karşı pin sabitken grid yapışmalı döndürme eklendi; `text_note` metni artık gerçekten döner ve sağ tık menüsü yalnızca `Düzenle`, `Kopyala`, `Döndür`, `Sil` gösterir.
+  - **Canlı Düzenleme, Global Pano & İngilizce Önekli ID (`id_utils.ts`, `clipboard.ts`, `id_match.go`, `controller.go`):** Simülasyon `Running` durumundayken tüm düzenleme kilitleri kaldırıldı ve mevcut motor hızları/termik ısıları korunarak Go backend'e canlı senkronizasyon sağlandı; global pano `domain` bilgisiyle sekmeler arası kalıcı yapıldı; iç ID'ler `coil_k1`, `cont_k1_1`, `tmr_t1`, `prot_fr1`, `eng_mo1` formatına taşındı ve kopyalama artışı yalnızca aynı öneke sahip elemanlara bakacak şekilde düzeltildi.
+  - **Asansör & Garaj Kapısı Mekanik Sıkışma Rampası (`scenarios.go`, `scenarios_physics.go`, `motor.go`, `protection.go`):** Fiziksel sınırda (`%0`/`%100`) zorlanan motor `~2.75s` içinde kayıtlı `loadRatio` ayarını bozmadan efektif yükü `%100 → %300` bandında tırmandırır; uygun termik/sigorta devreyi açarak korur, koruma yoksa `%300` sınırında `SimError` verir (`"HATA: Mekanik sıkışma — Aşırı yük (%300) nedeniyle motor hasar gördü!"`).
 
 ---
 

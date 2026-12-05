@@ -22,7 +22,6 @@ func (a *App) SaveProject(tabID string, p models.Project, currentPath string, sa
 			DefaultFilename: defaultName,
 			Filters: []runtime.FileFilter{
 				{DisplayName: "CU-ECAD Devre Dosyası (*.cuecad)", Pattern: "*.cuecad"},
-				{DisplayName: "CU-SIM Devre Dosyası (*.cusim)", Pattern: "*.cusim"},
 				{DisplayName: "JSON Devre Dosyası (*.json)", Pattern: "*.json"},
 			},
 		})
@@ -31,7 +30,7 @@ func (a *App) SaveProject(tabID string, p models.Project, currentPath string, sa
 		}
 		path = chosen
 		low := strings.ToLower(path)
-		if !strings.HasSuffix(low, ".cuecad") && !strings.HasSuffix(low, ".cusim") && !strings.HasSuffix(low, ".json") {
+		if !strings.HasSuffix(low, ".cuecad") && !strings.HasSuffix(low, ".json") {
 			path += ".cuecad"
 		}
 	}
@@ -46,12 +45,12 @@ func (a *App) SaveProject(tabID string, p models.Project, currentPath string, sa
 	return path, nil
 }
 
-// LoadProject opens a native file dialog and loads a .cuecad, .cusim, or .json project.
+// LoadProject opens a native file dialog and loads a .cuecad or .json project.
 func (a *App) LoadProject() (*LoadedProject, error) {
 	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
 		Title: "Proje Aç",
 		Filters: []runtime.FileFilter{
-			{DisplayName: "CU-ECAD / CU-SIM Devre Dosyası (*.cuecad, *.cusim, *.json)", Pattern: "*.cuecad;*.cusim;*.json"},
+			{DisplayName: "CU-ECAD Devre Dosyası (*.cuecad, *.json)", Pattern: "*.cuecad;*.json"},
 		},
 	})
 	if err != nil || path == "" {

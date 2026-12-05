@@ -280,6 +280,7 @@ export namespace models {
 	    faultActive: boolean;
 	    faultKind: string;
 	    faultMessage: string;
+	    jamLoadRatio: number;
 	    activeSensors: Record<string, boolean>;
 	    triggeredLabels: Record<string, boolean>;
 	
@@ -311,6 +312,7 @@ export namespace models {
 	        this.faultActive = source["faultActive"];
 	        this.faultKind = source["faultKind"];
 	        this.faultMessage = source["faultMessage"];
+	        this.jamLoadRatio = source["jamLoadRatio"];
 	        this.activeSensors = source["activeSensors"];
 	        this.triggeredLabels = source["triggeredLabels"];
 	    }
@@ -349,6 +351,7 @@ export namespace models {
 	    thermalHeat: Record<string, number>;
 	    trippedDevices: Record<string, boolean>;
 	    activeWires: Record<string, number>;
+	    activeCompPaths: Record<string, Array<number>>;
 	    wireCurrents: Record<string, number>;
 	    wireVoltages: Record<string, number>;
 	    meterValues: Record<string, number>;
@@ -379,6 +382,7 @@ export namespace models {
 	        this.thermalHeat = source["thermalHeat"];
 	        this.trippedDevices = source["trippedDevices"];
 	        this.activeWires = source["activeWires"];
+	        this.activeCompPaths = source["activeCompPaths"];
 	        this.wireCurrents = source["wireCurrents"];
 	        this.wireVoltages = source["wireVoltages"];
 	        this.meterValues = source["meterValues"];

@@ -40,7 +40,7 @@ type Component struct {
 	Label    string         `json:"label"`
 	X        float64        `json:"x"`
 	Y        float64        `json:"y"`
-	Rotation int            `json:"rotation"`
+	Rotation float64        `json:"rotation"`
 	Props    map[string]any `json:"props"`
 	Pins     []Pin          `json:"pins"`
 }

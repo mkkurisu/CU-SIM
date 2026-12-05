@@ -28,15 +28,16 @@ func advanceTimerEntries(
 		if c.Type == "timer_tof_coil" {
 			kind = "TOF"
 		}
-		seen[c.Label] = true
-		entry := timers[c.Label]
+		tag := componentMatchTag(c)
+		seen[tag] = true
+		entry := timers[tag]
 		if entry == nil || entry.Kind != kind {
 			entry = &TimerEntry{Kind: kind}
-			timers[c.Label] = entry
+			timers[tag] = entry
 		}
 
 		delay := getDelaySeconds(c)
-		powered := poweredMap[c.Label]
+		powered := poweredMap[tag]
 		entry.Powered = powered
 		prevActive := entry.Active
 
@@ -88,7 +89,7 @@ func poweredTimerMap(p models.Project, topo TopologyResult) map[string]bool {
 	nextTimers := make(map[string]bool)
 	for _, c := range p.Components {
 		if (c.Type == "timer_coil" || c.Type == "timer_tof_coil") && isTwoPinPowered(topo.PinNetTags[c.ID]) {
-			nextTimers[c.Label] = true
+			nextTimers[componentMatchTag(c)] = true
 		}
 	}
 	return nextTimers
@@ -98,7 +99,7 @@ func buildTimerProgress(p models.Project, timers map[string]*TimerEntry) map[str
 	progress := make(map[string]float64)
 	for _, c := range p.Components {
 		if c.Type == "timer_coil" || c.Type == "timer_tof_coil" {
-			if t := timers[c.Label]; t != nil {
+			if t := timers[componentMatchTag(c)]; t != nil {
 				progress[c.ID] = t.Elapsed
 			}
 		}

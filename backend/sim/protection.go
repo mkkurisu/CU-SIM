@@ -40,7 +40,7 @@ func (ps *ProtectionState) ResetDevice(p models.Project, id string) {
 	ps.CriticalFault = ""
 	for _, c := range p.Components {
 		if c.ID == id && c.Type == "thermal_relay" {
-			delete(ps.TrippedLabels, c.Label)
+			delete(ps.TrippedLabels, componentMatchTag(c))
 		}
 	}
 }
@@ -59,8 +59,15 @@ func (ps *ProtectionState) evaluate(
 	topo TopologyResult,
 	branchCur BranchCurrentResult,
 	dt float64,
+	loadOverrides map[string]float64,
 ) bool {
 	changed := false
+	maxJamOverload := 0.0
+	for _, v := range loadOverrides {
+		if v > 1.0 && (v-1.0) > maxJamOverload {
+			maxJamOverload = v - 1.0
+		}
+	}
 
 	// Check single & 3-pole fuses (IEC/EN 60898-1 curves B/L vs C/G and Icn limit)
 	for _, c := range p.Components {
@@ -161,6 +168,9 @@ func (ps *ProtectionState) evaluate(
 				if phaseLoss {
 					delta *= 3.0
 				}
+				if maxJamOverload > 0 {
+					delta *= 1.0 + 5.0*maxJamOverload
+				}
 				heat += delta
 			} else {
 				heat -= 0.08 * dt
@@ -171,7 +181,7 @@ func (ps *ProtectionState) evaluate(
 			if heat >= 1.0 {
 				heat = 1.0
 				ps.Tripped[c.ID] = true
-				ps.TrippedLabels[c.Label] = true
+				ps.TrippedLabels[componentMatchTag(c)] = true
 				changed = true
 			}
 			ps.ThermalHeat[c.ID] = heat

@@ -1,4 +1,10 @@
 import type { Component, Point, TickSnapshot, Wire } from '../types/circuit';
+import {
+  buildComponentId,
+  extractDisplayTag,
+  getIdPrefix,
+  nextUniqueLabelForPrefix,
+} from './id_utils';
 
 export const FIXED_LABELS = new Set(['src_l1', 'src_l2', 'src_l3', 'src_n', 'ground_pe']);
 export const COIL_AND_THERMAL_TYPES = new Set([
@@ -88,12 +94,13 @@ export function getCompBodyRect(comp: Component): BodyRect {
   const rot = ((comp.rotation % 360) + 360) % 360;
   const { cx, cy, halfW, halfH } = getLocalBodyBox(comp);
   const rad = (rot * Math.PI) / 180;
-  const cos = Math.round(Math.cos(rad));
-  const sin = Math.round(Math.sin(rad));
+  const isOrtho = Math.abs(rot % 90) < 1e-4;
+  const cos = isOrtho ? Math.round(Math.cos(rad)) : Math.cos(rad);
+  const sin = isOrtho ? Math.round(Math.sin(rad)) : Math.sin(rad);
   const rcx = cx * cos - cy * sin;
   const rcy = cx * sin + cy * cos;
-  const rw = rot === 90 || rot === 270 ? halfH : halfW;
-  const rh = rot === 90 || rot === 270 ? halfW : halfH;
+  const rw = halfW * Math.abs(cos) + halfH * Math.abs(sin);
+  const rh = halfW * Math.abs(sin) + halfH * Math.abs(cos);
   return {
     minX: comp.x + rcx - rw,
     minY: comp.y + rcy - rh,
@@ -105,10 +112,14 @@ export function getCompBodyRect(comp: Component): BodyRect {
 export function getCompBounds(compOrType: Component | string): { halfW: number; halfH: number } {
   const rot = typeof compOrType === 'string' ? 0 : ((compOrType.rotation % 360) + 360) % 360;
   const { halfW, halfH } = getLocalBodyBox(compOrType);
-  if (rot === 90 || rot === 270) {
-    return { halfW: halfH, halfH: halfW };
-  }
-  return { halfW, halfH };
+  const rad = (rot * Math.PI) / 180;
+  const isOrtho = Math.abs(rot % 90) < 1e-4;
+  const cos = isOrtho ? Math.round(Math.cos(rad)) : Math.cos(rad);
+  const sin = isOrtho ? Math.round(Math.sin(rad)) : Math.sin(rad);
+  return {
+    halfW: halfW * Math.abs(cos) + halfH * Math.abs(sin),
+    halfH: halfW * Math.abs(sin) + halfH * Math.abs(cos),
+  };
 }
 
 export function createInitialTickSnapshot(): TickSnapshot {
@@ -178,20 +189,28 @@ export function cloneClipboardToWorld(
   const dx = targetWorld.x - centerX;
   const dy = targetWorld.y - centerY;
 
-  const usedLabels = new Set(existingComponents.map((c) => c.label));
+  const existingIds = new Set(existingComponents.map((c) => c.id));
+  const extraUsedByPrefix = new Map<string, Set<string>>();
   const labelRemap = new Map<string, string>();
   const clones: Component[] = [];
 
   for (const src of clipboard.components) {
     const clone = structuredClone(src);
-    clone.id = `cmp_${Date.now().toString(36)}_${allocId()}`;
+    clone.domain = src.domain || 'electromechanical';
     clone.x += dx;
     clone.y += dy;
-    clone.pins = clone.pins.map((p, idx) => ({ ...p, nodeId: `n_${clone.id}_${idx}` }));
+
     if (!CONTACT_TYPES.has(clone.type) && !FIXED_LABELS.has(clone.type) && clone.type !== 'text_note') {
-      const nextLbl = nextUniqueLabel(src.label, usedLabels);
-      usedLabels.add(nextLbl);
-      if (COIL_AND_THERMAL_TYPES.has(clone.type)) labelRemap.set(src.label, nextLbl);
+      const prefix = getIdPrefix(clone.type);
+      let extraSet = extraUsedByPrefix.get(prefix);
+      if (!extraSet) {
+        extraSet = new Set<string>();
+        extraUsedByPrefix.set(prefix, extraSet);
+      }
+      const srcTag = extractDisplayTag(src);
+      const nextLbl = nextUniqueLabelForPrefix(srcTag, clone.type, existingComponents, extraSet);
+      extraSet.add(nextLbl);
+      if (COIL_AND_THERMAL_TYPES.has(clone.type)) labelRemap.set(srcTag, nextLbl);
       clone.label = nextLbl;
     }
     clones.push(clone);
@@ -199,9 +218,12 @@ export function cloneClipboardToWorld(
 
   for (const clone of clones) {
     if (CONTACT_TYPES.has(clone.type)) {
-      const mapped = labelRemap.get(clone.label);
-      if (mapped) clone.label = mapped;
+      const tag = extractDisplayTag(clone);
+      clone.label = labelRemap.get(tag) || tag;
     }
+    clone.id = buildComponentId(clone.type, clone.label, existingIds);
+    existingIds.add(clone.id);
+    clone.pins = clone.pins.map((p, idx) => ({ ...p, nodeId: `n_${clone.id}_${idx}` }));
   }
 
   const wires = clipboard.wires.map((srcW) => ({

@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import type { Component, Language, SymbolStandard } from '../types/circuit';
+import { extractDisplayTag } from './id_utils';
 import { drawAnsiSymbol } from './symbols_ansi';
 import type { ExtraDrawState } from './symbols_common';
 import { drawDinSymbol } from './symbols_din';
@@ -35,9 +36,15 @@ export function drawComponentSymbol(
   ctx.fillStyle = opts.extra.isLight ? '#ffffff' : '#1e293b';
   ctx.lineWidth = 2;
 
-  if (opts.standard === 'IEC') drawIecSymbol(ctx, comp, opts.extra);
-  else if (opts.standard === 'DIN') drawDinSymbol(ctx, comp, opts.extra);
-  else drawAnsiSymbol(ctx, comp, opts.extra);
+  const leadHalfLen =
+    comp.pins.length === 2
+      ? Math.max(14, Math.hypot(comp.pins[1].relX - comp.pins[0].relX, comp.pins[1].relY - comp.pins[0].relY) / 2)
+      : 40;
+  const drawExtra = { ...opts.extra, leadHalfLen };
+
+  if (opts.standard === 'IEC') drawIecSymbol(ctx, comp, drawExtra);
+  else if (opts.standard === 'DIN') drawDinSymbol(ctx, comp, drawExtra);
+  else drawAnsiSymbol(ctx, comp, drawExtra);
   ctx.restore();
 
   drawSmartLabel(ctx, comp, opts);
@@ -59,7 +66,7 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
   ctx.textAlign = 'center';
 
   const rot = ((comp.rotation % 360) + 360) % 360;
-  const vertical = rot === 90 || rot === 270;
+  const vertical = Math.abs(Math.sin((rot * Math.PI) / 180)) > 0.7;
 
   // Timer coils: dynamic countdown during simulation, placed on pin-free edge
   if (comp.type === 'timer_coil' || comp.type === 'timer_tof_coil') {
@@ -145,7 +152,7 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
   }
 
   ctx.textAlign = align;
-  ctx.fillText(comp.label, comp.x + dx, comp.y + dy);
+  ctx.fillText(extractDisplayTag(comp), comp.x + dx, comp.y + dy);
 
   // Value sub-labels placed strictly on pin-free edges (never over wires)
   let valX = comp.x;

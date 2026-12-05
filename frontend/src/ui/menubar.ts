@@ -8,6 +8,8 @@ export interface MenuBarActions {
   onSaveAsFile: () => void;
   onExport: (format: 'png' | 'jpg' | 'pdf' | 'svg') => void;
   onToolSelect: (tool: ToolMode) => void;
+  onUndo: () => void;
+  onRedo: () => void;
   onStart: () => void;
   onPause: () => void;
   onStep: () => void;
@@ -25,6 +27,8 @@ export class MenuBar {
   private hasCircuit = false;
   private activeSpeed = 1;
   private activeTool: ToolMode = 'select';
+  private canUndo = false;
+  private canRedo = false;
   private lastSnap: TickSnapshot | null = null;
   private openMenu: 'file' | 'sim' | null = null;
   private ac = new AbortController();
@@ -62,6 +66,15 @@ export class MenuBar {
     this.activeTool = tool;
     this.container.querySelector('#mb-tool-select')?.classList.toggle('btn-active', tool === 'select');
     this.container.querySelector('#mb-tool-wire')?.classList.toggle('btn-active', tool === 'wire');
+  }
+
+  setHistoryState(canUndo: boolean, canRedo: boolean): void {
+    this.canUndo = canUndo;
+    this.canRedo = canRedo;
+    const u = this.container.querySelector('#mb-undo') as HTMLButtonElement | null;
+    const r = this.container.querySelector('#mb-redo') as HTMLButtonElement | null;
+    if (u) u.disabled = !canUndo;
+    if (r) r.disabled = !canRedo;
   }
 
   updateSnapshot(snap: TickSnapshot): void {
@@ -155,12 +168,17 @@ export class MenuBar {
 
       ${
         this.hasCircuit
-          ? `<div class="menubar-center">
+          ? `<div class="menubar-history">
+              <button type="button" class="btn menubar-history-btn" id="mb-undo" title="Geri Al (Ctrl+Z)" ${this.canUndo ? '' : 'disabled'}>↶ ${l.undoBtn}</button>
+              <button type="button" class="btn menubar-history-btn" id="mb-redo" title="İleri Al (Ctrl+Y)" ${this.canRedo ? '' : 'disabled'}>↷ ${l.redoBtn}</button>
+            </div>
+            <div class="menubar-center">
               <button type="button" class="btn btn-primary" id="mb-start">▶ ${l.startSim}</button>
               <button type="button" class="btn" id="mb-pause">⏸ ${l.pauseSim}</button>
               <button type="button" class="btn" id="mb-step">⏭ ${l.stepSim}</button>
               <button type="button" class="btn" id="mb-reset">↺ ${l.resetSim}</button>
-            </div>`
+            </div>
+            <div class="menubar-spacer-right"></div>`
           : '<div></div>'
       }
 
@@ -238,6 +256,8 @@ export class MenuBar {
 
     this.container.querySelector('#mb-tool-select')?.addEventListener('click', () => this.actions.onToolSelect('select'));
     this.container.querySelector('#mb-tool-wire')?.addEventListener('click', () => this.actions.onToolSelect('wire'));
+    this.container.querySelector('#mb-undo')?.addEventListener('click', this.actions.onUndo);
+    this.container.querySelector('#mb-redo')?.addEventListener('click', this.actions.onRedo);
     this.container.querySelector('#mb-start')?.addEventListener('click', this.actions.onStart);
     this.container.querySelector('#mb-pause')?.addEventListener('click', this.actions.onPause);
     this.container.querySelector('#mb-step')?.addEventListener('click', this.actions.onStep);

@@ -70,6 +70,21 @@ func (c *Controller) hasFaultLocked() bool {
 	return c.hasShortLocked() || c.scenario.HasFault()
 }
 
+func (c *Controller) finishMutateLocked() models.TickSnapshot {
+	shouldStop := false
+	if c.hasFaultLocked() && c.status == models.SimRunning {
+		c.status = models.SimError
+		shouldStop = true
+	}
+	snap := c.snapshotLocked()
+	c.emitLocked(snap, true)
+	c.mu.Unlock()
+	if shouldStop {
+		c.stopLoop()
+	}
+	return snap
+}
+
 func (c *Controller) syncLatchingLimitsLocked() bool {
 	triggered := c.scenario.TriggeredLabels()
 	changed := false
@@ -77,7 +92,7 @@ func (c *Controller) syncLatchingLimitsLocked() bool {
 		if comp.Type != "limit_switch" || propStr(comp, "actuationMode", "momentary") != "latching" {
 			continue
 		}
-		now := triggered[comp.Label]
+		now := triggered[componentMatchTag(comp)]
 		if now && !c.prevScenarioLimits[comp.ID] {
 			if !c.inputs[comp.ID] {
 				c.inputs[comp.ID] = true
@@ -95,11 +110,13 @@ func (c *Controller) analyzeLocked(dt float64) {
 		c.syncLatchingLimitsLocked()
 	}
 	c.electro.ScenarioTriggeredLabels = c.scenario.TriggeredLabels()
+	c.electro.LoadOverrides = c.scenario.MotorLoadOverrides()
 	c.lastStep = c.electro.Step(c.project, c.inputs, dt, activeSim)
 	scenChanged := c.scenario.Step(c.project, c.lastStep, dt, activeSim)
 	latchChanged := activeSim && c.syncLatchingLimitsLocked()
 	if (scenChanged || latchChanged) && activeSim {
 		c.electro.ScenarioTriggeredLabels = c.scenario.TriggeredLabels()
+		c.electro.LoadOverrides = c.scenario.MotorLoadOverrides()
 		c.lastStep = c.electro.Step(c.project, c.inputs, 0, activeSim)
 		c.scenario.UpdateIndicators(c.project, c.lastStep)
 	}
@@ -121,7 +138,8 @@ func (c *Controller) snapshotLocked() models.TickSnapshot {
 		MotorModes:    copyMap(c.lastStep.MotorModes),
 		TimerProgress: copyFloatMap3(c.lastStep.TimerProgress), ThermalHeat: copyFloatMap3(c.lastStep.ThermalHeat),
 		TrippedDevices: copyMap(c.lastStep.TrippedDevices), ActiveWires: copyMap(c.lastStep.ActiveWires),
-		WireCurrents: copyFloatMap3(c.lastStep.WireCurrents), WireVoltages: copyFloatMap3(c.lastStep.WireVoltages),
+		ActiveCompPaths: copyIntSliceMap(c.lastStep.ActiveCompPaths),
+		WireCurrents:    copyFloatMap3(c.lastStep.WireCurrents), WireVoltages: copyFloatMap3(c.lastStep.WireVoltages),
 		MeterValues: copyFloatMap3(c.lastStep.MeterValues), SwitchPositions: copyMap(c.lastStep.SwitchPositions),
 		ShortCircuit: c.lastStep.Topology.ShortCircuit,
 		Scenario:     c.scenario.Snapshot(),

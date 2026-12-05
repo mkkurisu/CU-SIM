@@ -12,6 +12,13 @@ import type {
   Wire,
 } from '../types/circuit';
 import {
+  getGlobalClipboard,
+  hasGlobalClipboard,
+  setGlobalClipboard,
+} from '../services/clipboard';
+import { CanvasHistory } from './history';
+import { buildComponentId, extractDisplayTag, extractIdPrefix, getIdPrefix } from './id_utils';
+import {
   cloneClipboardToWorld,
   createInitialTickSnapshot,
   createTextComponent,
@@ -56,9 +63,9 @@ export class CanvasState {
   wireStart: Point | null = null;
   pressedComponentId: string | null = null;
   mouseWorld: Point = { x: 0, y: 0 };
-  clipboard: { components: Component[]; wires: Wire[] } | null = null;
   isDirty = false;
   latestTick: TickSnapshot = createInitialTickSnapshot();
+  history = new CanvasHistory();
 
   private nextId = 1;
 
@@ -67,6 +74,7 @@ export class CanvasState {
     this.symbolStandard = project.meta.symbolStandard || 'ANSI';
     this.settings.standard = this.symbolStandard;
     this.syncIdCounter();
+    this.history.init(project.components, project.wires);
   }
 
   setProject(project: Project): void {
@@ -80,6 +88,29 @@ export class CanvasState {
     this.wireStart = null;
     this.pressedComponentId = null;
     this.syncIdCounter();
+    this.history.init(project.components, project.wires);
+  }
+
+  commitHistory(): void {
+    this.history.push(this.project.components, this.project.wires);
+  }
+
+  undo(): boolean {
+    const snap = this.history.undo();
+    if (!snap) return false;
+    this.project.components = snap.components;
+    this.project.wires = snap.wires;
+    this.clearSelection();
+    return true;
+  }
+
+  redo(): boolean {
+    const snap = this.history.redo();
+    if (!snap) return false;
+    this.project.components = snap.components;
+    this.project.wires = snap.wires;
+    this.clearSelection();
+    return true;
   }
 
   private syncIdCounter(): void {
@@ -123,8 +154,9 @@ export class CanvasState {
   }
 
   addComponent(item: PaletteItem, x: number, y: number): Component {
-    const id = `cmp_${Date.now().toString(36)}_${this.nextId++}`;
     const label = this.pickInitialLabel(item);
+    const existingIds = new Set(this.project.components.map((c) => c.id));
+    const id = buildComponentId(item.type, label, existingIds);
     const props = { ...(item.defaultProps || {}) };
     if (item.type === 'resistor' && this.project.meta.module === 'electronics') {
       props.powerW = 0.25;
@@ -155,7 +187,8 @@ export class CanvasState {
   }
 
   addTextNote(x: number, y: number): Component {
-    const id = `txt_${Date.now().toString(36)}_${this.nextId++}`;
+    const existingIds = new Set(this.project.components.map((c) => c.id));
+    const id = buildComponentId('text_note', 'Metin', existingIds);
     const comp = createTextComponent(id, x, y, this.settings.theme === 'light');
     this.project.components.push(comp);
     this.selectSingleComponent(comp.id);
@@ -167,10 +200,15 @@ export class CanvasState {
     const targetCoils = COIL_MATCH_DEFAULTS[item.type];
     if (targetCoils) {
       const existing = this.project.components.find((c) => targetCoils.includes(c.type));
-      return existing ? existing.label : item.defaultLabel;
+      return existing ? extractDisplayTag(existing) : item.defaultLabel;
     }
-    const prefix = item.defaultLabel.replace(/[0-9]+$/, '');
-    const used = new Set(this.project.components.map((c) => c.label));
+    const targetPrefix = getIdPrefix(item.type);
+    const prefix = item.defaultLabel.replace(/[0-9]+$/, '').toUpperCase();
+    const used = new Set(
+      this.project.components
+        .filter((c) => extractIdPrefix(c.id, c.type) === targetPrefix)
+        .map((c) => extractDisplayTag(c))
+    );
     let n = 1;
     while (used.has(`${prefix}${n}`)) n++;
     return `${prefix}${n}`;
@@ -194,21 +232,21 @@ export class CanvasState {
     return true;
   }
 
-  clearClipboard(): void {
-    this.clipboard = null;
+  hasClipboard(): boolean {
+    return hasGlobalClipboard();
   }
 
   copySelected(): void {
-    const comps = this.project.components.filter((c) => this.selectedComponentIds.has(c.id)).map((c) => structuredClone(c));
-    const wires = this.project.wires.filter((w) => this.selectedWireIds.has(w.id)).map((w) => structuredClone(w));
-    if (comps.length === 0 && wires.length === 0) return;
-    this.clipboard = { components: comps, wires };
+    const comps = this.project.components.filter((c) => this.selectedComponentIds.has(c.id));
+    const wires = this.project.wires.filter((w) => this.selectedWireIds.has(w.id));
+    setGlobalClipboard(this.project.meta.module || 'electromechanical', comps, wires);
   }
 
   pasteClipboard(targetWorld: Point): boolean {
-    if (!this.clipboard) return false;
+    const clip = getGlobalClipboard();
+    if (!clip) return false;
     const pasted = cloneClipboardToWorld(
-      this.clipboard,
+      clip,
       this.project.components,
       targetWorld,
       () => this.nextId++
@@ -241,9 +279,11 @@ export class CanvasState {
   }
 
   getPinWorldPos(comp: Component, pin: Pin): Point {
-    const rad = (comp.rotation * Math.PI) / 180;
-    const cos = Math.round(Math.cos(rad));
-    const sin = Math.round(Math.sin(rad));
+    const rot = ((comp.rotation % 360) + 360) % 360;
+    const rad = (rot * Math.PI) / 180;
+    const isOrtho = Math.abs(rot % 90) < 1e-4;
+    const cos = isOrtho ? Math.round(Math.cos(rad)) : Math.cos(rad);
+    const sin = isOrtho ? Math.round(Math.sin(rad)) : Math.sin(rad);
     return { x: comp.x + pin.relX * cos - pin.relY * sin, y: comp.y + pin.relX * sin + pin.relY * cos };
   }
 

@@ -29,6 +29,8 @@ export interface Labels {
   versionLabel: string;
   selectTool: string;
   wireTool: string;
+  undoBtn: string;
+  redoBtn: string;
   startSim: string;
   pauseSim: string;
   stepSim: string;
@@ -50,7 +52,7 @@ const DICT: Record<Language, Labels> = {
     fileMenu: 'Dosya',
     simMenu: 'Simülasyon',
     settingsBtn: 'Ayarlar',
-    openFile: 'Aç (.cusim / .cuecad)',
+    openFile: 'Aç (.cuecad)',
     saveFile: 'Kaydet',
     saveAsFile: 'Farklı Kaydet',
     exportFile: 'Dışa Aktar',
@@ -72,6 +74,8 @@ const DICT: Record<Language, Labels> = {
     versionLabel: 'Versiyon',
     selectTool: 'Seçim',
     wireTool: 'Kablo (W)',
+    undoBtn: 'Geri Al',
+    redoBtn: 'İleri Al',
     startSim: 'Başlat',
     pauseSim: 'Duraklat',
     stepSim: 'Adım',
@@ -91,7 +95,7 @@ const DICT: Record<Language, Labels> = {
     fileMenu: 'File',
     simMenu: 'Simulation',
     settingsBtn: 'Settings',
-    openFile: 'Open (.cusim / .cuecad)',
+    openFile: 'Open (.cuecad)',
     saveFile: 'Save',
     saveAsFile: 'Save As',
     exportFile: 'Export',
@@ -113,6 +117,8 @@ const DICT: Record<Language, Labels> = {
     versionLabel: 'Version',
     selectTool: 'Select',
     wireTool: 'Wire (W)',
+    undoBtn: 'Undo',
+    redoBtn: 'Redo',
     startSim: 'Start',
     pauseSim: 'Pause',
     stepSim: 'Step',

@@ -9,7 +9,7 @@ import { closeContextMenu } from './ui/context_menu';
 import { showConfirmDialog } from './ui/dialogs';
 import { renderLauncher } from './ui/launcher';
 import { MenuBar } from './ui/menubar';
-import { renderPlcPlaceholder } from './ui/plc_placeholder';
+import { isPlaceholderModule, renderModulePlaceholder } from './ui/plc_placeholder';
 import { openSettingsModal } from './ui/settings_modal';
 import { TabBar } from './ui/tabbar';
 import {
@@ -107,16 +107,18 @@ const switchToTab = async (tabId: string) => {
   if (tabId === 'start') {
     await api.activateTab('');
     menubar.setCircuitActive(false);
+    menubar.setHistoryState(false, false);
     renderLauncher(stageEl, (mod) => { void openNewModuleTab(mod); });
     refreshTabBar();
     return;
   }
   const session = getActiveSession();
   if (!session) { await switchToTab('start'); return; }
-  if (session.moduleId === 'plc') {
+  if (isPlaceholderModule(session.moduleId)) {
     await api.activateTab('');
     menubar.setCircuitActive(false);
-    renderPlcPlaceholder(stageEl, () => { void switchToTab('start'); });
+    menubar.setHistoryState(false, false);
+    renderModulePlaceholder(stageEl, session.moduleId, () => { void switchToTab('start'); });
     refreshTabBar();
     return;
   }
@@ -127,12 +129,16 @@ const mountSession = (session: TabSession, snap: TickSnapshot) => {
   menubar.setCircuitActive(true, snap.speed || 1, session.state.tool);
   activeMount = mountCircuitWorkspace(stageEl, session, {
     onDirtyChange: refreshTabBar,
+    onHistoryChange: () => {
+      if (activeMount) menubar.setHistoryState(activeMount.canUndo(), activeMount.canRedo());
+    },
     onToolChange: (tool) => menubar.setTool(tool),
     onSnapshot: (s, prevStatus) => {
       menubar.updateSnapshot(s);
       if ((prevStatus === 'running') !== (s.status === 'running')) refreshTabBar();
     },
   });
+  menubar.setHistoryState(activeMount.canUndo(), activeMount.canRedo());
   activeMount.applySnapshot(snap);
   refreshTabBar();
 };
@@ -148,9 +154,10 @@ const openNewModuleTab = async (moduleId: ModuleId) => {
   sessions.push(session);
   activeTabId = id;
 
-  if (moduleId === 'plc') {
+  if (isPlaceholderModule(moduleId)) {
     menubar.setCircuitActive(false);
-    renderPlcPlaceholder(stageEl, () => { void switchToTab('start'); });
+    menubar.setHistoryState(false, false);
+    renderModulePlaceholder(stageEl, moduleId, () => { void switchToTab('start'); });
     refreshTabBar();
     return;
   }
@@ -172,13 +179,21 @@ const handleOpenFile = async () => {
   sessions.push(session);
   activeTabId = id;
 
+  if (isPlaceholderModule(mod)) {
+    menubar.setCircuitActive(false);
+    menubar.setHistoryState(false, false);
+    renderModulePlaceholder(stageEl, mod, () => { void switchToTab('start'); });
+    refreshTabBar();
+    return;
+  }
+
   const snap = await api.openLoadedTab(id, session.state.project);
   mountSession(session, snap);
 };
 
 const handleSaveFile = async (saveAs: boolean) => {
   const session = getActiveSession();
-  if (!session || session.moduleId === 'plc') return;
+  if (!session || isPlaceholderModule(session.moduleId)) return;
   const savedPath = await api.saveProject(session.id, session.state.project, session.filePath, saveAs);
   if (!savedPath) return;
   session.filePath = savedPath;
@@ -224,20 +239,20 @@ const menubar = new MenuBar(menubarEl, settings, {
     activeMount?.setTool(tool);
     menubar.setTool(tool);
   },
+  onUndo: () => { activeMount?.undo(); },
+  onRedo: () => { activeMount?.redo(); },
   onStart: async () => {
     const s = getActiveSession();
     if (!s || !activeMount) return;
     s.state.clearSelection();
     s.state.wireStart = null;
     s.state.marqueeRect = null;
-    s.state.clearClipboard();
     activeMount.applySnapshot(await api.simStart(s.id));
   },
   onPause: async () => {
     const s = getActiveSession();
     if (!s || !activeMount) return;
     audioEngine.stopImmediate();
-    s.state.clearClipboard();
     activeMount.applySnapshot(await api.simPause(s.id));
   },
   onStep: async () => {
@@ -249,7 +264,6 @@ const menubar = new MenuBar(menubarEl, settings, {
     const s = getActiveSession();
     if (!s || !activeMount) return;
     audioEngine.stopImmediate();
-    s.state.clearClipboard();
     activeMount.applySnapshot(await api.simReset(s.id));
   },
   onSpeedChange: async (spd) => {

@@ -73,13 +73,14 @@ export function drawMotor3Ph6PinRound(
 export function drawEmergencyStop(
   ctx: CanvasRenderingContext2D,
   latched: boolean,
-  standard: SymbolStandard
+  standard: SymbolStandard,
+  halfLen = 40
 ): void {
   ctx.beginPath();
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(-halfLen, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(halfLen, 0);
   if (standard !== 'ANSI') {
     ctx.moveTo(14, 0);
     ctx.lineTo(14, -9);
@@ -140,13 +141,14 @@ export function drawBuzzer(
   ctx: CanvasRenderingContext2D,
   active: boolean,
   isLight: boolean,
-  timeMs: number
+  timeMs: number,
+  halfLen = 40
 ): void {
   ctx.beginPath();
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(-halfLen, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(halfLen, 0);
   ctx.stroke();
 
   ctx.save();
@@ -249,13 +251,14 @@ export function drawPanelMeter(
   kind: 'A' | 'V',
   rotationDeg: number,
   active: boolean,
-  isLight: boolean
+  isLight: boolean,
+  halfLen = 40
 ): void {
   ctx.beginPath();
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(-halfLen, 0);
   ctx.lineTo(-20, 0);
   ctx.moveTo(20, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(halfLen, 0);
   ctx.stroke();
 
   const ringCol = active ? (kind === 'A' ? '#38bdf8' : '#f59e0b') : isLight ? '#1e293b' : '#cbd5e1';

@@ -37,7 +37,8 @@ export function drawSignalLamp(
   ctx: CanvasRenderingContext2D,
   active: boolean,
   colorName: string,
-  isLight: boolean
+  isLight: boolean,
+  halfLen = 40
 ): void {
   const palette: Record<string, string> = {
     green: '#22c55e',
@@ -46,10 +47,10 @@ export function drawSignalLamp(
   };
   const glow = palette[colorName] || palette.green;
   ctx.beginPath();
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(-halfLen, 0);
   ctx.lineTo(-16, 0);
   ctx.moveTo(16, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(halfLen, 0);
   ctx.stroke();
 
   ctx.save();
@@ -80,13 +81,14 @@ export function drawSignalLamp(
 export function drawFuse(
   ctx: CanvasRenderingContext2D,
   tripped: boolean,
-  standard: SymbolStandard
+  standard: SymbolStandard,
+  halfLen = 40
 ): void {
   ctx.beginPath();
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(-halfLen, 0);
   ctx.lineTo(-18, 0);
   ctx.moveTo(18, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(halfLen, 0);
   ctx.stroke();
 
   ctx.save();
@@ -211,7 +213,6 @@ export function drawTextNote(
   const lineH = fontSize * 1.25;
 
   ctx.save();
-  ctx.rotate((-comp.rotation * Math.PI) / 180);
   ctx.fillStyle = color;
   ctx.font = `600 ${fontSize}px "Segoe UI", sans-serif`;
   ctx.textAlign = 'center';

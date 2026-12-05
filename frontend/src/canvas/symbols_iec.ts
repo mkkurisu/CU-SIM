@@ -1,4 +1,5 @@
 import type { Component } from '../types/circuit';
+import { extractDisplayTag } from './id_utils';
 import {
   drawCommonElement,
   drawThreePoleTie,
@@ -13,13 +14,15 @@ export function drawIecSymbol(
 ): void {
   if (drawCommonElement(ctx, comp, 'IEC', extra)) return;
   const active = extra.active;
+  const hl = extra.leadHalfLen ?? 40;
+  const tag = extractDisplayTag(comp);
 
   switch (comp.type) {
     case 'push_button':
-      drawIecNO(ctx, active, true);
+      drawIecNO(ctx, active, true, hl);
       break;
     case 'push_button_nc':
-      drawIecNC(ctx, active, true);
+      drawIecNC(ctx, active, true, hl);
       break;
     case 'jog_4pin':
       drawIecJog4(ctx, active);
@@ -28,10 +31,10 @@ export function drawIecSymbol(
       drawIecJog3(ctx, active);
       break;
     case 'contact_no':
-      drawIecNO(ctx, active, false);
+      drawIecNO(ctx, active, false, hl);
       break;
     case 'contact_nc':
-      drawIecNC(ctx, active, false);
+      drawIecNC(ctx, active, false, hl);
       break;
     case 'contact_3no':
       drawThreePoles(ctx, () => drawIecNO(ctx, active, false));
@@ -40,16 +43,16 @@ export function drawIecSymbol(
       drawThreePoles(ctx, () => drawIecNC(ctx, active, false));
       break;
     case 'contactor_coil':
-      drawIecCoil(ctx, comp.label, comp.rotation, active, null, 0, extra.isLight);
+      drawIecCoil(ctx, tag, comp.rotation, active, null, 0, extra.isLight, hl);
       break;
     case 'timer_coil':
-      drawIecCoil(ctx, comp.label, comp.rotation, active, 'TON', extra.timerRatio, extra.isLight);
+      drawIecCoil(ctx, tag, comp.rotation, active, 'TON', extra.timerRatio, extra.isLight, hl);
       break;
     case 'timer_tof_coil':
-      drawIecCoil(ctx, comp.label, comp.rotation, active, 'TOF', extra.timerRatio, extra.isLight);
+      drawIecCoil(ctx, tag, comp.rotation, active, 'TOF', extra.timerRatio, extra.isLight, hl);
       break;
     case 'resistor':
-      drawIecResistor(ctx);
+      drawIecResistor(ctx, hl);
       break;
     default:
       ctx.fillRect(-24, -18, 48, 36);
@@ -67,12 +70,12 @@ function drawThreePoles(ctx: CanvasRenderingContext2D, drawOne: () => void): voi
   drawThreePoleTie(ctx);
 }
 
-function drawIecNO(ctx: CanvasRenderingContext2D, closed: boolean, isButton: boolean): void {
+function drawIecNO(ctx: CanvasRenderingContext2D, closed: boolean, isButton: boolean, halfLen = 40): void {
   ctx.beginPath();
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(-halfLen, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(halfLen, 0);
   ctx.stroke();
 
   ctx.save();
@@ -92,12 +95,12 @@ function drawIecNO(ctx: CanvasRenderingContext2D, closed: boolean, isButton: boo
   if (isButton) drawIecPushHead(ctx, closed ? -1 : -6);
 }
 
-function drawIecNC(ctx: CanvasRenderingContext2D, opened: boolean, isButton: boolean): void {
+function drawIecNC(ctx: CanvasRenderingContext2D, opened: boolean, isButton: boolean, halfLen = 40): void {
   ctx.beginPath();
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(-halfLen, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(halfLen, 0);
   ctx.moveTo(14, 0);
   ctx.lineTo(14, -9);
   ctx.stroke();
@@ -182,13 +185,14 @@ function drawIecCoil(
   energized: boolean,
   timerKind: 'TON' | 'TOF' | null,
   timerRatio: number,
-  isLight: boolean
+  isLight: boolean,
+  halfLen = 40
 ): void {
   ctx.beginPath();
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(-halfLen, 0);
   ctx.lineTo(-24, 0);
   ctx.moveTo(24, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(halfLen, 0);
   ctx.stroke();
 
   ctx.save();
@@ -217,12 +221,12 @@ function drawIecCoil(
   drawUprightText(ctx, label, timerKind ? 7 : 0, 0, rotationDeg, '700 12px "Segoe UI", sans-serif', textCol);
 }
 
-function drawIecResistor(ctx: CanvasRenderingContext2D): void {
+function drawIecResistor(ctx: CanvasRenderingContext2D, halfLen = 40): void {
   ctx.beginPath();
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(-halfLen, 0);
   ctx.lineTo(-20, 0);
   ctx.moveTo(20, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(halfLen, 0);
   ctx.stroke();
   ctx.fillRect(-20, -8, 40, 16);
   ctx.strokeRect(-20, -8, 40, 16);

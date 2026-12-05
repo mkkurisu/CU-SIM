@@ -26,6 +26,9 @@ type ScenarioEngine struct {
 	faultActive    bool
 	faultKind      string
 	faultMessage   string
+	jamElapsed     float64
+	jamLoadRatio   float64
+	jamMotorLabel  string
 	activeSensors  map[string]bool
 	triggered      map[string]bool
 }
@@ -88,6 +91,7 @@ func (s *ScenarioEngine) Configure(cfg models.ScenarioConfig) {
 			s.pressPos = 0
 		}
 		if !s.cfg.Enabled {
+			s.clearJam()
 			s.ClearFault()
 		}
 		s.recomputeSensors()
@@ -103,6 +107,7 @@ func (s *ScenarioEngine) ResetState() {
 	s.motor3Dir, s.motor3Speed = 0, 0
 	s.obstacleActive = false
 	s.lampOn, s.buzzerOn = false, false
+	s.clearJam()
 	s.ClearFault()
 	switch s.cfg.Type {
 	case "elevator":
@@ -129,6 +134,15 @@ func (s *ScenarioEngine) ClearFault() {
 	s.faultActive = false
 	s.faultKind = ""
 	s.faultMessage = ""
+	s.clearJam()
+}
+
+// MotorLoadOverrides returns active mechanical jam overload ratios (>1.0) keyed by uppercase motor tag.
+func (s *ScenarioEngine) MotorLoadOverrides() map[string]float64 {
+	if !s.cfg.Enabled || s.jamLoadRatio <= 1.0 || s.jamMotorLabel == "" {
+		return nil
+	}
+	return map[string]float64{extractTagFromToken(s.jamMotorLabel): s.jamLoadRatio}
 }
 
 // HasFault reports whether a scenario safety fault halted simulation.
@@ -177,6 +191,7 @@ func (s *ScenarioEngine) Step(p models.Project, stepRes ElectroStepResult, dt fl
 		s.motor2Dir, s.motor2Speed = 0, 0
 		s.motor3Dir, s.motor3Speed = 0, 0
 		s.velocity, s.lampOn, s.buzzerOn = 0, false, false
+		s.clearJam()
 		s.activeSensors = map[string]bool{}
 		s.triggered = map[string]bool{}
 		return false
@@ -241,6 +256,7 @@ func (s *ScenarioEngine) Snapshot() *models.ScenarioSnapshot {
 		FaultActive:     s.faultActive,
 		FaultKind:       s.faultKind,
 		FaultMessage:    s.faultMessage,
+		JamLoadRatio:    round3(s.jamLoadRatio),
 		ActiveSensors:   copyBoolMap(s.activeSensors),
 		TriggeredLabels: copyBoolMap(s.triggered),
 	}

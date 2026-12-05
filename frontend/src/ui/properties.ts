@@ -182,7 +182,7 @@ export function openPropertiesPopup(
       ? String(nextProps.text || 'Metin')
       : isFixedLabel
       ? comp.label
-      : labelInput?.value.trim() || comp.label;
+      : (labelInput?.value.trim() || comp.label).toUpperCase();
     if (isCoil) nextLabel = nextLabel.slice(0, 3);
     window.removeEventListener('keydown', onKey);
     backdrop.remove();

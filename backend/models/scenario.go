@@ -33,6 +33,7 @@ type ScenarioSnapshot struct {
 	FaultActive     bool              `json:"faultActive"`
 	FaultKind       string            `json:"faultKind"`
 	FaultMessage    string            `json:"faultMessage"`
+	JamLoadRatio    float64           `json:"jamLoadRatio"`
 	ActiveSensors   map[string]bool   `json:"activeSensors"`
 	TriggeredLabels map[string]bool   `json:"triggeredLabels"`
 }

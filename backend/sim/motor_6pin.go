@@ -104,7 +104,8 @@ func evalMotor6Pin(
 		st.Mode = "Y"
 		driveDir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
 		r := math.Min(1.0, st.Speed/math.Max(1.0, targetV))
-		st.Current = (scaledIn * (cHedef + (kKalkis-cHedef)*(1.0-r*r*r)) * vFactor) / 3.0
+		mult := math.Max(cHedef, cHedef+(kKalkis-cHedef)*(1.0-r*r*r))
+		st.Current = (scaledIn * mult * vFactor) / 3.0
 		accelRate := (100.0 / tKalkis) * (1.0 / 3.0) * math.Max(0.25, vFactor)
 		applyMotorDrive(st, driveDir, targetV, accelRate, tCoast, hasBrake, dt)
 		return
@@ -114,7 +115,8 @@ func evalMotor6Pin(
 		st.Mode = "D"
 		driveDir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
 		r := math.Min(1.0, st.Speed/math.Max(1.0, targetV))
-		st.Current = scaledIn * (cHedef + (kKalkis-cHedef)*(1.0-r*r*r)) * vFactor
+		mult := math.Max(cHedef, cHedef+(kKalkis-cHedef)*(1.0-r*r*r))
+		st.Current = scaledIn * mult * vFactor
 		accelRate := (100.0 / tKalkis) * math.Max(0.25, vFactor)
 		applyMotorDrive(st, driveDir, targetV, accelRate, tCoast, hasBrake, dt)
 		return

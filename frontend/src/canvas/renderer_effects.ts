@@ -2,6 +2,7 @@ import type { Rect, Wire } from '../types/circuit';
 import type { CanvasState } from './state';
 import type { Viewport } from './viewport';
 import { constrainOrthogonal, findJunctionDots } from './wire_geometry';
+import { computeWireJumps, traceWireWithJumps } from './wire_jumps';
 
 const NET_COLORS: Record<string, string> = {
   SHORT: '#ef4444',
@@ -55,15 +56,16 @@ export function drawCurrentDots(
   wires: Wire[],
   activeWires: Record<string, number> | undefined,
   isLight: boolean,
-  simTimeSec: number
+  simTimeSec: number,
+  accentColor = '#38bdf8'
 ): void {
   if (!activeWires) return;
   const spacing = 28;
   const offset = ((simTimeSec * 48) % spacing + spacing) % spacing;
 
   ctx.save();
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = isLight ? '#0f172a' : 'rgba(15, 23, 42, 0.65)';
+  ctx.fillStyle = accentColor;
+  ctx.strokeStyle = isLight ? '#0f172a' : 'rgba(15, 23, 42, 0.72)';
   ctx.lineWidth = 0.9;
 
   for (const w of wires) {
@@ -98,14 +100,13 @@ export function drawHud(
 ): void {
   const zoomPct = Math.round(viewport.zoom * 100);
   const snap = viewport.snapPoint(state.mouseWorld.x, state.mouseWorld.y);
-  const modeLabel =
-    state.latestTick.status === 'running'
-      ? 'KİLİTLİ (ÇALIŞIYOR)'
-      : state.tool === 'wire'
+  const baseTool =
+    state.tool === 'wire'
       ? 'KABLO'
       : state.tool === 'text'
       ? 'METİN'
       : 'SEÇİM';
+  const modeLabel = state.latestTick.status === 'running' ? `${baseTool} (CANLI)` : baseTool;
   const text = `${modeLabel} | ${state.symbolStandard} | Zoom: ${zoomPct}% | X: ${snap.x} Y: ${snap.y}`;
 
   ctx.save();
@@ -165,20 +166,34 @@ export function drawWires(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const idleCol = isLight ? '#475569' : NET_COLORS.NONE;
+  const pinPoints = state.project.components.flatMap((c) => c.pins.map((p) => state.getPinWorldPos(c, p)));
+  const dots = findJunctionDots(state.project.wires, pinPoints);
+  const junctionKeys = new Set(dots.map((d) => `${Math.round(d.x)},${Math.round(d.y)}`));
+  const jumps = computeWireJumps(state.project.wires, state.project.components, (c, p) => state.getPinWorldPos(c, p), junctionKeys);
+
   for (const w of state.project.wires) {
     const netType = state.latestTick.wireTypes?.[w.id] || 'NONE';
+    const wJumps = jumps.get(w.id);
     if (showSelection && state.selectedWireIds.has(w.id)) {
-      strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, 'rgba(56, 189, 248, 0.45)', 7);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 7;
+      traceWireWithJumps(ctx, w, wJumps);
     }
     if (netType === 'L2' && !isLight) {
-      strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, '#94a3b8', 4.5);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 4.5;
+      traceWireWithJumps(ctx, w, wJumps);
     }
     const col = netType === 'NONE' ? idleCol : NET_COLORS[netType] || idleCol;
-    strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, col, netType === 'SHORT' ? 3.5 : 2.5);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = netType === 'SHORT' ? 3.5 : 2.5;
+    traceWireWithJumps(ctx, w, wJumps);
     if (netType === 'PE') {
       ctx.save();
       ctx.setLineDash([8, 8]);
-      strokeSeg(ctx, w.x1, w.y1, w.x2, w.y2, '#00C853', 2.5);
+      ctx.strokeStyle = '#00C853';
+      ctx.lineWidth = 2.5;
+      traceWireWithJumps(ctx, w, wJumps);
       ctx.restore();
     }
   }

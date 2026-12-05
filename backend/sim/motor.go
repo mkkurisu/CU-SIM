@@ -38,6 +38,7 @@ func (m *MotorEngine) Step(
 	topo TopologyResult,
 	dt float64,
 	activeSim bool,
+	loadOverrides map[string]float64,
 ) (map[string]int, map[string]int, map[string]float64, map[string]float64, map[string]string) {
 	dirs := make(map[string]int)
 	lastDirs := make(map[string]int)
@@ -71,6 +72,10 @@ func (m *MotorEngine) Step(
 		cosPhi := propFloat(c, "cosPhi", 0.85)
 		powerKw := propFloat(c, "powerKw", 2.2)
 		loadRatio := propFloatClamp(c, "loadRatio", 1.0, 0.0, 1.0)
+		effLoad := loadRatio
+		if ovr := loadOverrides[componentMatchTag(c)]; ovr > effLoad {
+			effLoad = ovr
+		}
 		scaledIn := baseIn * (0.85 / cosPhi)
 
 		kKalkis := math.Min(8.2, 5.0+0.7*math.Log(powerKw+1.0))
@@ -79,7 +84,10 @@ func (m *MotorEngine) Step(
 		hasBrake := propBool(c, "hasBrake", true)
 		freqHz := estimateMotorFrequency(p, topo, pinRoots)
 		targetV := 100.0 * (freqHz / 50.0)
-		cHedef := 0.35 + 0.65*loadRatio
+		cHedef := 0.35 + 0.65*effLoad
+		if effLoad > 1.0 {
+			cHedef = 1.0 + (effLoad-1.0)*3.25
+		}
 
 		vFactor := sourceVoltage / 220.0
 		maxR := 0.0
@@ -174,7 +182,8 @@ func evalMotor3Pin(
 	if len(phases) == 3 {
 		driveDir := phaseSequenceDir(singleTag(pinTags[0]), singleTag(pinTags[1]), singleTag(pinTags[2]))
 		r := math.Min(1.0, st.Speed/math.Max(1.0, targetV))
-		st.Current = scaledIn * (cHedef + (kKalkis-cHedef)*(1.0-r*r*r)) * vFactor
+		mult := math.Max(cHedef, cHedef+(kKalkis-cHedef)*(1.0-r*r*r))
+		st.Current = scaledIn * mult * vFactor
 		accelRate := (100.0 / tKalkis) * math.Max(0.25, vFactor)
 		applyMotorDrive(st, driveDir, targetV, accelRate, tCoast, hasBrake, dt)
 	} else if len(phases) == 2 {

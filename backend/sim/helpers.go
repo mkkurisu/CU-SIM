@@ -84,7 +84,7 @@ func propBool(c models.Component, key string, fallback bool) bool {
 	return fallback
 }
 
-func computeActiveWires(p models.Project, topo TopologyResult) map[string]int {
+func computeLiveRoots(p models.Project, topo TopologyResult) map[int]bool {
 	liveRoots := make(map[int]bool)
 	for _, c := range p.Components {
 		roots := topo.PinRoots[c.ID]
@@ -116,6 +116,11 @@ func computeActiveWires(p models.Project, topo TopologyResult) map[string]int {
 			}
 		}
 	}
+	return liveRoots
+}
+
+func computeActiveWires(p models.Project, topo TopologyResult) map[string]int {
+	liveRoots := computeLiveRoots(p, topo)
 	active := make(map[string]int)
 	for _, w := range p.Wires {
 		if liveRoots[topo.WireRoots[w.ID]] {
@@ -123,6 +128,77 @@ func computeActiveWires(p models.Project, topo TopologyResult) map[string]int {
 		}
 	}
 	return active
+}
+
+func computeActiveCompPaths(
+	p models.Project,
+	topo TopologyResult,
+	closed map[string][][2]int,
+	branchCur BranchCurrentResult,
+	motorCurrents map[string]float64,
+) map[string][]int {
+	liveRoots := computeLiveRoots(p, topo)
+	paths := make(map[string][]int)
+	for _, c := range p.Components {
+		roots := topo.PinRoots[c.ID]
+		tags := topo.PinNetTags[c.ID]
+		switch c.Type {
+		case "contactor_coil", "timer_coil", "timer_tof_coil", "signal_lamp", "buzzer", "resistor":
+			if isTwoPinPowered(tags) && len(c.Pins) >= 2 {
+				paths[c.ID] = []int{0, 1}
+			}
+		case "motor_3ph", "motor_3ph_6pin":
+			if motorCurrents[c.ID] > 0 {
+				var seq []int
+				for j := range c.Pins {
+					if j < len(tags) && len(tags[j]) > 0 {
+						seq = append(seq, -1, j)
+					}
+				}
+				if len(seq) > 0 {
+					paths[c.ID] = seq
+				}
+			}
+		case "src_l1", "src_l2", "src_l3", "src_n", "src_3ph", "ground_pe":
+			var seq []int
+			for j := range c.Pins {
+				if j < len(roots) && liveRoots[roots[j]] {
+					seq = append(seq, -1, j)
+				}
+			}
+			if len(seq) > 0 {
+				paths[c.ID] = seq
+			}
+		default:
+			pairs := closed[c.ID]
+			if len(pairs) == 0 {
+				continue
+			}
+			poles := branchCur.PoleCurrents[c.ID]
+			var seq []int
+			for pi, pair := range pairs {
+				hasCur := pi < len(poles) && poles[pi] > 0.001
+				hasLiveRoot := pair[0] < len(roots) && liveRoots[roots[pair[0]]]
+				if hasCur || hasLiveRoot {
+					seq = append(seq, pair[0], pair[1])
+				}
+			}
+			if len(seq) > 0 {
+				paths[c.ID] = seq
+			}
+		}
+	}
+	return paths
+}
+
+func copyIntSliceMap(src map[string][]int) map[string][]int {
+	dst := make(map[string][]int, len(src))
+	for k, v := range src {
+		cp := make([]int, len(v))
+		copy(cp, v)
+		dst[k] = cp
+	}
+	return dst
 }
 
 func boolMapsEqual(a, b map[string]bool) bool {

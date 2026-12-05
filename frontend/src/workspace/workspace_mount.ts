@@ -1,29 +1,32 @@
-import { CanvasInteraction, type ContextTarget } from '../canvas/interaction';
+import { CanvasInteraction } from '../canvas/interaction';
 import { CanvasRenderer } from '../canvas/renderer';
 import { api } from '../services/api';
 import { audioEngine } from '../services/audio';
-import type { AppSettings, Component, Point, TickSnapshot, ToolMode } from '../types/circuit';
-import { closeContextMenu, openContextMenu } from '../ui/context_menu';
+import type { AppSettings, TickSnapshot, ToolMode } from '../types/circuit';
+import { closeContextMenu } from '../ui/context_menu';
 import { OscilloscopePanel } from '../ui/oscilloscope';
-import { openPropertiesPopup } from '../ui/properties';
 import { Sidebar } from '../ui/sidebar';
-import { openSliderAddPopup } from '../ui/slider_add_popup';
 import { removePinnedSlider } from '../ui/sliders';
-import { showToast } from '../ui/toast';
 import { HoverTooltip } from '../ui/tooltip';
 import { VirtualPlantPanel } from '../ui/virtual_plant';
 import type { TabSession } from './tab_session';
+import { openEditPopup, showWorkspaceContextMenu } from './workspace_menus';
 
 export interface WorkspaceMountHandle {
   applySnapshot: (snap: TickSnapshot) => void;
   applySettings: (next: AppSettings) => void;
   setTool: (tool: ToolMode) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
   captureExport: (format: 'png' | 'jpg' | 'svg') => { dataUrl: string; width: number; height: number };
   destroy: () => void;
 }
 
 export interface WorkspaceMountCallbacks {
   onDirtyChange: () => void;
+  onHistoryChange?: () => void;
   onToolChange: (tool: ToolMode) => void;
   onSnapshot: (snap: TickSnapshot, prevStatus: TickSnapshot['status']) => void;
 }
@@ -91,6 +94,9 @@ export function mountCircuitWorkspace(
     if (snap.shortCircuit && snap.shortCircuit.active) {
       shortBannerEl.textContent = `⚠ ${snap.shortCircuit.message}`;
       shortBannerEl.hidden = false;
+    } else if (snap.status === 'error' && snap.scenario?.faultActive && snap.scenario.faultMessage) {
+      shortBannerEl.textContent = `⚠ ${snap.scenario.faultMessage}`;
+      shortBannerEl.hidden = false;
     } else {
       shortBannerEl.hidden = true;
     }
@@ -111,86 +117,32 @@ export function mountCircuitWorkspace(
     void api.syncProject(session.id, state.project).then(applySnapshot);
   };
 
-  const openEditForComponent = (comp: Component, cx: number, cy: number) => {
-    openPropertiesPopup(comp, cx, cy, state.symbolStandard, state.project.components, (updated) => {
-      comp.label = updated.label;
-      comp.props = updated.props;
+  const commitAndSync = () => {
+    state.commitHistory();
+    cb.onHistoryChange?.();
+    syncToBackend(true);
+  };
+
+  const performUndo = () => {
+    if (state.undo()) {
+      cb.onHistoryChange?.();
       syncToBackend(true);
-    });
+    }
   };
 
-  const openTextEditor = (comp: Component, cx: number, cy: number) => {
-    openPropertiesPopup(
-      comp,
-      cx,
-      cy,
-      state.symbolStandard,
-      state.project.components,
-      (updated) => {
-        comp.label = updated.label;
-        comp.props = updated.props;
-        syncToBackend(true);
-      },
-      () => {
-        state.project.components = state.project.components.filter((c) => c.id !== comp.id);
-        state.clearSelection();
-      }
-    );
-  };
-
-  const handleContextMenu = (target: ContextTarget, cx: number, cy: number, worldPos: Point) => {
-    openContextMenu(target, cx, cy, {
-      hasClipboard: () => Boolean(state.clipboard),
-      isRunning: () => state.latestTick.status === 'running',
-      onEdit: () => {
-        if (target.kind === 'component') openEditForComponent(target.comp, cx, cy);
-      },
-      onCopy: () => state.copySelected(),
-      onRotate: () => {
-        if (state.rotateSelected()) syncToBackend(true);
-      },
-      onDelete: () => {
-        if (state.deleteSelected()) syncToBackend(true);
-      },
-      onAddSlider: () => {
-        if (target.kind !== 'component') return;
-        openSliderAddPopup(target.comp, cx, cy, () => {
-          syncToBackend(true);
-        });
-      },
-      onWatchOscilloscope: () => {
-        if (target.kind === 'component') {
-          scopePanel.addWatchComponent(target.comp);
-        } else if (target.kind === 'wire') {
-          const idx = state.project.wires.findIndex((w) => w.id === target.wire.id) + 1;
-          scopePanel.addWatchWire(target.wire, `Kablo #${idx}`);
-        }
-      },
-      onSetLimitMode: (mode) => {
-        if (target.kind !== 'component' || target.comp.type !== 'limit_switch') return;
-        target.comp.props = { ...(target.comp.props || {}), actuationMode: mode };
-        if (mode === 'momentary' && state.latestTick.componentStates?.[target.comp.id]) {
-          void api.setComponentInput(session.id, target.comp.id, false).then(applySnapshot);
-        }
-        syncToBackend(true);
-      },
-      onInfo: () => showToast('Çok Yakında (Faz 6)'),
-      onPaste: () => {
-        const pt = viewport.snapPoint(worldPos.x, worldPos.y);
-        if (state.pasteClipboard(pt)) syncToBackend(true);
-      },
-      onAddText: () => {
-        const pt = viewport.snapPoint(worldPos.x, worldPos.y);
-        const comp = state.addTextNote(pt.x, pt.y);
-        openTextEditor(comp, cx, cy);
-      },
-    });
+  const performRedo = () => {
+    if (state.redo()) {
+      cb.onHistoryChange?.();
+      syncToBackend(true);
+    }
   };
 
   const interaction = new CanvasInteraction(canvasEl, viewport, state, {
-    onChange: () => syncToBackend(true),
+    onChange: commitAndSync,
     onViewportChange: () => syncToBackend(false),
     onToolChange: () => cb.onToolChange(state.tool),
+    onUndo: performUndo,
+    onRedo: performRedo,
     onComponentInput: (id, active) => {
       void api.setComponentInput(session.id, id, active).then(applySnapshot);
     },
@@ -200,20 +152,35 @@ export function mountCircuitWorkspace(
     onResetDevice: (id) => {
       void api.resetDevice(session.id, id).then(applySnapshot);
     },
-    onContextMenu: handleContextMenu,
-    onPlaceText: openTextEditor,
+    onContextMenu: (target, cx, cy, worldPos) => {
+      showWorkspaceContextMenu(
+        {
+          state,
+          viewport,
+          scopePanel,
+          commitAndSync,
+          setComponentInput: (compId, active) => {
+            void api.setComponentInput(session.id, compId, active).then(applySnapshot);
+          },
+        },
+        target,
+        cx,
+        cy,
+        worldPos
+      );
+    },
+    onPlaceText: (comp, cx, cy) => openEditPopup(comp, cx, cy, state, commitAndSync, true),
     onHoverMove: (cx, cy, wx, wy) => tooltip.handlePointerMove(cx, cy, wx, wy),
     onHoverClear: () => tooltip.hide(),
   });
 
   sidebar = new Sidebar(sidebarEl, expandBtn, session.moduleId, state.settings, {
     onQuickAdd: (item) => {
-      if (state.latestTick.status === 'running') return;
       const hostSize = renderer.getSize();
       const center = viewport.screenToWorld(hostSize.width / 2, hostSize.height / 2);
       const snapped = viewport.snapPoint(center.x, center.y);
       state.addComponent(item, snapped.x, snapped.y);
-      syncToBackend(true);
+      commitAndSync();
     },
     onCollapseChange: () => {
       requestAnimationFrame(() => renderer.resizeNow());
@@ -232,7 +199,7 @@ export function mountCircuitWorkspace(
       const comp = state.project.components.find((c) => c.id === compId);
       if (comp) {
         removePinnedSlider(comp, key);
-        syncToBackend(true);
+        commitAndSync();
       }
     },
   });
@@ -264,6 +231,10 @@ export function mountCircuitWorkspace(
       state.tool = tool;
       state.wireStart = null;
     },
+    undo: performUndo,
+    redo: performRedo,
+    canUndo: () => state.history.canUndo(),
+    canRedo: () => state.history.canRedo(),
     captureExport: (fmt) => renderer.captureExportImage(fmt),
     destroy: () => {
       const st = scopePanel.getState();

@@ -36,6 +36,7 @@ export interface ExtraDrawState {
   motorSpeed?: number;
   switchPos?: number;
   meterValue?: number;
+  leadHalfLen?: number;
 }
 
 export function drawCommonElement(
@@ -44,6 +45,7 @@ export function drawCommonElement(
   standard: SymbolStandard,
   extra: ExtraDrawState
 ): boolean {
+  const halfLen = extra.leadHalfLen ?? 40;
   switch (comp.type) {
     case 'src_l1':
       drawRoundTerminal(ctx, 'L1', '#A0522D', '#29170f', '#f5cba7', comp.rotation);
@@ -70,28 +72,28 @@ export function drawCommonElement(
       drawMotor3Ph6PinRound(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight, extra.motorMode || '', extra.motorSpeed ?? 0);
       return true;
     case 'emergency_stop':
-      drawEmergencyStop(ctx, extra.active, standard);
+      drawEmergencyStop(ctx, extra.active, standard, halfLen);
       return true;
     case 'limit_switch':
       drawLimitSwitch(ctx, extra.active, standard, comp.props?.actuationMode === 'latching', extra.isLight);
       return true;
     case 'buzzer':
-      drawBuzzer(ctx, extra.active, extra.isLight, extra.timeMs ?? 0);
+      drawBuzzer(ctx, extra.active, extra.isLight, extra.timeMs ?? 0, halfLen);
       return true;
     case 'cam_switch':
       drawCamSwitch(ctx, String(comp.props?.mode || '0-1'), extra.switchPos ?? 0, comp.rotation, extra.accentColor, extra.isLight);
       return true;
     case 'ammeter':
-      drawPanelMeter(ctx, 'A', comp.rotation, extra.simActive && (extra.meterValue ?? 0) > 0, extra.isLight);
+      drawPanelMeter(ctx, 'A', comp.rotation, extra.simActive && (extra.meterValue ?? 0) > 0, extra.isLight, halfLen);
       return true;
     case 'voltmeter':
-      drawPanelMeter(ctx, 'V', comp.rotation, extra.simActive && (extra.meterValue ?? 0) > 0, extra.isLight);
+      drawPanelMeter(ctx, 'V', comp.rotation, extra.simActive && (extra.meterValue ?? 0) > 0, extra.isLight, halfLen);
       return true;
     case 'signal_lamp':
-      drawSignalLamp(ctx, extra.active, String(comp.props?.color || 'green'), extra.isLight);
+      drawSignalLamp(ctx, extra.active, String(comp.props?.color || 'green'), extra.isLight, halfLen);
       return true;
     case 'fuse':
-      drawFuse(ctx, extra.tripped, standard);
+      drawFuse(ctx, extra.tripped, standard, halfLen);
       return true;
     case 'fuse_3ph':
       drawFuse3Ph(ctx, extra.tripped, standard);

@@ -14,16 +14,17 @@ func (s *ScenarioEngine) stepPhysics(p models.Project, stepRes ElectroStepResult
 		s.motor1Dir, s.motor1Speed = effDir, spd
 		vel := float64(effDir) * spd * 0.25
 		next := s.position + vel*dt
-		if next <= 0.0 && driveDir < 0 {
-			s.position, s.velocity = 0.0, 0
-			s.triggerFault("elevator_crash", "HATA: Asansör mekanik limite çarptı!")
+		if (next <= 0.0 && driveDir < 0) || (next >= 1.0 && driveDir > 0) {
+			if next <= 0.0 {
+				s.position = 0.0
+			} else {
+				s.position = 1.0
+			}
+			s.velocity = 0
+			s.applyMechanicalJam(dt, s.cfg.Bindings["motor"])
 			return
 		}
-		if next >= 1.0 && driveDir > 0 {
-			s.position, s.velocity = 1.0, 0
-			s.triggerFault("elevator_crash", "HATA: Asansör mekanik limite çarptı!")
-			return
-		}
+		s.clearJam()
 		s.position = clamp01(next)
 		s.velocity = vel
 		if (s.position <= 0 && vel < 0) || (s.position >= 1 && vel > 0) {
@@ -68,16 +69,18 @@ func (s *ScenarioEngine) stepPhysics(p models.Project, stepRes ElectroStepResult
 		s.motor1Dir, s.motor1Speed = effDir, spd
 		vel := float64(effDir) * spd * 0.25
 		next := s.position + vel*dt
-		if next <= 0.0 && driveDir < 0 {
-			s.position, s.velocity = 0.0, 0
-			s.triggerFault("gate_crash", "HATA: Garaj kapısı mekanik limite zorlandı!")
+		if (next <= 0.0 && driveDir < 0) || (next >= 1.0 && driveDir > 0) {
+			if next <= 0.0 {
+				s.position = 0.0
+				s.obstacleActive = false
+			} else {
+				s.position = 1.0
+			}
+			s.velocity = 0
+			s.applyMechanicalJam(dt, s.cfg.Bindings["motor"])
 			return
 		}
-		if next >= 1.0 && driveDir > 0 {
-			s.position, s.velocity = 1.0, 0
-			s.triggerFault("gate_crash", "HATA: Garaj kapısı mekanik limite zorlandı!")
-			return
-		}
+		s.clearJam()
 		s.position = clamp01(next)
 		if s.position <= 0.02 {
 			s.obstacleActive = false
@@ -108,6 +111,22 @@ func (s *ScenarioEngine) stepPhysics(p models.Project, stepRes ElectroStepResult
 	}
 }
 
+func (s *ScenarioEngine) clearJam() {
+	s.jamElapsed = 0
+	s.jamLoadRatio = 0
+	s.jamMotorLabel = ""
+}
+
+func (s *ScenarioEngine) applyMechanicalJam(dt float64, motorLabel string) {
+	s.jamElapsed += dt
+	s.jamLoadRatio = 1.0 + 2.0*(s.jamElapsed/2.75)
+	s.jamMotorLabel = strings.TrimSpace(motorLabel)
+	if s.jamLoadRatio >= 3.0 {
+		s.jamLoadRatio = 3.0
+		s.triggerFault("mechanical_jam", "HATA: Mekanik sıkışma — Aşırı yük (%300) nedeniyle motor hasar gördü!")
+	}
+}
+
 func (s *ScenarioEngine) triggerFault(kind, msg string) {
 	s.faultActive = true
 	s.faultKind = kind
@@ -124,8 +143,8 @@ func (s *ScenarioEngine) recomputeSensors() {
 	bind := func(key string, on bool) {
 		sensors[key] = on
 		if on {
-			if lbl := strings.TrimSpace(s.cfg.Bindings[key]); lbl != "" {
-				labels[lbl] = true
+			if tag := extractTagFromToken(s.cfg.Bindings[key]); tag != "" {
+				labels[tag] = true
 			}
 		}
 	}
@@ -155,12 +174,12 @@ func (s *ScenarioEngine) recomputeSensors() {
 }
 
 func findMotorStateByLabel(p models.Project, stepRes ElectroStepResult, label string) (int, int, float64) {
-	lbl := strings.TrimSpace(label)
-	if lbl == "" {
+	tag := extractTagFromToken(label)
+	if tag == "" {
 		return 0, 0, 0
 	}
 	for _, c := range p.Components {
-		if (c.Type == "motor_3ph" || c.Type == "motor_3ph_6pin") && c.Label == lbl {
+		if (c.Type == "motor_3ph" || c.Type == "motor_3ph_6pin") && componentMatchTag(c) == tag {
 			driveDir := stepRes.MotorDirections[c.ID]
 			spd := stepRes.MotorSpeeds[c.ID]
 			effDir := driveDir
@@ -174,12 +193,12 @@ func findMotorStateByLabel(p models.Project, stepRes ElectroStepResult, label st
 }
 
 func isAnyByLabelOn(p models.Project, stepRes ElectroStepResult, label, compType string) bool {
-	lbl := strings.TrimSpace(label)
-	if lbl == "" {
+	tag := extractTagFromToken(label)
+	if tag == "" {
 		return false
 	}
 	for _, c := range p.Components {
-		if c.Type == compType && c.Label == lbl && stepRes.ComponentStates[c.ID] {
+		if c.Type == compType && componentMatchTag(c) == tag && stepRes.ComponentStates[c.ID] {
 			return true
 		}
 	}

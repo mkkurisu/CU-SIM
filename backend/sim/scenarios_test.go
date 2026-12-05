@@ -96,12 +96,12 @@ func TestElevatorCrashAndLatchingLimit(t *testing.T) {
 		t.Fatalf("expected latching LS2 to trigger at mid-floor")
 	}
 
-	// Continue driving CW into top mechanical stop (1.0) -> immediate SimError fault.
+	// Continue driving CW into top mechanical stop (1.0) -> ramps mechanical jam overload to 300% -> SimError fault.
 	for i := 0; i < 300 && snap.Status != models.SimError; i++ {
 		snap = c.Step()
 	}
-	if snap.Status != models.SimError || !snap.Scenario.FaultActive || snap.Scenario.FaultMessage != "HATA: Asansör mekanik limite çarptı!" {
-		t.Fatalf("expected elevator crash SimError, got status=%s fault=%+v", snap.Status, snap.Scenario)
+	if snap.Status != models.SimError || !snap.Scenario.FaultActive || snap.Scenario.FaultMessage != "HATA: Mekanik sıkışma — Aşırı yük (%300) nedeniyle motor hasar gördü!" {
+		t.Fatalf("expected elevator jam SimError, got status=%s fault=%+v", snap.Status, snap.Scenario)
 	}
 }
 
@@ -196,7 +196,7 @@ func TestGateObstacleLockAndCrash(t *testing.T) {
 			c.ScenarioAction("set_obstacle", 1.0)
 		}
 	}
-	if snap.Status != models.SimError || snap.Scenario.FaultMessage != "HATA: Garaj kapısı mekanik limite zorlandı!" {
-		t.Fatalf("expected gate crash SimError, got status=%s fault=%+v", snap.Status, snap.Scenario)
+	if snap.Status != models.SimError || snap.Scenario.FaultMessage != "HATA: Mekanik sıkışma — Aşırı yük (%300) nedeniyle motor hasar gördü!" {
+		t.Fatalf("expected gate jam SimError, got status=%s fault=%+v", snap.Status, snap.Scenario)
 	}
 }

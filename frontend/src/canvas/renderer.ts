@@ -17,6 +17,7 @@ import {
 import { type CanvasState } from './state';
 import { getCompBodyRect } from './state_helpers';
 import { drawComponentSymbol, type LinkedTimerInfo } from './symbols';
+import { drawComponentCurrentDots } from './wire_jumps';
 import type { Viewport } from './viewport';
 
 export class CanvasRenderer {
@@ -146,11 +147,14 @@ export class CanvasRenderer {
 
     const showFlow = this.state.settings.showCurrentFlow && (snap.status === 'running' || (snap.status === 'paused' && snap.tick > 0));
     if (showFlow) {
-      drawCurrentDots(ctx, this.state.project.wires, snap.activeWires, isLight, this.visualSimTime);
+      drawCurrentDots(ctx, this.state.project.wires, snap.activeWires, isLight, this.visualSimTime, this.state.settings.accent);
     }
 
     if (interactiveUi) drawActiveWire(ctx, this.state, this.viewport);
     this.drawComponents(ctx, isLight, timeMs, interactiveUi, simDelta);
+    if (showFlow) {
+      drawComponentCurrentDots(ctx, this.state, isLight, this.visualSimTime, this.state.settings.accent);
+    }
     if (interactiveUi) drawMarqueeRect(ctx, this.state.marqueeRect, this.viewport.zoom);
   }
 
@@ -264,13 +268,20 @@ export class CanvasRenderer {
         },
       });
 
-      for (const pin of comp.pins) {
-        const pos = this.state.getPinWorldPos(comp, pin);
-        const hovered = this.state.hoveredPin?.component.id === comp.id && this.state.hoveredPin?.pin.id === pin.id;
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, hovered ? 5 : 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = hovered ? '#38bdf8' : '#f59e0b';
-        ctx.fill();
+      if (interactiveUi) {
+        for (const pin of comp.pins) {
+          const pos = this.state.getPinWorldPos(comp, pin);
+          const hovered = this.state.hoveredPin?.component.id === comp.id && this.state.hoveredPin?.pin.id === pin.id;
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, hovered ? 5 : 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = hovered ? '#e2e8f0' : isLight ? '#64748b' : '#94a3b8';
+          ctx.fill();
+          if (hovered) {
+            ctx.strokeStyle = isLight ? '#0f172a' : '#334155';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+          }
+        }
       }
     }
   }

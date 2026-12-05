@@ -166,6 +166,7 @@ export interface ScenarioSnapshot {
   faultActive: boolean;
   faultKind: string;
   faultMessage: string;
+  jamLoadRatio?: number;
   activeSensors: Record<string, boolean>;
   triggeredLabels: Record<string, boolean>;
 }
@@ -194,6 +195,7 @@ export interface TickSnapshot {
   thermalHeat?: Record<string, number>;
   trippedDevices?: Record<string, boolean>;
   activeWires?: Record<string, number>;
+  activeCompPaths?: Record<string, number[]>;
   wireCurrents?: Record<string, number>;
   wireVoltages?: Record<string, number>;
   meterValues?: Record<string, number>;

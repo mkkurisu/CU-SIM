@@ -197,8 +197,12 @@ func AnalyzeTopologyWithContacts(p models.Project, closedPairs map[string][][2]i
 }
 
 func pinWorldPos(c models.Component, p models.Pin) (float64, float64) {
-	rad := float64(c.Rotation) * math.Pi / 180.0
-	cos, sin := math.Round(math.Cos(rad)), math.Round(math.Sin(rad))
+	rot := math.Mod(math.Mod(c.Rotation, 360.0)+360.0, 360.0)
+	rad := rot * math.Pi / 180.0
+	cos, sin := math.Cos(rad), math.Sin(rad)
+	if math.Abs(math.Mod(rot, 90.0)) < 1e-6 {
+		cos, sin = math.Round(cos), math.Round(sin)
+	}
 	return c.X + p.RelX*cos - p.RelY*sin, c.Y + p.RelX*sin + p.RelY*cos
 }
 

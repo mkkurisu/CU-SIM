@@ -18,13 +18,13 @@ type Emitter func(event string, data any)
 
 // Controller manages simulation lifecycle, electromechanical state, and throttled emits.
 type Controller struct {
-	mu       sync.Mutex
-	tabID    string
-	status   models.SimStatus
-	tick     uint64
-	simTime  float64
-	speed    float64
-	project  models.Project
+	mu                 sync.Mutex
+	tabID              string
+	status             models.SimStatus
+	tick               uint64
+	simTime            float64
+	speed              float64
+	project            models.Project
 	inputs             map[string]bool
 	prevScenarioLimits map[string]bool
 	electro            *ElectroState
@@ -74,22 +74,14 @@ func (c *Controller) Status() models.SimStatus {
 func (c *Controller) SetProject(p models.Project) models.TickSnapshot {
 	c.mu.Lock()
 	c.project = p
+	pruneMissingBoolMaps(p, c.inputs, c.prevScenarioLimits)
+	c.electro.PruneMissing(p)
 	c.analyzeLocked(0)
 	hasFault := c.hasFaultLocked()
 	if !hasFault && c.status == models.SimError {
 		c.status = models.SimIdle
 	}
-	shouldStop := hasFault && c.status == models.SimRunning
-	if shouldStop {
-		c.status = models.SimError
-	}
-	snap := c.snapshotLocked()
-	c.emitLocked(snap, true)
-	c.mu.Unlock()
-	if shouldStop {
-		c.stopLoop()
-	}
-	return snap
+	return c.finishMutateLocked()
 }
 
 // SetComponentInput updates an interactive element's state (e.g., pressed button).
@@ -97,18 +89,7 @@ func (c *Controller) SetComponentInput(id string, active bool) models.TickSnapsh
 	c.mu.Lock()
 	c.inputs[id] = active
 	c.analyzeLocked(0)
-	shouldStop := false
-	if c.hasFaultLocked() && c.status == models.SimRunning {
-		c.status = models.SimError
-		shouldStop = true
-	}
-	snap := c.snapshotLocked()
-	c.emitLocked(snap, true)
-	c.mu.Unlock()
-	if shouldStop {
-		c.stopLoop()
-	}
-	return snap
+	return c.finishMutateLocked()
 }
 
 // SetSwitchPosition updates a multi-position switch (e.g., cam switch 0/1/2) during simulation.
@@ -116,18 +97,7 @@ func (c *Controller) SetSwitchPosition(id string, pos int) models.TickSnapshot {
 	c.mu.Lock()
 	c.electro.SwitchPositions[id] = pos
 	c.analyzeLocked(0)
-	shouldStop := false
-	if c.hasFaultLocked() && c.status == models.SimRunning {
-		c.status = models.SimError
-		shouldStop = true
-	}
-	snap := c.snapshotLocked()
-	c.emitLocked(snap, true)
-	c.mu.Unlock()
-	if shouldStop {
-		c.stopLoop()
-	}
-	return snap
+	return c.finishMutateLocked()
 }
 
 // UpdateComponentProp updates a single numeric property live (e.g., from Sliders) and re-evaluates.
@@ -143,18 +113,7 @@ func (c *Controller) UpdateComponentProp(id string, key string, value float64) m
 		}
 	}
 	c.analyzeLocked(0)
-	shouldStop := false
-	if c.hasFaultLocked() && c.status == models.SimRunning {
-		c.status = models.SimError
-		shouldStop = true
-	}
-	snap := c.snapshotLocked()
-	c.emitLocked(snap, true)
-	c.mu.Unlock()
-	if shouldStop {
-		c.stopLoop()
-	}
-	return snap
+	return c.finishMutateLocked()
 }
 
 // ResetDevice resets a tripped fuse or thermal relay during simulation.

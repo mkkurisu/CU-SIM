@@ -31,6 +31,35 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+}
+
+.menubar-history {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.menubar-spacer-right {
+  flex: 1;
+  min-width: 0;
+}
+
+.menubar-history-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  font-weight: 500;
+}
+
+.menubar-history-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .menubar-brand {
@@ -141,6 +170,8 @@
 
 /* --- TABBAR --- */
 .tabbar {
+  width: 100%;
+  min-width: 0;
   height: 33px;
   background: var(--bg-dark);
   border-bottom: 1px solid var(--border);
@@ -154,7 +185,8 @@
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -166,6 +198,7 @@
 
 .tab-item {
   height: 28px;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;

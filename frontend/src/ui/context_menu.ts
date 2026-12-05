@@ -33,41 +33,50 @@ export function openContextMenu(
 ): void {
   closeContextMenu();
 
-  const locked = cb.isRunning?.() ?? false;
   const menu = document.createElement('div');
   menu.className = 'context-menu';
-
   const items: Array<{ label: string; disabled?: boolean; muted?: boolean; danger?: boolean; action: () => void }> = [];
 
   if (target.kind === 'component') {
-    items.push(
-      { label: 'Düzenle', disabled: locked, action: cb.onEdit },
-      { label: 'Kopyala', disabled: locked, action: cb.onCopy },
-      { label: 'Döndür (90°)', disabled: locked, action: cb.onRotate },
-      { label: 'Sil', disabled: locked, danger: true, action: cb.onDelete },
-      { label: 'Sürgü Ekle', disabled: locked, action: cb.onAddSlider },
-      { label: 'Osiloskopta İzle', action: cb.onWatchOscilloscope },
-      { label: 'Bilgi', muted: true, action: cb.onInfo }
-    );
-    if (target.comp.type === 'limit_switch' && cb.onSetLimitMode) {
-      const mode = target.comp.props?.actuationMode === 'latching' ? 'latching' : 'momentary';
-      const setMode = cb.onSetLimitMode;
-      items.splice(5, 0,
-        { label: `${mode === 'momentary' ? '●' : '○'} Yaylı (Momentary)`, action: () => setMode('momentary') },
-        { label: `${mode === 'latching' ? '●' : '○'} Kalıcı (Latching)`, action: () => setMode('latching') }
+    if (target.comp.type === 'text_note') {
+      items.push(
+        { label: 'Düzenle', action: cb.onEdit },
+        { label: 'Kopyala', action: cb.onCopy },
+        { label: 'Döndür (90°)', action: cb.onRotate },
+        { label: 'Sil', danger: true, action: cb.onDelete }
       );
+    } else {
+      items.push(
+        { label: 'Düzenle', action: cb.onEdit },
+        { label: 'Kopyala', action: cb.onCopy },
+        { label: 'Döndür (90°)', action: cb.onRotate },
+        { label: 'Sil', danger: true, action: cb.onDelete },
+        { label: 'Sürgü Ekle', action: cb.onAddSlider },
+        { label: 'Osiloskopta İzle', action: cb.onWatchOscilloscope },
+        { label: 'Bilgi', muted: true, action: cb.onInfo }
+      );
+      if (target.comp.type === 'limit_switch' && cb.onSetLimitMode) {
+        const mode = target.comp.props?.actuationMode === 'latching' ? 'latching' : 'momentary';
+        const setMode = cb.onSetLimitMode;
+        items.splice(
+          5,
+          0,
+          { label: `${mode === 'momentary' ? '●' : '○'} Yaylı (Momentary)`, action: () => setMode('momentary') },
+          { label: `${mode === 'latching' ? '●' : '○'} Kalıcı (Latching)`, action: () => setMode('latching') }
+        );
+      }
     }
   } else if (target.kind === 'wire') {
     items.push(
-      { label: 'Kopyala', disabled: locked, action: cb.onCopy },
-      { label: 'Sil', disabled: locked, danger: true, action: cb.onDelete },
+      { label: 'Kopyala', action: cb.onCopy },
+      { label: 'Sil', danger: true, action: cb.onDelete },
       { label: 'Osiloskopta İzle', action: cb.onWatchOscilloscope }
     );
   } else {
-    const canPaste = !locked && cb.hasClipboard();
+    const canPaste = cb.hasClipboard();
     items.push(
       { label: 'Yapıştır', disabled: !canPaste, action: cb.onPaste },
-      { label: 'Metin', disabled: locked, action: cb.onAddText }
+      { label: 'Metin', action: cb.onAddText }
     );
   }
 
