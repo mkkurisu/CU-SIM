@@ -1,4 +1,4 @@
-import type { Component } from '../types/circuit';
+import type { Component, Pin } from '../types/circuit';
 import { extractDisplayTag } from './id_utils';
 import {
   drawCommonElement,
@@ -17,30 +17,31 @@ export function drawAnsiSymbol(
   const hl = extra.leadHalfLen ?? 40;
   const tag = extractDisplayTag(comp);
 
+  const p = comp.pins;
   switch (comp.type) {
     case 'push_button':
-      drawAnsiNOButton(ctx, active, hl);
+      drawAnsiNOButton(ctx, active, -hl, hl);
       break;
     case 'push_button_nc':
-      drawAnsiNCButton(ctx, active, hl);
+      drawAnsiNCButton(ctx, active, -hl, hl);
       break;
     case 'jog_4pin':
-      drawAnsiJog4(ctx, active);
+      drawAnsiJog4(ctx, active, p);
       break;
     case 'jog_3pin':
-      drawAnsiJog3(ctx, active);
+      drawAnsiJog3(ctx, active, p);
       break;
     case 'contact_no':
-      drawAnsiContactNO(ctx, active, hl);
+      drawAnsiContactNO(ctx, active, -hl, hl);
       break;
     case 'contact_nc':
-      drawAnsiContactNC(ctx, active, hl);
+      drawAnsiContactNC(ctx, active, -hl, hl);
       break;
     case 'contact_3no':
-      drawThreePoles(ctx, () => drawAnsiContactNO(ctx, active));
+      drawThreePoles(ctx, p, (lx, rx) => drawAnsiContactNO(ctx, active, lx, rx));
       break;
     case 'contact_3nc':
-      drawThreePoles(ctx, () => drawAnsiContactNC(ctx, active));
+      drawThreePoles(ctx, p, (lx, rx) => drawAnsiContactNC(ctx, active, lx, rx));
       break;
     case 'contactor_coil':
       drawAnsiCoil(ctx, tag, comp.rotation, active, null, 0, extra.isLight, hl);
@@ -60,19 +61,20 @@ export function drawAnsiSymbol(
   }
 }
 
-function drawThreePoles(ctx: CanvasRenderingContext2D, drawOne: () => void): void {
-  for (const yOff of [-40, 0, 40]) {
+function drawThreePoles(ctx: CanvasRenderingContext2D, pins: Pin[], drawOne: (lx: number, rx: number) => void): void {
+  const ys = [-40, 0, 40];
+  for (let i = 0; i < ys.length; i++) {
     ctx.save();
-    ctx.translate(0, yOff);
-    drawOne();
+    ctx.translate(0, ys[i]);
+    drawOne(pins[i * 2]?.relX ?? -40, pins[i * 2 + 1]?.relX ?? 40);
     ctx.restore();
   }
   drawThreePoleTie(ctx);
 }
 
 // Vertical plunger only (top T horizontal bar removed per Faz 2 Final spec).
-function drawAnsiNOButton(ctx: CanvasRenderingContext2D, pressed: boolean, halfLen = 40): void {
-  drawLeads(ctx, 14, halfLen);
+function drawAnsiNOButton(ctx: CanvasRenderingContext2D, pressed: boolean, leftX = -40, rightX = 40): void {
+  drawLeads(ctx, 14, leftX, rightX);
   drawTerminalDot(ctx, -14, 0);
   drawTerminalDot(ctx, 14, 0);
   const barY = pressed ? -2 : -11;
@@ -87,8 +89,8 @@ function drawAnsiNOButton(ctx: CanvasRenderingContext2D, pressed: boolean, halfL
   ctx.restore();
 }
 
-function drawAnsiNCButton(ctx: CanvasRenderingContext2D, pressed: boolean, halfLen = 40): void {
-  drawLeads(ctx, 14, halfLen);
+function drawAnsiNCButton(ctx: CanvasRenderingContext2D, pressed: boolean, leftX = -40, rightX = 40): void {
+  drawLeads(ctx, 14, leftX, rightX);
   drawTerminalDot(ctx, -14, 0);
   drawTerminalDot(ctx, 14, 0);
   const barY = pressed ? 12 : 2.5;
@@ -103,14 +105,14 @@ function drawAnsiNCButton(ctx: CanvasRenderingContext2D, pressed: boolean, halfL
   ctx.restore();
 }
 
-function drawAnsiJog4(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+function drawAnsiJog4(ctx: CanvasRenderingContext2D, pressed: boolean, pins: Pin[] = []): void {
   ctx.save();
   ctx.translate(0, -20);
-  drawAnsiNCButton(ctx, pressed);
+  drawAnsiNCButton(ctx, pressed, pins[0]?.relX ?? -40, pins[1]?.relX ?? 40);
   ctx.restore();
   ctx.save();
   ctx.translate(0, 20);
-  drawAnsiNOButton(ctx, pressed);
+  drawAnsiNOButton(ctx, pressed, pins[2]?.relX ?? -40, pins[3]?.relX ?? 40);
   ctx.restore();
   ctx.save();
   ctx.setLineDash([3, 2]);
@@ -121,11 +123,11 @@ function drawAnsiJog4(ctx: CanvasRenderingContext2D, pressed: boolean): void {
   ctx.restore();
 }
 
-function drawAnsiJog3(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+function drawAnsiJog3(ctx: CanvasRenderingContext2D, pressed: boolean, pins: Pin[] = []): void {
   // Same vertical dual-contact body as JOG 4-pin, with internal left bridge & only 1 left COM pin (-40,-20)
   ctx.save();
   ctx.translate(0, -20);
-  drawAnsiNCButton(ctx, pressed);
+  drawAnsiNCButton(ctx, pressed, pins[0]?.relX ?? -40, pins[1]?.relX ?? 40);
   ctx.restore();
 
   ctx.save();
@@ -135,7 +137,7 @@ function drawAnsiJog3(ctx: CanvasRenderingContext2D, pressed: boolean): void {
   ctx.moveTo(-32, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(pins[2]?.relX ?? 40, 0);
   ctx.stroke();
   drawTerminalDot(ctx, -14, 0);
   drawTerminalDot(ctx, 14, 0);
@@ -163,8 +165,8 @@ function drawAnsiJog3(ctx: CanvasRenderingContext2D, pressed: boolean): void {
   ctx.restore();
 }
 
-function drawAnsiContactNO(ctx: CanvasRenderingContext2D, closed: boolean, halfLen = 40): void {
-  drawLeads(ctx, 10, halfLen);
+function drawAnsiContactNO(ctx: CanvasRenderingContext2D, closed: boolean, leftX = -40, rightX = 40): void {
+  drawLeads(ctx, 10, leftX, rightX);
   ctx.save();
   if (closed) ctx.strokeStyle = '#22c55e';
   ctx.beginPath();
@@ -180,8 +182,8 @@ function drawAnsiContactNO(ctx: CanvasRenderingContext2D, closed: boolean, halfL
   ctx.restore();
 }
 
-function drawAnsiContactNC(ctx: CanvasRenderingContext2D, opened: boolean, halfLen = 40): void {
-  drawLeads(ctx, 10, halfLen);
+function drawAnsiContactNC(ctx: CanvasRenderingContext2D, opened: boolean, leftX = -40, rightX = 40): void {
+  drawLeads(ctx, 10, leftX, rightX);
   ctx.save();
   if (opened) ctx.strokeStyle = '#f59e0b';
   ctx.beginPath();
@@ -207,7 +209,7 @@ function drawAnsiCoil(
   isLight: boolean,
   halfLen = 40
 ): void {
-  drawLeads(ctx, 19, halfLen);
+  drawLeads(ctx, 19, -halfLen, halfLen);
   ctx.save();
   if (energized) {
     ctx.fillStyle = isLight ? '#bbf7d0' : '#14532d';
@@ -249,12 +251,12 @@ function drawAnsiResistor(ctx: CanvasRenderingContext2D, halfLen = 40): void {
   ctx.stroke();
 }
 
-function drawLeads(ctx: CanvasRenderingContext2D, gap: number, halfLen = 40): void {
+function drawLeads(ctx: CanvasRenderingContext2D, gap: number, leftX = -40, rightX = 40): void {
   ctx.beginPath();
-  ctx.moveTo(-halfLen, 0);
+  ctx.moveTo(leftX, 0);
   ctx.lineTo(-gap, 0);
   ctx.moveTo(gap, 0);
-  ctx.lineTo(halfLen, 0);
+  ctx.lineTo(rightX, 0);
   ctx.stroke();
 }
 

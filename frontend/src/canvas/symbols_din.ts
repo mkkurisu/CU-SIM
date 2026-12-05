@@ -1,4 +1,4 @@
-import type { Component } from '../types/circuit';
+import type { Component, Pin } from '../types/circuit';
 import { extractDisplayTag } from './id_utils';
 import {
   drawCommonElement,
@@ -17,30 +17,31 @@ export function drawDinSymbol(
   const hl = extra.leadHalfLen ?? 40;
   const tag = extractDisplayTag(comp);
 
+  const p = comp.pins;
   switch (comp.type) {
     case 'push_button':
-      drawDinNO(ctx, active, true, hl);
+      drawDinNO(ctx, active, true, -hl, hl);
       break;
     case 'push_button_nc':
-      drawDinNC(ctx, active, true, hl);
+      drawDinNC(ctx, active, true, -hl, hl);
       break;
     case 'jog_4pin':
-      drawDinJog4(ctx, active);
+      drawDinJog4(ctx, active, p);
       break;
     case 'jog_3pin':
-      drawDinJog3(ctx, active);
+      drawDinJog3(ctx, active, p);
       break;
     case 'contact_no':
-      drawDinNO(ctx, active, false, hl);
+      drawDinNO(ctx, active, false, -hl, hl);
       break;
     case 'contact_nc':
-      drawDinNC(ctx, active, false, hl);
+      drawDinNC(ctx, active, false, -hl, hl);
       break;
     case 'contact_3no':
-      drawThreePoles(ctx, () => drawDinNO(ctx, active, false));
+      drawThreePoles(ctx, p, (lx, rx) => drawDinNO(ctx, active, false, lx, rx));
       break;
     case 'contact_3nc':
-      drawThreePoles(ctx, () => drawDinNC(ctx, active, false));
+      drawThreePoles(ctx, p, (lx, rx) => drawDinNC(ctx, active, false, lx, rx));
       break;
     case 'contactor_coil':
       drawDinCoil(ctx, tag, comp.rotation, active, null, 0, extra.isLight, hl);
@@ -60,22 +61,23 @@ export function drawDinSymbol(
   }
 }
 
-function drawThreePoles(ctx: CanvasRenderingContext2D, drawOne: () => void): void {
-  for (const yOff of [-40, 0, 40]) {
+function drawThreePoles(ctx: CanvasRenderingContext2D, pins: Pin[], drawOne: (lx: number, rx: number) => void): void {
+  const ys = [-40, 0, 40];
+  for (let i = 0; i < ys.length; i++) {
     ctx.save();
-    ctx.translate(0, yOff);
-    drawOne();
+    ctx.translate(0, ys[i]);
+    drawOne(pins[i * 2]?.relX ?? -40, pins[i * 2 + 1]?.relX ?? 40);
     ctx.restore();
   }
   drawThreePoleTie(ctx);
 }
 
-function drawDinNO(ctx: CanvasRenderingContext2D, closed: boolean, isButton: boolean, halfLen = 40): void {
+function drawDinNO(ctx: CanvasRenderingContext2D, closed: boolean, isButton: boolean, leftX = -40, rightX = 40): void {
   ctx.beginPath();
-  ctx.moveTo(-halfLen, 0);
+  ctx.moveTo(leftX, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(halfLen, 0);
+  ctx.lineTo(rightX, 0);
   ctx.stroke();
 
   ctx.save();
@@ -95,12 +97,12 @@ function drawDinNO(ctx: CanvasRenderingContext2D, closed: boolean, isButton: boo
   if (isButton) drawActuatorPlunger(ctx, closed ? -2 : -6);
 }
 
-function drawDinNC(ctx: CanvasRenderingContext2D, opened: boolean, isButton: boolean, halfLen = 40): void {
+function drawDinNC(ctx: CanvasRenderingContext2D, opened: boolean, isButton: boolean, leftX = -40, rightX = 40): void {
   ctx.beginPath();
-  ctx.moveTo(-halfLen, 0);
+  ctx.moveTo(leftX, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(halfLen, 0);
+  ctx.lineTo(rightX, 0);
   ctx.moveTo(14, 0);
   ctx.lineTo(14, -9);
   ctx.stroke();
@@ -121,21 +123,21 @@ function drawDinNC(ctx: CanvasRenderingContext2D, opened: boolean, isButton: boo
   if (isButton) drawActuatorPlunger(ctx, opened ? -7 : -5);
 }
 
-function drawDinJog4(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+function drawDinJog4(ctx: CanvasRenderingContext2D, pressed: boolean, pins: Pin[] = []): void {
   ctx.save();
   ctx.translate(0, -20);
-  drawDinNC(ctx, pressed, true);
+  drawDinNC(ctx, pressed, true, pins[0]?.relX ?? -40, pins[1]?.relX ?? 40);
   ctx.restore();
   ctx.save();
   ctx.translate(0, 20);
-  drawDinNO(ctx, pressed, false);
+  drawDinNO(ctx, pressed, false, pins[2]?.relX ?? -40, pins[3]?.relX ?? 40);
   ctx.restore();
 }
 
-function drawDinJog3(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+function drawDinJog3(ctx: CanvasRenderingContext2D, pressed: boolean, pins: Pin[] = []): void {
   ctx.save();
   ctx.translate(0, -20);
-  drawDinNC(ctx, pressed, true);
+  drawDinNC(ctx, pressed, true, pins[0]?.relX ?? -40, pins[1]?.relX ?? 40);
   ctx.restore();
   ctx.save();
   ctx.translate(0, 20);
@@ -143,7 +145,7 @@ function drawDinJog3(ctx: CanvasRenderingContext2D, pressed: boolean): void {
   ctx.moveTo(-32, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(pins[2]?.relX ?? 40, 0);
   ctx.stroke();
   if (pressed) ctx.strokeStyle = '#22c55e';
   ctx.beginPath();

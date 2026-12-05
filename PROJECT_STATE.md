@@ -1,6 +1,6 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 2.4r2 TAMAMLANDI (FAZ 3'E HAZIR) — Sekme Yatay Kaydırma, Sekmeye Özel Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), `.cuecad` Sadeleştirme, Modül "Çok Yakında" Ekranları, SVG `<text>` & Temiz Dışa Aktarma, Kablo Atlama Yayı (`r ≈ 5px`), Eleman İçi Akım Noktaları, 2 Pinli Falstad Pin Sürükleme, Canlı Düzenleme, Global Pano, İngilizce Önekli ID Sistemi ve Asansör/Garaj Kapısı Mekanik Sıkışma (%300) Fiziği TAMAMLANDI  
+**Güncel Durum:** FAZ 2.4r3 TAMAMLANDI (FAZ 3'E HAZIR) — Kablo Atlama Yayı Z-Order & Yön Düzeltmesi, Dışa Aktarmada Pin Gizleme / Yalnızca Gerçek Düğüm Noktası, 1/3+ Pinli Elemanlarda Eksenel Pin Uzatma, `Ctrl + Tık` Çoklu Seçim ve Bağlam Menüsü `Sürgü Ekle` Temizliği TAMAMLANDI  
 **Sonraki Aşama:** FAZ 3 — Elektrik-Elektronik Modülü (Hibrit MNA Çözücü), 1 Fazlı Motor, Kondansatör / Kompanzasyon ve Canlı Sanal Osiloskop Dalga Formları
 
 ---
@@ -77,6 +77,7 @@ Project_CU-SIM/
         │   ├── history.ts
         │   ├── id_utils.ts
         │   ├── interaction.ts
+        │   ├── interaction_helpers.ts
         │   ├── palette_items.ts
         │   ├── pin_drag.ts
         │   ├── renderer.ts
@@ -241,6 +242,11 @@ Project_CU-SIM/
   - **2 Pinli Falstad Pin Sürükleme & Metin Düzeltmeleri (`pin_drag.ts`, `interaction.ts`, `symbols*.ts`, `context_menu.ts`):** 2 pinli elemanların pininden tutularak eksen boyunca orantılı uzatma/kısaltma ve dik eksende karşı pin sabitken grid yapışmalı döndürme eklendi; `text_note` metni artık gerçekten döner ve sağ tık menüsü yalnızca `Düzenle`, `Kopyala`, `Döndür`, `Sil` gösterir.
   - **Canlı Düzenleme, Global Pano & İngilizce Önekli ID (`id_utils.ts`, `clipboard.ts`, `id_match.go`, `controller.go`):** Simülasyon `Running` durumundayken tüm düzenleme kilitleri kaldırıldı ve mevcut motor hızları/termik ısıları korunarak Go backend'e canlı senkronizasyon sağlandı; global pano `domain` bilgisiyle sekmeler arası kalıcı yapıldı; iç ID'ler `coil_k1`, `cont_k1_1`, `tmr_t1`, `prot_fr1`, `eng_mo1` formatına taşındı ve kopyalama artışı yalnızca aynı öneke sahip elemanlara bakacak şekilde düzeltildi.
   - **Asansör & Garaj Kapısı Mekanik Sıkışma Rampası (`scenarios.go`, `scenarios_physics.go`, `motor.go`, `protection.go`):** Fiziksel sınırda (`%0`/`%100`) zorlanan motor `~2.75s` içinde kayıtlı `loadRatio` ayarını bozmadan efektif yükü `%100 → %300` bandında tırmandırır; uygun termik/sigorta devreyi açarak korur, koruma yoksa `%300` sınırında `SimError` verir (`"HATA: Mekanik sıkışma — Aşırı yük (%300) nedeniyle motor hasar gördü!"`).
+- **FAZ 2.4r3 — Kablo Atlama Yayı, SVG Temizliği, Pin Uzatma ve Seçim İyileştirmeleri:**
+  - **Z-Order Kablo Atlama Yayı (`wire_jumps.ts`, `renderer.ts`):** Kesişen düğümsüz kablolarda yalnızca sonradan çizilen (üstteki) kablo kendi eksenine göre (`yatay → yukarı`, `dikey → sağa`) `r = 5px` atlama yayı çizer; çizim sırası eklenme sırasına sadık kalarak üstteki yayın kesilmesini önler (tuval ve `.svg/.png/.jpg/.pdf` dışa aktarmalarında birebir aynıdır).
+  - **Dışa Aktarmada Pin / Düğüm Ayrımı (`wire_geometry.ts`, `renderer_effects.ts`, `renderer.ts`):** Tüm dışa aktarmalarda eleman bağlantı pin noktaları tamamen gizlenir; yalnızca 3 veya daha fazla elektriksel hattın birleştiği gerçek kavşaklarda (`deg >= 3`) düğüm noktası çizilir.
+  - **1 Pinli & 3+ Pinli Eksenel Pin Uzatma (`pin_drag.ts`, `interaction.ts`, `symbols*.ts`):** 2 pinli Falstad pin sürükleme korunurken; 1 pinli (`L1`, `L2`, `L3`, `N`, `PE`) ve 3+ pinli (`motor_3ph`, `motor_3ph_6pin`, `src_3ph`, `contact_3no/nc`, `fuse_3ph`, `thermal_relay`, `cam_switch`, `limit_switch`, `jog_*`) elemanların pinlerinden tutulup yalnızca o pinin çıkış ekseni boyunca minimum gövde sınırının altına inmeden uzatılıp kısaltılabilmesi eklendi.
+  - **`Ctrl + Tık` Çoklu Seçim & `Sürgü Ekle` Temizliği (`interaction.ts`, `state.ts`, `context_menu.ts`):** `Ctrl + Tık` ile eleman ve kabloların çoklu seçime eklenip çıkarılması (toggle) ve toplu taşıma/kopyalama/silme/geçmiş desteği sağlandı; sağ tık bağlam menüsünde canlı sürgü parametresi bulunmayan elemanlarda `Sürgü Ekle` seçeneği kaldırıldı.
 
 ---
 

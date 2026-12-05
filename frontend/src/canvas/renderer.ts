@@ -142,20 +142,21 @@ export class CanvasRenderer {
     if (exportBounds) drawExportGrid(ctx, exportBounds, this.viewport.gridSize, scale, isLight);
     else drawGrid(ctx, this.viewport, this.width, this.height, isLight);
 
+    this.drawComponents(ctx, isLight, timeMs, interactiveUi, simDelta);
     drawWires(ctx, this.state, isLight, interactiveUi);
-    drawJunctions(ctx, this.state, isLight);
+    drawJunctions(ctx, this.state, isLight, interactiveUi);
 
     const showFlow = this.state.settings.showCurrentFlow && (snap.status === 'running' || (snap.status === 'paused' && snap.tick > 0));
     if (showFlow) {
       drawCurrentDots(ctx, this.state.project.wires, snap.activeWires, isLight, this.visualSimTime, this.state.settings.accent);
-    }
-
-    if (interactiveUi) drawActiveWire(ctx, this.state, this.viewport);
-    this.drawComponents(ctx, isLight, timeMs, interactiveUi, simDelta);
-    if (showFlow) {
       drawComponentCurrentDots(ctx, this.state, isLight, this.visualSimTime, this.state.settings.accent);
     }
-    if (interactiveUi) drawMarqueeRect(ctx, this.state.marqueeRect, this.viewport.zoom);
+
+    if (interactiveUi) {
+      this.drawPinDots(ctx, isLight);
+      drawActiveWire(ctx, this.state, this.viewport);
+      drawMarqueeRect(ctx, this.state.marqueeRect, this.viewport.zoom);
+    }
   }
 
   private findLinkedTimer(label: string, type: string): LinkedTimerInfo | null {
@@ -267,20 +268,22 @@ export class CanvasRenderer {
           meterValue: this.state.latestTick.meterValues?.[comp.id] ?? 0,
         },
       });
+    }
+  }
 
-      if (interactiveUi) {
-        for (const pin of comp.pins) {
-          const pos = this.state.getPinWorldPos(comp, pin);
-          const hovered = this.state.hoveredPin?.component.id === comp.id && this.state.hoveredPin?.pin.id === pin.id;
-          ctx.beginPath();
-          ctx.arc(pos.x, pos.y, hovered ? 5 : 3.2, 0, Math.PI * 2);
-          ctx.fillStyle = hovered ? '#e2e8f0' : isLight ? '#64748b' : '#94a3b8';
-          ctx.fill();
-          if (hovered) {
-            ctx.strokeStyle = isLight ? '#0f172a' : '#334155';
-            ctx.lineWidth = 1.2;
-            ctx.stroke();
-          }
+  private drawPinDots(ctx: CanvasRenderingContext2D, isLight: boolean): void {
+    for (const comp of this.state.project.components) {
+      for (const pin of comp.pins) {
+        const pos = this.state.getPinWorldPos(comp, pin);
+        const hovered = this.state.hoveredPin?.component.id === comp.id && this.state.hoveredPin?.pin.id === pin.id;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, hovered ? 5 : 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = hovered ? '#e2e8f0' : isLight ? '#64748b' : '#94a3b8';
+        ctx.fill();
+        if (hovered) {
+          ctx.strokeStyle = isLight ? '#0f172a' : '#334155';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
         }
       }
     }

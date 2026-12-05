@@ -13,6 +13,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ['R', 'Seçili elemanı 90° döndür'],
   ['Delete / Backspace', 'Seçili eleman veya kabloyu sil'],
   ['Ctrl + Z / Ctrl + Y', 'Geri Al / İleri Al'],
+  ['Ctrl + Tık', 'Çoklu seçim (eleman / kablo ekle veya çıkar)'],
   ['Ctrl + C / Ctrl + V', 'Seçimi kopyala / İmlece yapıştır'],
   ['Orta Tık / Space + Sürükle', 'Tuvali kaydır (Pan)'],
   ['Fare Tekerleği', 'Yakınlaştır / Uzaklaştır (Zoom)'],

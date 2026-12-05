@@ -1,4 +1,4 @@
-import type { Component, SymbolStandard } from '../types/circuit';
+import type { Component, Pin, SymbolStandard } from '../types/circuit';
 
 export function drawUprightText(
   ctx: CanvasRenderingContext2D,
@@ -82,13 +82,14 @@ export function drawFuse(
   ctx: CanvasRenderingContext2D,
   tripped: boolean,
   standard: SymbolStandard,
-  halfLen = 40
+  leftX = -40,
+  rightX = 40
 ): void {
   ctx.beginPath();
-  ctx.moveTo(-halfLen, 0);
+  ctx.moveTo(leftX, 0);
   ctx.lineTo(-18, 0);
   ctx.moveTo(18, 0);
-  ctx.lineTo(halfLen, 0);
+  ctx.lineTo(rightX, 0);
   ctx.stroke();
 
   ctx.save();
@@ -118,12 +119,14 @@ export function drawFuse(
 export function drawFuse3Ph(
   ctx: CanvasRenderingContext2D,
   tripped: boolean,
-  standard: SymbolStandard
+  standard: SymbolStandard,
+  pins: Pin[] = []
 ): void {
-  for (const y of [-40, 0, 40]) {
+  const ys = [-40, 0, 40];
+  for (let i = 0; i < ys.length; i++) {
     ctx.save();
-    ctx.translate(0, y);
-    drawFuse(ctx, tripped, standard);
+    ctx.translate(0, ys[i]);
+    drawFuse(ctx, tripped, standard, pins[i * 2]?.relX ?? -40, pins[i * 2 + 1]?.relX ?? 40);
     ctx.restore();
   }
   drawThreePoleTie(ctx);
@@ -136,7 +139,8 @@ export function drawThermalRelay(
   rot: number,
   standard: SymbolStandard,
   isLight: boolean,
-  timeMs = 0
+  timeMs = 0,
+  pins: Pin[] = []
 ): void {
   // Dashed boundary frame around all 3 thermal elements
   ctx.save();
@@ -147,12 +151,14 @@ export function drawThermalRelay(
   ctx.restore();
 
   // Real thermal overload relays do NOT open the 3-phase main power path: keep heater symbols intact.
-  for (const y of [-40, 0, 40]) {
+  const ys = [-40, 0, 40];
+  for (let i = 0; i < ys.length; i++) {
+    const y = ys[i];
     ctx.beginPath();
-    ctx.moveTo(-40, y);
+    ctx.moveTo(pins[i * 2]?.relX ?? -40, y);
     ctx.lineTo(-14, y);
     ctx.moveTo(14, y);
-    ctx.lineTo(40, y);
+    ctx.lineTo(pins[i * 2 + 1]?.relX ?? 40, y);
     ctx.stroke();
 
     ctx.beginPath();

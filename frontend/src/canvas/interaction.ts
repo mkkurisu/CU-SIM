@@ -1,5 +1,6 @@
 import type { Component, Point, Wire } from '../types/circuit';
-import { applyTwoPinDrag, type PinDragState } from './pin_drag';
+import { beginRunningInteraction, finishRunningClick } from './interaction_helpers';
+import { applyAxialPinDrag, applyTwoPinDrag, getPinExitSpec, type PinDragState } from './pin_drag';
 import { PALETTE_ITEMS } from './symbols';
 import type { CanvasState } from './state';
 import type { Viewport } from './viewport';
@@ -24,9 +25,6 @@ export interface InteractionCallbacks {
   onHoverMove?: (clientX: number, clientY: number, worldX: number, worldY: number) => void;
   onHoverClear?: () => void;
 }
-
-const MOMENTARY_BUTTONS = new Set(['push_button', 'push_button_nc', 'jog_4pin', 'jog_3pin']);
-const RESETTABLE_DEVICES = new Set(['fuse', 'fuse_3ph', 'thermal_relay']);
 
 export class CanvasInteraction {
   private isPanning = false;
@@ -132,13 +130,28 @@ export class CanvasInteraction {
       return;
     }
 
-    const pinHit = this.state.findPinAt(world.x, world.y, 9);
-    if (pinHit && pinHit.component.pins.length === 2) {
-      const draggedIdx = pinHit.component.pins[0].id === pinHit.pin.id ? 0 : 1;
-      const fixedWorld = this.state.getPinWorldPos(pinHit.component, pinHit.component.pins[draggedIdx === 0 ? 1 : 0]);
-      this.state.selectSingleComponent(pinHit.component.id);
-      this.pinDrag = { comp: pinHit.component, draggedIdx, fixedWorld, moved: false };
+    if (e.ctrlKey || e.metaKey) {
+      const wire = this.state.findWireAt(world.x, world.y, 7);
+      if (wire) { this.state.toggleWireSelection(wire.id); return; }
+      const comp = this.state.findComponentAt(world.x, world.y);
+      if (comp) { this.state.toggleComponentSelection(comp.id); }
       return;
+    }
+
+    const pinHit = this.state.findPinAt(world.x, world.y, 9);
+    if (pinHit) {
+      const draggedIdx = pinHit.component.pins.findIndex((p) => p.id === pinHit.pin.id);
+      if (pinHit.component.pins.length === 2 && draggedIdx >= 0) {
+        const fixedWorld = this.state.getPinWorldPos(pinHit.component, pinHit.component.pins[draggedIdx === 0 ? 1 : 0]);
+        this.state.selectSingleComponent(pinHit.component.id);
+        this.pinDrag = { mode: 'two_pin', comp: pinHit.component, draggedIdx, fixedWorld, moved: false };
+        return;
+      }
+      if (draggedIdx >= 0 && getPinExitSpec(pinHit.component, draggedIdx) !== null) {
+        this.state.selectSingleComponent(pinHit.component.id);
+        this.pinDrag = { mode: 'axial', comp: pinHit.component, draggedIdx, moved: false };
+        return;
+      }
     }
 
     const wire = this.state.findWireAt(world.x, world.y, 7);
@@ -151,34 +164,13 @@ export class CanvasInteraction {
     if (comp) {
       if (!this.state.selectedComponentIds.has(comp.id)) this.state.selectSingleComponent(comp.id);
       this.startBulkDrag(world);
-      if (this.isRunning()) this.beginRunningInteraction(comp);
+      if (this.isRunning()) this.pendingSimClickComp = beginRunningInteraction(comp, this.state, this.callbacks);
       return;
     }
     this.state.clearSelection();
     this.marqueeStart = world;
     this.state.marqueeRect = { x1: world.x, y1: world.y, x2: world.x, y2: world.y };
   };
-
-  private beginRunningInteraction(comp: Component): void {
-    if (MOMENTARY_BUTTONS.has(comp.type) || (comp.type === 'limit_switch' && comp.props?.actuationMode !== 'latching')) {
-      this.state.pressedComponentId = comp.id;
-      this.callbacks.onComponentInput(comp.id, true);
-    } else if (comp.type === 'emergency_stop' || comp.type === 'limit_switch' || comp.type === 'cam_switch' || RESETTABLE_DEVICES.has(comp.type)) {
-      this.pendingSimClickComp = comp;
-    }
-  }
-
-  private finishRunningClick(comp: Component): void {
-    if (comp.type === 'limit_switch' || comp.type === 'emergency_stop') {
-      this.callbacks.onComponentInput(comp.id, !this.state.latestTick.componentStates?.[comp.id]);
-    } else if (comp.type === 'cam_switch') {
-      const mode = String(comp.props?.mode || '0-1');
-      const pos = this.state.latestTick.switchPositions?.[comp.id] ?? 0;
-      this.callbacks.onSwitchPosition(comp.id, mode === '1-0-2' ? (pos + 1) % 3 : pos === 1 ? 0 : 1);
-    } else if (RESETTABLE_DEVICES.has(comp.type)) {
-      this.callbacks.onResetDevice(comp.id);
-    }
-  }
 
   private startBulkDrag(world: Point): void {
     this.dragStartWorld = world;
@@ -208,9 +200,11 @@ export class CanvasInteraction {
 
     if (this.pinDrag) {
       const snapped = this.viewport.snapPoint(world.x, world.y);
-      if (applyTwoPinDrag(this.pinDrag.comp, this.pinDrag.draggedIdx, this.pinDrag.fixedWorld, snapped)) {
-        this.pinDrag.moved = true;
-      }
+      const changed =
+        this.pinDrag.mode === 'two_pin' && this.pinDrag.fixedWorld
+          ? applyTwoPinDrag(this.pinDrag.comp, this.pinDrag.draggedIdx, this.pinDrag.fixedWorld, snapped)
+          : applyAxialPinDrag(this.pinDrag.comp, this.pinDrag.draggedIdx, snapped, this.viewport.gridSize);
+      if (changed) this.pinDrag.moved = true;
       return;
     }
     if (this.marqueeStart) {
@@ -269,7 +263,7 @@ export class CanvasInteraction {
       this.dragCompOrigin.clear();
       this.dragWireOrigin.clear();
       if (moved) this.callbacks.onChange();
-      else if (clickComp && this.isRunning()) this.finishRunningClick(clickComp);
+      else if (clickComp && this.isRunning()) finishRunningClick(clickComp, this.state, this.callbacks);
     }
     if (this.state.tool === 'wire' && this.wireDragStart) {
       const { sx, sy } = this.getCanvasCoords(e);

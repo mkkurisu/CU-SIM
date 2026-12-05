@@ -1,4 +1,5 @@
 import type { ContextTarget } from '../canvas/interaction';
+import { getSliderDefs } from './sliders';
 
 export interface ContextMenuCallbacks {
   hasClipboard: () => boolean;
@@ -50,21 +51,23 @@ export function openContextMenu(
         { label: 'Düzenle', action: cb.onEdit },
         { label: 'Kopyala', action: cb.onCopy },
         { label: 'Döndür (90°)', action: cb.onRotate },
-        { label: 'Sil', danger: true, action: cb.onDelete },
-        { label: 'Sürgü Ekle', action: cb.onAddSlider },
-        { label: 'Osiloskopta İzle', action: cb.onWatchOscilloscope },
-        { label: 'Bilgi', muted: true, action: cb.onInfo }
+        { label: 'Sil', danger: true, action: cb.onDelete }
       );
+      if (getSliderDefs(target.comp).length > 0) {
+        items.push({ label: 'Sürgü Ekle', action: cb.onAddSlider });
+      }
       if (target.comp.type === 'limit_switch' && cb.onSetLimitMode) {
         const mode = target.comp.props?.actuationMode === 'latching' ? 'latching' : 'momentary';
         const setMode = cb.onSetLimitMode;
-        items.splice(
-          5,
-          0,
+        items.push(
           { label: `${mode === 'momentary' ? '●' : '○'} Yaylı (Momentary)`, action: () => setMode('momentary') },
           { label: `${mode === 'latching' ? '●' : '○'} Kalıcı (Latching)`, action: () => setMode('latching') }
         );
       }
+      items.push(
+        { label: 'Osiloskopta İzle', action: cb.onWatchOscilloscope },
+        { label: 'Bilgi', muted: true, action: cb.onInfo }
+      );
     }
   } else if (target.kind === 'wire') {
     items.push(

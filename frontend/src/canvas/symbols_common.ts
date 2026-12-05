@@ -46,42 +46,43 @@ export function drawCommonElement(
   extra: ExtraDrawState
 ): boolean {
   const halfLen = extra.leadHalfLen ?? 40;
+  const p = comp.pins;
   switch (comp.type) {
     case 'src_l1':
-      drawRoundTerminal(ctx, 'L1', '#A0522D', '#29170f', '#f5cba7', comp.rotation);
+      drawRoundTerminal(ctx, 'L1', '#A0522D', '#29170f', '#f5cba7', comp.rotation, p[0]?.relX ?? 20);
       return true;
     case 'src_l2':
-      drawRoundTerminal(ctx, 'L2', '#94a3b8', '#2C2F36', '#e2e8f0', comp.rotation);
+      drawRoundTerminal(ctx, 'L2', '#94a3b8', '#2C2F36', '#e2e8f0', comp.rotation, p[0]?.relX ?? 20);
       return true;
     case 'src_l3':
-      drawRoundTerminal(ctx, 'L3', '#9E9E9E', '#1e293b', '#e5e7eb', comp.rotation);
+      drawRoundTerminal(ctx, 'L3', '#9E9E9E', '#1e293b', '#e5e7eb', comp.rotation, p[0]?.relX ?? 20);
       return true;
     case 'src_n':
-      drawRoundTerminal(ctx, 'N', '#2196F3', '#0f253d', '#93c5fd', comp.rotation);
+      drawRoundTerminal(ctx, 'N', '#2196F3', '#0f253d', '#93c5fd', comp.rotation, p[0]?.relX ?? 20);
       return true;
     case 'src_3ph':
-      draw3PhSource(ctx, comp.rotation, extra.isLight);
+      draw3PhSource(ctx, comp.rotation, extra.isLight, [p[0]?.relY ?? 40, p[1]?.relY ?? 40, p[2]?.relY ?? 40]);
       return true;
     case 'ground_pe':
-      drawGroundPE(ctx);
+      drawGroundPE(ctx, p[0]?.relY ?? -20);
       return true;
     case 'motor_3ph':
-      drawMotor3Ph(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight, extra.motorSpeed ?? 0);
+      drawMotor3Ph(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight, extra.motorSpeed ?? 0, [p[0]?.relX ?? -40, p[1]?.relX ?? -40, p[2]?.relX ?? -40]);
       return true;
     case 'motor_3ph_6pin':
-      drawMotor3Ph6PinRound(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight, extra.motorMode || '', extra.motorSpeed ?? 0);
+      drawMotor3Ph6PinRound(ctx, comp.rotation, extra.rotationDir, extra.orbitAngle, extra.accentColor, extra.isLight, extra.motorMode || '', extra.motorSpeed ?? 0, p);
       return true;
     case 'emergency_stop':
       drawEmergencyStop(ctx, extra.active, standard, halfLen);
       return true;
     case 'limit_switch':
-      drawLimitSwitch(ctx, extra.active, standard, comp.props?.actuationMode === 'latching', extra.isLight);
+      drawLimitSwitch(ctx, extra.active, standard, comp.props?.actuationMode === 'latching', extra.isLight, p);
       return true;
     case 'buzzer':
       drawBuzzer(ctx, extra.active, extra.isLight, extra.timeMs ?? 0, halfLen);
       return true;
     case 'cam_switch':
-      drawCamSwitch(ctx, String(comp.props?.mode || '0-1'), extra.switchPos ?? 0, comp.rotation, extra.accentColor, extra.isLight);
+      drawCamSwitch(ctx, String(comp.props?.mode || '0-1'), extra.switchPos ?? 0, comp.rotation, extra.accentColor, extra.isLight, p);
       return true;
     case 'ammeter':
       drawPanelMeter(ctx, 'A', comp.rotation, extra.simActive && (extra.meterValue ?? 0) > 0, extra.isLight, halfLen);
@@ -93,13 +94,13 @@ export function drawCommonElement(
       drawSignalLamp(ctx, extra.active, String(comp.props?.color || 'green'), extra.isLight, halfLen);
       return true;
     case 'fuse':
-      drawFuse(ctx, extra.tripped, standard, halfLen);
+      drawFuse(ctx, extra.tripped, standard, -halfLen, halfLen);
       return true;
     case 'fuse_3ph':
-      drawFuse3Ph(ctx, extra.tripped, standard);
+      drawFuse3Ph(ctx, extra.tripped, standard, p);
       return true;
     case 'thermal_relay':
-      drawThermalRelay(ctx, extra.thermalHeat, extra.tripped, comp.rotation, standard, extra.isLight, extra.timeMs ?? 0);
+      drawThermalRelay(ctx, extra.thermalHeat, extra.tripped, comp.rotation, standard, extra.isLight, extra.timeMs ?? 0, p);
       return true;
     case 'text_note':
       drawTextNote(ctx, comp, extra.isLight);
@@ -115,11 +116,12 @@ function drawRoundTerminal(
   strokeColor: string,
   fillColor: string,
   textColor: string,
-  rotationDeg: number
+  rotationDeg: number,
+  pinX = 20
 ): void {
   ctx.beginPath();
   ctx.moveTo(8, 0);
-  ctx.lineTo(20, 0);
+  ctx.lineTo(pinX, 0);
   ctx.stroke();
 
   ctx.save();
@@ -135,7 +137,7 @@ function drawRoundTerminal(
   drawUprightText(ctx, name, -6, 0, rotationDeg, '700 11px "Segoe UI", sans-serif', textColor);
 }
 
-function draw3PhSource(ctx: CanvasRenderingContext2D, rotationDeg: number, isLight: boolean): void {
+function draw3PhSource(ctx: CanvasRenderingContext2D, rotationDeg: number, isLight: boolean, pinYs = [40, 40, 40]): void {
   ctx.fillRect(-54, -24, 108, 44);
   ctx.strokeRect(-54, -24, 108, 44);
 
@@ -145,18 +147,18 @@ function draw3PhSource(ctx: CanvasRenderingContext2D, rotationDeg: number, isLig
   for (let i = 0; i < labels.length; i++) {
     ctx.beginPath();
     ctx.moveTo(xs[i], 20);
-    ctx.lineTo(xs[i], 40);
+    ctx.lineTo(xs[i], pinYs[i]);
     ctx.stroke();
     drawUprightText(ctx, labels[i], xs[i], -2, rotationDeg, '700 11px Consolas, monospace', txtCol);
   }
 }
 
-function drawGroundPE(ctx: CanvasRenderingContext2D): void {
+function drawGroundPE(ctx: CanvasRenderingContext2D, pinY = -20): void {
   ctx.save();
   ctx.strokeStyle = '#22c55e';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(0, -20);
+  ctx.moveTo(0, pinY);
   ctx.lineTo(0, -2);
   ctx.moveTo(-14, -2);
   ctx.lineTo(14, -2);
@@ -175,15 +177,16 @@ function drawMotor3Ph(
   orbitAngle: number,
   accentColor: string,
   isLight: boolean,
-  motorSpeed: number
+  motorSpeed: number,
+  pinXs = [-40, -40, -40]
 ): void {
   ctx.beginPath();
-  ctx.moveTo(-40, -40);
+  ctx.moveTo(pinXs[0], -40);
   ctx.lineTo(-24, -40);
   ctx.lineTo(-2.38, -18.38);
-  ctx.moveTo(-40, 0);
+  ctx.moveTo(pinXs[1], 0);
   ctx.lineTo(-10, 0);
-  ctx.moveTo(-40, 40);
+  ctx.moveTo(pinXs[2], 40);
   ctx.lineTo(-24, 40);
   ctx.lineTo(-2.38, 18.38);
   ctx.stroke();

@@ -1,24 +1,25 @@
-import type { SymbolStandard } from '../types/circuit';
+import type { Pin, SymbolStandard } from '../types/circuit';
 
 export function drawLimitSwitch(
   ctx: CanvasRenderingContext2D,
   active: boolean,
   standard: SymbolStandard,
   latching: boolean,
-  isLight: boolean
+  isLight: boolean,
+  pins: Pin[] = []
 ): void {
   // 3-pin layout matching jog_3pin: COM (-40,-20), NC (40,-20), NO (40,20)
   ctx.beginPath();
-  ctx.moveTo(-40, -20);
+  ctx.moveTo(pins[0]?.relX ?? -40, -20);
   ctx.lineTo(-32, -20);
   ctx.lineTo(-32, 20);
   ctx.lineTo(-14, 20);
   ctx.moveTo(-32, -20);
   ctx.lineTo(-14, -20);
   ctx.moveTo(14, -20);
-  ctx.lineTo(40, -20);
+  ctx.lineTo(pins[1]?.relX ?? 40, -20);
   ctx.moveTo(14, 20);
-  ctx.lineTo(40, 20);
+  ctx.lineTo(pins[2]?.relX ?? 40, 20);
   if (standard !== 'ANSI') {
     ctx.moveTo(14, -20);
     ctx.lineTo(14, -29);

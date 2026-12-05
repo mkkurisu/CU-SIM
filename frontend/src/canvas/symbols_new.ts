@@ -1,4 +1,4 @@
-import type { SymbolStandard } from '../types/circuit';
+import type { Pin, SymbolStandard } from '../types/circuit';
 import { drawUprightText } from './symbols_devices';
 
 export function drawMotor3Ph6PinRound(
@@ -9,29 +9,30 @@ export function drawMotor3Ph6PinRound(
   accentColor: string,
   isLight: boolean,
   motorMode: string,
-  motorSpeed: number
+  motorSpeed: number,
+  pins: Pin[] = []
 ): void {
   const txtCol = isLight ? '#0f172a' : '#e2e8f0';
   const pinLabelCol = isLight ? '#475569' : '#94a3b8';
 
   // Top 3 terminals (U1, V1, W1) with 45-degree side arms & vertical middle arm
   ctx.beginPath();
-  ctx.moveTo(-40, -60);
+  ctx.moveTo(-40, pins[0]?.relY ?? -60);
   ctx.lineTo(-40, -52);
   ctx.lineTo(-11.38, -23.38);
-  ctx.moveTo(0, -60);
+  ctx.moveTo(0, pins[1]?.relY ?? -60);
   ctx.lineTo(0, -26);
-  ctx.moveTo(40, -60);
+  ctx.moveTo(40, pins[2]?.relY ?? -60);
   ctx.lineTo(40, -52);
   ctx.lineTo(11.38, -23.38);
 
   // Right 3 terminals (W2, U2, V2) aligned with 3-pole contact spacing (-40, 0, +40)
-  ctx.moveTo(60, -40);
+  ctx.moveTo(pins[3]?.relX ?? 60, -40);
   ctx.lineTo(52, -40);
   ctx.lineTo(23.38, -11.38);
-  ctx.moveTo(60, 0);
+  ctx.moveTo(pins[4]?.relX ?? 60, 0);
   ctx.lineTo(26, 0);
-  ctx.moveTo(60, 40);
+  ctx.moveTo(pins[5]?.relX ?? 60, 40);
   ctx.lineTo(52, 40);
   ctx.lineTo(23.38, 11.38);
   ctx.stroke();
@@ -189,15 +190,17 @@ export function drawCamSwitch(
   pos: number,
   rotationDeg: number,
   accentColor: string,
-  isLight: boolean
+  isLight: boolean,
+  pins: Pin[] = []
 ): void {
   const ys = [-40, 0, 40];
-  for (const y of ys) {
+  for (let i = 0; i < ys.length; i++) {
+    const y = ys[i];
     ctx.beginPath();
-    ctx.moveTo(-40, y);
+    ctx.moveTo(pins[i * 2]?.relX ?? -40, y);
     ctx.lineTo(-22, y);
     ctx.moveTo(22, y);
-    ctx.lineTo(40, y);
+    ctx.lineTo(pins[i * 2 + 1]?.relX ?? 40, y);
     ctx.stroke();
   }
 

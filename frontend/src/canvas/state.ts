@@ -17,13 +17,14 @@ import {
   setGlobalClipboard,
 } from '../services/clipboard';
 import { CanvasHistory } from './history';
-import { buildComponentId, extractDisplayTag, extractIdPrefix, getIdPrefix } from './id_utils';
+import { buildComponentId } from './id_utils';
 import {
   cloneClipboardToWorld,
   createInitialTickSnapshot,
   createTextComponent,
   getCompBodyRect,
   getCompBounds,
+  pickInitialComponentLabel,
 } from './state_helpers';
 import { distToWire, segmentIntersectsRect } from './wire_geometry';
 
@@ -35,13 +36,6 @@ export interface PinHit {
   worldX: number;
   worldY: number;
 }
-
-const COIL_MATCH_DEFAULTS: Record<string, string[]> = {
-  contact_no: ['contactor_coil', 'timer_coil', 'timer_tof_coil', 'thermal_relay'],
-  contact_nc: ['contactor_coil', 'timer_coil', 'timer_tof_coil', 'thermal_relay'],
-  contact_3no: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
-  contact_3nc: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
-};
 
 export class CanvasState {
   project: Project;
@@ -132,6 +126,16 @@ export class CanvasState {
     this.selectedWireIds = new Set([id]);
   }
 
+  toggleComponentSelection(id: string): void {
+    if (this.selectedComponentIds.has(id)) this.selectedComponentIds.delete(id);
+    else this.selectedComponentIds.add(id);
+  }
+
+  toggleWireSelection(id: string): void {
+    if (this.selectedWireIds.has(id)) this.selectedWireIds.delete(id);
+    else this.selectedWireIds.add(id);
+  }
+
   // Crossing box select: any component body or wire intersecting the marquee is selected.
   selectInBox(rect: Rect): void {
     const minX = Math.min(rect.x1, rect.x2);
@@ -154,7 +158,7 @@ export class CanvasState {
   }
 
   addComponent(item: PaletteItem, x: number, y: number): Component {
-    const label = this.pickInitialLabel(item);
+    const label = pickInitialComponentLabel(item, this.project.components);
     const existingIds = new Set(this.project.components.map((c) => c.id));
     const id = buildComponentId(item.type, label, existingIds);
     const props = { ...(item.defaultProps || {}) };
@@ -193,25 +197,6 @@ export class CanvasState {
     this.project.components.push(comp);
     this.selectSingleComponent(comp.id);
     return comp;
-  }
-
-  private pickInitialLabel(item: PaletteItem): string {
-    if (item.fixedLabel) return item.defaultLabel;
-    const targetCoils = COIL_MATCH_DEFAULTS[item.type];
-    if (targetCoils) {
-      const existing = this.project.components.find((c) => targetCoils.includes(c.type));
-      return existing ? extractDisplayTag(existing) : item.defaultLabel;
-    }
-    const targetPrefix = getIdPrefix(item.type);
-    const prefix = item.defaultLabel.replace(/[0-9]+$/, '').toUpperCase();
-    const used = new Set(
-      this.project.components
-        .filter((c) => extractIdPrefix(c.id, c.type) === targetPrefix)
-        .map((c) => extractDisplayTag(c))
-    );
-    let n = 1;
-    while (used.has(`${prefix}${n}`)) n++;
-    return `${prefix}${n}`;
   }
 
   rotateSelected(): boolean {

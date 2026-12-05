@@ -1,10 +1,37 @@
-import type { Component, Point, TickSnapshot, Wire } from '../types/circuit';
+import type { Component, PaletteItem, Point, TickSnapshot, Wire } from '../types/circuit';
 import {
   buildComponentId,
   extractDisplayTag,
+  extractIdPrefix,
   getIdPrefix,
   nextUniqueLabelForPrefix,
 } from './id_utils';
+
+const COIL_MATCH_DEFAULTS: Record<string, string[]> = {
+  contact_no: ['contactor_coil', 'timer_coil', 'timer_tof_coil', 'thermal_relay'],
+  contact_nc: ['contactor_coil', 'timer_coil', 'timer_tof_coil', 'thermal_relay'],
+  contact_3no: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
+  contact_3nc: ['contactor_coil', 'timer_coil', 'timer_tof_coil'],
+};
+
+export function pickInitialComponentLabel(item: PaletteItem, existing: Component[]): string {
+  if (item.fixedLabel) return item.defaultLabel;
+  const targetCoils = COIL_MATCH_DEFAULTS[item.type];
+  if (targetCoils) {
+    const match = existing.find((c) => targetCoils.includes(c.type));
+    return match ? extractDisplayTag(match) : item.defaultLabel;
+  }
+  const targetPrefix = getIdPrefix(item.type);
+  const prefix = item.defaultLabel.replace(/[0-9]+$/, '').toUpperCase();
+  const used = new Set(
+    existing
+      .filter((c) => extractIdPrefix(c.id, c.type) === targetPrefix)
+      .map((c) => extractDisplayTag(c))
+  );
+  let n = 1;
+  while (used.has(`${prefix}${n}`)) n++;
+  return `${prefix}${n}`;
+}
 
 export const FIXED_LABELS = new Set(['src_l1', 'src_l2', 'src_l3', 'src_n', 'ground_pe']);
 export const COIL_AND_THERMAL_TYPES = new Set([

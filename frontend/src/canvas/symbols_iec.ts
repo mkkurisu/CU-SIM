@@ -1,4 +1,4 @@
-import type { Component } from '../types/circuit';
+import type { Component, Pin } from '../types/circuit';
 import { extractDisplayTag } from './id_utils';
 import {
   drawCommonElement,
@@ -17,30 +17,31 @@ export function drawIecSymbol(
   const hl = extra.leadHalfLen ?? 40;
   const tag = extractDisplayTag(comp);
 
+  const p = comp.pins;
   switch (comp.type) {
     case 'push_button':
-      drawIecNO(ctx, active, true, hl);
+      drawIecNO(ctx, active, true, -hl, hl);
       break;
     case 'push_button_nc':
-      drawIecNC(ctx, active, true, hl);
+      drawIecNC(ctx, active, true, -hl, hl);
       break;
     case 'jog_4pin':
-      drawIecJog4(ctx, active);
+      drawIecJog4(ctx, active, p);
       break;
     case 'jog_3pin':
-      drawIecJog3(ctx, active);
+      drawIecJog3(ctx, active, p);
       break;
     case 'contact_no':
-      drawIecNO(ctx, active, false, hl);
+      drawIecNO(ctx, active, false, -hl, hl);
       break;
     case 'contact_nc':
-      drawIecNC(ctx, active, false, hl);
+      drawIecNC(ctx, active, false, -hl, hl);
       break;
     case 'contact_3no':
-      drawThreePoles(ctx, () => drawIecNO(ctx, active, false));
+      drawThreePoles(ctx, p, (lx, rx) => drawIecNO(ctx, active, false, lx, rx));
       break;
     case 'contact_3nc':
-      drawThreePoles(ctx, () => drawIecNC(ctx, active, false));
+      drawThreePoles(ctx, p, (lx, rx) => drawIecNC(ctx, active, false, lx, rx));
       break;
     case 'contactor_coil':
       drawIecCoil(ctx, tag, comp.rotation, active, null, 0, extra.isLight, hl);
@@ -60,22 +61,23 @@ export function drawIecSymbol(
   }
 }
 
-function drawThreePoles(ctx: CanvasRenderingContext2D, drawOne: () => void): void {
-  for (const yOff of [-40, 0, 40]) {
+function drawThreePoles(ctx: CanvasRenderingContext2D, pins: Pin[], drawOne: (lx: number, rx: number) => void): void {
+  const ys = [-40, 0, 40];
+  for (let i = 0; i < ys.length; i++) {
     ctx.save();
-    ctx.translate(0, yOff);
-    drawOne();
+    ctx.translate(0, ys[i]);
+    drawOne(pins[i * 2]?.relX ?? -40, pins[i * 2 + 1]?.relX ?? 40);
     ctx.restore();
   }
   drawThreePoleTie(ctx);
 }
 
-function drawIecNO(ctx: CanvasRenderingContext2D, closed: boolean, isButton: boolean, halfLen = 40): void {
+function drawIecNO(ctx: CanvasRenderingContext2D, closed: boolean, isButton: boolean, leftX = -40, rightX = 40): void {
   ctx.beginPath();
-  ctx.moveTo(-halfLen, 0);
+  ctx.moveTo(leftX, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(halfLen, 0);
+  ctx.lineTo(rightX, 0);
   ctx.stroke();
 
   ctx.save();
@@ -95,12 +97,12 @@ function drawIecNO(ctx: CanvasRenderingContext2D, closed: boolean, isButton: boo
   if (isButton) drawIecPushHead(ctx, closed ? -1 : -6);
 }
 
-function drawIecNC(ctx: CanvasRenderingContext2D, opened: boolean, isButton: boolean, halfLen = 40): void {
+function drawIecNC(ctx: CanvasRenderingContext2D, opened: boolean, isButton: boolean, leftX = -40, rightX = 40): void {
   ctx.beginPath();
-  ctx.moveTo(-halfLen, 0);
+  ctx.moveTo(leftX, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(halfLen, 0);
+  ctx.lineTo(rightX, 0);
   ctx.moveTo(14, 0);
   ctx.lineTo(14, -9);
   ctx.stroke();
@@ -121,21 +123,21 @@ function drawIecNC(ctx: CanvasRenderingContext2D, opened: boolean, isButton: boo
   if (isButton) drawIecPushHead(ctx, opened ? -7 : -4);
 }
 
-function drawIecJog4(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+function drawIecJog4(ctx: CanvasRenderingContext2D, pressed: boolean, pins: Pin[] = []): void {
   ctx.save();
   ctx.translate(0, -20);
-  drawIecNC(ctx, pressed, true);
+  drawIecNC(ctx, pressed, true, pins[0]?.relX ?? -40, pins[1]?.relX ?? 40);
   ctx.restore();
   ctx.save();
   ctx.translate(0, 20);
-  drawIecNO(ctx, pressed, false);
+  drawIecNO(ctx, pressed, false, pins[2]?.relX ?? -40, pins[3]?.relX ?? 40);
   ctx.restore();
 }
 
-function drawIecJog3(ctx: CanvasRenderingContext2D, pressed: boolean): void {
+function drawIecJog3(ctx: CanvasRenderingContext2D, pressed: boolean, pins: Pin[] = []): void {
   ctx.save();
   ctx.translate(0, -20);
-  drawIecNC(ctx, pressed, true);
+  drawIecNC(ctx, pressed, true, pins[0]?.relX ?? -40, pins[1]?.relX ?? 40);
   ctx.restore();
   ctx.save();
   ctx.translate(0, 20);
@@ -143,7 +145,7 @@ function drawIecJog3(ctx: CanvasRenderingContext2D, pressed: boolean): void {
   ctx.moveTo(-32, 0);
   ctx.lineTo(-14, 0);
   ctx.moveTo(14, 0);
-  ctx.lineTo(40, 0);
+  ctx.lineTo(pins[2]?.relX ?? 40, 0);
   ctx.stroke();
   if (pressed) ctx.strokeStyle = '#22c55e';
   ctx.beginPath();

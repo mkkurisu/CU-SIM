@@ -203,10 +203,11 @@ export function drawWires(
 export function drawJunctions(
   ctx: CanvasRenderingContext2D,
   state: CanvasState,
-  isLight: boolean
+  isLight: boolean,
+  interactiveUi = true
 ): void {
   const pinPoints = state.project.components.flatMap((c) => c.pins.map((p) => state.getPinWorldPos(c, p)));
-  const dots = findJunctionDots(state.project.wires, pinPoints);
+  const dots = findJunctionDots(state.project.wires, pinPoints, !interactiveUi);
   for (const dot of dots) {
     const netType = state.latestTick.wireTypes?.[dot.wireId] || 'NONE';
     ctx.beginPath();

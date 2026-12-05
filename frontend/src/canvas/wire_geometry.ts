@@ -31,8 +31,42 @@ export function pointStrictlyInsideSegment(px: number, py: number, w: Wire): boo
 
 export function findJunctionDots(
   wires: Wire[],
-  pinPoints: Point[] = []
+  pinPoints: Point[] = [],
+  trueJunctionsOnly = false
 ): JunctionDot[] {
+  if (trueJunctionsOnly) {
+    const cand = new Map<string, Point>();
+    for (const w of wires) {
+      cand.set(`${Math.round(w.x1)},${Math.round(w.y1)}`, { x: w.x1, y: w.y1 });
+      cand.set(`${Math.round(w.x2)},${Math.round(w.y2)}`, { x: w.x2, y: w.y2 });
+    }
+    for (const pin of pinPoints) {
+      cand.set(`${Math.round(pin.x)},${Math.round(pin.y)}`, { x: pin.x, y: pin.y });
+    }
+    const out: JunctionDot[] = [];
+    for (const pt of cand.values()) {
+      let deg = 0;
+      let firstWireId = '';
+      for (const w of wires) {
+        const atEnd =
+          Math.hypot(pt.x - w.x1, pt.y - w.y1) <= EPS ||
+          Math.hypot(pt.x - w.x2, pt.y - w.y2) <= EPS;
+        if (atEnd) {
+          deg += 1;
+          if (!firstWireId) firstWireId = w.id;
+        } else if (pointStrictlyInsideSegment(pt.x, pt.y, w)) {
+          deg += 2;
+          if (!firstWireId) firstWireId = w.id;
+        }
+      }
+      for (const pin of pinPoints) {
+        if (Math.hypot(pt.x - pin.x, pt.y - pin.y) <= EPS) deg += 1;
+      }
+      if (deg >= 3 && firstWireId) out.push({ x: pt.x, y: pt.y, wireId: firstWireId });
+    }
+    return out;
+  }
+
   const dots = new Map<string, JunctionDot>();
   const endpointCounts = new Map<string, { x: number; y: number; count: number; wireId: string }>();
 
