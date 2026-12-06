@@ -1,11 +1,6 @@
 import type { ScopeSample } from '../types/circuit';
 import { formatScopeAmp, formatScopeVolt } from './oscilloscope_metrics';
 
-export interface ScopeHoverState {
-  frac: number;
-  simTime: number;
-}
-
 export function sampleAtTime(slice: ScopeSample[], targetT: number): { v: number; i: number } | null {
   if (slice.length === 0) return null;
   if (targetT <= slice[0].t) return { v: slice[0].v, i: slice[0].i };
@@ -39,11 +34,11 @@ export function drawScopeCrosshair(
   showI: boolean,
   vColor: string,
   iColor: string,
-  hover: ScopeHoverState
+  hoverRatio: number
 ): void {
-  const inRange = hover.simTime >= tStart && hover.simTime <= tStart + winSec;
-  const tCursor = inRange ? hover.simTime : tStart + hover.frac * winSec;
-  const x = Math.max(0, Math.min(w, ((tCursor - tStart) / winSec) * w));
+  const ratio = Math.max(0, Math.min(1, hoverRatio));
+  const x = ratio * w;
+  const tCursor = tStart + ratio * winSec;
   const pt = sampleAtTime(slice, tCursor);
 
   ctx.save();

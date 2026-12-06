@@ -204,8 +204,8 @@ func TestMNAMissingGNDFallbackWarning(t *testing.T) {
 	if res.ShortCircuit != nil && res.ShortCircuit.Active {
 		t.Fatalf("unexpected short circuit without GND: %+v", res.ShortCircuit)
 	}
-	if res.Warning == "" {
-		t.Fatalf("expected polite warning when GND is missing")
+	if res.Warning != "" {
+		t.Fatalf("expected silent GND fallback without warning banner, got %q", res.Warning)
 	}
 	if math.Abs(res.ComponentVoltages["res_r1"]-9.0) > 0.02 {
 		t.Fatalf("expected 9.0V across R1 using fallback reference, got %.4fV", res.ComponentVoltages["res_r1"])

@@ -41,7 +41,7 @@ func (e *Engine) appendScopeSamples(
 	watchKeys map[string]bool,
 	out map[string][]models.ScopeSample,
 ) {
-	tSample := math.Round(e.simTime*1e6) / 1e6
+	tSample := math.Round(e.simTime*1e7) / 1e7
 	for _, el := range elems {
 		k := "c:" + el.compID
 		if watchKeys[k] {
@@ -82,16 +82,13 @@ func (e *Engine) populateResults(
 		case "switch_spst":
 			res.ComponentStates[el.compID] = isSwitchClosed(el, inputs)
 		case "diode":
-			res.ComponentStates[el.compID] = el.conducting || st.avgI > 1e-4
+			res.ComponentStates[el.compID] = el.conducting && el.curInst > 1e-6
 		case "led":
-			iFwd := math.Max(0, st.avgI)
-			if totalDt < 0.002 {
-				iFwd = math.Max(0, el.curInst)
-			}
-			if iFwd > 1e-4 {
+			if el.conducting && el.curInst > 1e-6 {
 				res.ComponentStates[el.compID] = true
-				res.LedBrightness[el.compID] = math.Min(1.0, math.Pow(iFwd/el.nomCur, 0.65))
+				res.LedBrightness[el.compID] = math.Min(1.0, math.Pow(el.curInst/el.nomCur, 0.65))
 			} else {
+				res.ComponentStates[el.compID] = false
 				res.LedBrightness[el.compID] = 0
 			}
 		case "voltmeter":
@@ -186,24 +183,60 @@ func chooseSubstepping(elems []Elem, dt float64) (float64, int) {
 		return 100e-6, 1
 	}
 	fMax := maxSourceFreq(elems)
-	if dt <= 100e-6 && fMax <= 500 {
-		return dt, 1
-	}
 	subDt := 100e-6
-	if fMax > 200 {
-		cand := 1.0 / (40.0 * fMax)
+	if fMax > 150 {
+		cand := 1.0 / (56.0 * fMax)
 		if cand < subDt {
-			subDt = math.Max(5e-6, cand)
+			subDt = math.Max(0.5e-6, cand)
 		}
 	}
-	steps := int(math.Round(dt / subDt))
+	if dt <= subDt {
+		return dt, 1
+	}
+	steps := int(math.Ceil(dt / subDt))
 	if steps < 1 {
 		steps = 1
 	}
-	if steps > 600 {
-		steps = 600
+	if steps > 1000 {
+		steps = 1000
 	}
 	return dt / float64(steps), steps
+}
+
+func computeScopeStride(fMax, dt, subDt float64, substeps int) int {
+	if fMax <= 200 && dt > 0 && dt <= 200e-6 {
+		return substeps
+	}
+	targetScopeDt := 1.0 / (50.0 * math.Max(1.0, fMax))
+	stride := int(math.Floor(targetScopeDt / math.Max(1e-9, subDt)))
+	if stride < 1 {
+		stride = 1
+	}
+	minStride := (substeps + 127) / 128
+	if stride < minStride {
+		stride = minStride
+	}
+	return stride
+}
+
+func pwmStateHash(elems []Elem, t, subDt float64) uint64 {
+	var mask uint64
+	bit := uint(0)
+	tEval := math.Max(0, t-0.5*subDt)
+	for _, el := range elems {
+		if el.compType != "pwm_source" {
+			continue
+		}
+		phase := math.Mod(tEval*el.freq, 1.0)
+		if phase < 0 {
+			phase += 1.0
+		}
+		if el.duty >= 1.0 || (el.duty > 0 && phase < el.duty) {
+			mask |= 1 << (bit & 63)
+		}
+		bit++
+	}
+	return mask
 }
 
 func detectDirectSourceShort(elems []Elem) *models.ShortCircuitInfo {

@@ -10,7 +10,7 @@ import (
 
 const (
 	elecEmitInterval = 16 * time.Millisecond
-	maxScopePending  = 800
+	maxScopePending  = 2400
 	defaultElecSpeed = 0.01
 	minElecSpeed     = 0.0005
 	maxElecSpeed     = 1.0

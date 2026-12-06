@@ -3,9 +3,11 @@ import type { ScopeSample } from '../types/circuit';
 export interface ScopeMetrics {
   vRms: number;
   vMax: number;
+  vMin: number;
   vPp: number;
   iRms: number;
   iMax: number;
+  iMin: number;
   freqHz: number | null;
 }
 
@@ -14,18 +16,18 @@ export function computeScopeMetrics(
   freqFallbackSamples?: ScopeSample[]
 ): ScopeMetrics {
   if (visibleSamples.length === 0) {
-    return { vRms: 0, vMax: 0, vPp: 0, iRms: 0, iMax: 0, freqHz: null };
+    return { vRms: 0, vMax: 0, vMin: 0, vPp: 0, iRms: 0, iMax: 0, iMin: 0, freqHz: null };
   }
   if (visibleSamples.length === 1) {
-    const v0 = Math.abs(visibleSamples[0].v);
-    const i0 = Math.abs(visibleSamples[0].i);
-    return { vRms: v0, vMax: v0, vPp: 0, iRms: i0, iMax: i0, freqHz: null };
+    const v0 = visibleSamples[0].v;
+    const i0 = visibleSamples[0].i;
+    return { vRms: Math.abs(v0), vMax: v0, vMin: v0, vPp: 0, iRms: Math.abs(i0), iMax: i0, iMin: i0, freqHz: null };
   }
 
   let vMin = visibleSamples[0].v;
   let vMax = visibleSamples[0].v;
-  let vPeakAbs = Math.abs(visibleSamples[0].v);
-  let iPeakAbs = Math.abs(visibleSamples[0].i);
+  let iMin = visibleSamples[0].i;
+  let iMax = visibleSamples[0].i;
   let sumV2 = 0;
   let sumI2 = 0;
   let totalDt = 0;
@@ -34,8 +36,8 @@ export function computeScopeMetrics(
     const s = visibleSamples[k];
     if (s.v < vMin) vMin = s.v;
     if (s.v > vMax) vMax = s.v;
-    if (Math.abs(s.v) > vPeakAbs) vPeakAbs = Math.abs(s.v);
-    if (Math.abs(s.i) > iPeakAbs) iPeakAbs = Math.abs(s.i);
+    if (s.i < iMin) iMin = s.i;
+    if (s.i > iMax) iMax = s.i;
     if (k > 0) {
       const dt = Math.max(0, s.t - visibleSamples[k - 1].t);
       const vMid = 0.5 * (s.v + visibleSamples[k - 1].v);
@@ -56,7 +58,7 @@ export function computeScopeMetrics(
   if (freqHz === null && freqFallbackSamples && freqFallbackSamples.length > visibleSamples.length) {
     freqHz = estimateFreqFromSamples(freqFallbackSamples);
   }
-  return { vRms, vMax: vPeakAbs, vPp, iRms, iMax: iPeakAbs, freqHz };
+  return { vRms, vMax, vMin, vPp, iRms, iMax, iMin, freqHz };
 }
 
 export function estimateFreqFromSamples(samples: ScopeSample[]): number | null {
@@ -114,16 +116,18 @@ export function estimateFreqFromSamples(samples: ScopeSample[]): number | null {
 }
 
 export function formatScopeVolt(v: number): string {
-  const abs = Math.abs(v);
-  if (abs > 0 && abs < 0.1) return `${(v * 1000).toFixed(1)}mV`;
-  return `${v.toFixed(2)}V`;
+  const n = Math.abs(v) < 1e-9 ? 0 : v;
+  const abs = Math.abs(n);
+  if (abs > 0 && abs < 0.1) return `${(n * 1000).toFixed(1)}mV`;
+  return `${n.toFixed(2)}V`;
 }
 
 export function formatScopeAmp(a: number): string {
-  const abs = Math.abs(a);
-  if (abs > 0 && abs < 1e-3) return `${(a * 1e6).toFixed(1)}µA`;
-  if (abs > 0 && abs < 1) return `${(a * 1000).toFixed(2)}mA`;
-  return `${a.toFixed(3)}A`;
+  const n = Math.abs(a) < 1e-12 ? 0 : a;
+  const abs = Math.abs(n);
+  if (abs > 0 && abs < 1e-3) return `${(n * 1e6).toFixed(1)}µA`;
+  if (abs > 0 && abs < 1) return `${(n * 1000).toFixed(2)}mA`;
+  return `${n.toFixed(3)}A`;
 }
 
 export function formatScopeFreq(hz: number | null): string {

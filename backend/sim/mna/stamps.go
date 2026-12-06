@@ -7,11 +7,11 @@ import (
 )
 
 const (
-	gmin           = 1e-12
+	gmin           = 1e-9
 	switchOnG      = 1e3
 	diodeOnG       = 2.0
 	ledOnG         = 0.2
-	diodeOffG      = 1e-9
+	diodeOffG      = 1e-13
 	currentSourceG = 1e-9
 )
 
@@ -47,13 +47,30 @@ type Elem struct {
 	prevV         float64
 	prevI         float64
 	conducting    bool
+	isolated      bool
+	openPin       bool
 	curInst       float64
 	voltInst      float64
 	powerInst     float64
 	pinCur        [3]float64
 }
 
+func countNodeComponents(p models.Project, nl *Netlist) map[int]int {
+	counts := make(map[int]int)
+	for _, c := range p.Components {
+		seen := make(map[int]bool, len(c.Pins))
+		for _, ni := range nl.PinNodeIdx[c.ID] {
+			if !seen[ni] {
+				seen[ni] = true
+				counts[ni]++
+			}
+		}
+	}
+	return counts
+}
+
 func buildElements(p models.Project, nl *Netlist, mem map[string]elemMemory) ([]Elem, int) {
+	nc := countNodeComponents(p, nl)
 	elems := make([]Elem, 0, len(p.Components))
 	numBranches := 0
 	for _, c := range p.Components {
@@ -124,6 +141,21 @@ func buildElements(p models.Project, nl *Netlist, mem map[string]elemMemory) ([]
 			el.nomCur = math.Max(1e-4, propFloatPos(c, "nominalCurrent", 0.02))
 		case "switch_spst":
 			el.defaultClosed = propBool(c, "closed", false)
+		}
+		if c.Type == "potentiometer" {
+			el.isolated = nc[el.n0] <= 1 && nc[el.n1] <= 1 && nc[el.n2] <= 1
+		} else if !isSourceCompType(c.Type) {
+			el.isolated = nc[el.n0] <= 1 && nc[el.n1] <= 1
+		}
+		if c.Type == "diode" || c.Type == "led" {
+			el.openPin = nc[el.n0] <= 1 || nc[el.n1] <= 1
+		}
+		if el.isolated || el.openPin {
+			el.conducting = false
+		}
+		if el.isolated {
+			el.prevV = 0
+			el.prevI = 0
 		}
 		elems = append(elems, el)
 	}

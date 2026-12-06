@@ -1,8 +1,8 @@
 import type { Component, ScopeSample, ScopeSegment, TickSnapshot } from '../types/circuit';
-import { drawScopeCrosshair, type ScopeHoverState } from './oscilloscope_cursor';
+import { drawScopeCrosshair } from './oscilloscope_cursor';
 import { formatScopeAmp, formatScopeVolt } from './oscilloscope_metrics';
 
-export const MS_PER_DIV_STEPS = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 300, 500];
+export const MS_PER_DIV_STEPS = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 300, 500];
 export type ScopeTriggerMode = 'free' | 'trigger';
 
 export interface ScopeWindowSlice {
@@ -108,7 +108,7 @@ export function drawScopeSegmentWaveform(
   canvas: HTMLCanvasElement,
   seg: ScopeSegment,
   triggerMode: ScopeTriggerMode = 'free',
-  hover: ScopeHoverState | null = null
+  hoverRatio: number | null = null
 ): void {
   const rect = canvas.getBoundingClientRect();
   const w = Math.max(120, Math.floor(rect.width));
@@ -126,7 +126,7 @@ export function drawScopeSegmentWaveform(
   ctx.fillRect(0, 0, w, h);
   drawGraticule(ctx, w, h);
 
-  const winSec = Math.max(0.002, (seg.msPerDiv / 1000) * 10);
+  const winSec = Math.max(0.0002, (seg.msPerDiv / 1000) * 10);
   const { slice, tStart, triggered } = getVisibleSlice(seg.samples, winSec, triggerMode);
   if (slice.length < 2) return;
 
@@ -163,8 +163,8 @@ export function drawScopeSegmentWaveform(
     plotTrace(ctx, slice, stride, tStart, winSec, w, h, scaleI, iColor, (s) => s.i, 1.6, [5, 3]);
     drawScaleTag(ctx, `I ┄ ±${formatScopeAmp(scaleI)}`, w - 6, 11, iColor, 'right');
   }
-  if (hover) {
-    drawScopeCrosshair(ctx, w, h, slice, tStart, winSec, scaleV, scaleI, showV, showI, vColor, iColor, hover);
+  if (hoverRatio !== null) {
+    drawScopeCrosshair(ctx, w, h, slice, tStart, winSec, scaleV, scaleI, showV, showI, vColor, iColor, hoverRatio);
   }
 }
 

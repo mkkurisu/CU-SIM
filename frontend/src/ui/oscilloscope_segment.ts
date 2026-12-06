@@ -1,14 +1,72 @@
-import type { ScopeSegment } from '../types/circuit';
-import type { ScopeHoverState } from './oscilloscope_cursor';
+import type { Component, ScopeSegment, TickSnapshot, Wire } from '../types/circuit';
 import {
   drawScopeSegmentWaveform,
   escHtml,
   getSegmentTraceColors,
   getVisibleSlice,
   MS_PER_DIV_STEPS,
+  sampleComponentForScope,
   type ScopeTriggerMode,
 } from './oscilloscope_draw';
 import { computeScopeMetrics, formatScopeAmp, formatScopeFreq, formatScopeVolt } from './oscilloscope_metrics';
+
+export function pruneScopeSegments(
+  segments: ScopeSegment[],
+  components: Component[],
+  wires: Wire[]
+): { next: ScopeSegment[]; changed: boolean } {
+  if (segments.length === 0) return { next: segments, changed: false };
+  const compIds = new Set(components.map((c) => c.id));
+  const wireIds = new Set(wires.map((w) => w.id));
+  const next = segments.filter((s) =>
+    s.targetKind === 'component' ? compIds.has(s.targetId) : wireIds.has(s.targetId)
+  );
+  return { next, changed: next.length !== segments.length };
+}
+
+export function appendSegmentTickSamples(
+  seg: ScopeSegment,
+  compMap: Map<string, Component>,
+  wireMap: Map<string, Wire>,
+  snap: TickSnapshot,
+  maxSamples: number
+): void {
+  if (seg.frozen) return;
+  if (snap.status === 'idle' && snap.tick === 0) {
+    seg.samples = [];
+    return;
+  }
+  if (snap.status !== 'running' && snap.status !== 'paused') return;
+
+  const key = `${seg.targetKind === 'component' ? 'c' : 'w'}:${seg.targetId}`;
+  const batch = snap.scopeSamples?.[key];
+  if (batch && batch.length > 0) {
+    let lastT = seg.samples.length > 0 ? seg.samples[seg.samples.length - 1].t : -1;
+    for (const pt of batch) {
+      if (pt.t > lastT) {
+        seg.samples.push(pt);
+        lastT = pt.t;
+      }
+    }
+    if (seg.samples.length > maxSamples) seg.samples.splice(0, seg.samples.length - maxSamples);
+    return;
+  }
+
+  let v = 0;
+  let cur = 0;
+  if (seg.targetKind === 'wire' && wireMap.has(seg.targetId)) {
+    v = snap.wireVoltages?.[seg.targetId] ?? 0;
+    cur = snap.wireCurrents?.[seg.targetId] ?? 0;
+  } else if (seg.targetKind === 'component') {
+    const comp = compMap.get(seg.targetId);
+    if (comp) ({ v, cur } = sampleComponentForScope(comp, snap));
+  }
+  const last = seg.samples[seg.samples.length - 1];
+  if (!last || snap.simTime > last.t) {
+    seg.samples.push({ t: snap.simTime, v, i: cur });
+    if (seg.samples.length > maxSamples) seg.samples.shift();
+  }
+}
 
 export function stepMsPerDiv(current: number, dir: -1 | 1): number {
   let idx = MS_PER_DIV_STEPS.findIndex((s) => s >= current - 1e-6);
@@ -18,7 +76,7 @@ export function stepMsPerDiv(current: number, dir: -1 | 1): number {
 
 export function stepMsPerDivFine(current: number, dir: -1 | 1): number {
   const factor = dir < 0 ? 0.85 : 1.18;
-  const raw = Math.min(500, Math.max(0.1, current * factor));
+  const raw = Math.min(500, Math.max(0.02, current * factor));
   return raw < 1 ? +raw.toFixed(2) : raw < 10 ? +raw.toFixed(1) : Math.round(raw);
 }
 
@@ -51,12 +109,11 @@ export function bindScopeResizer(
 export function buildScopeSegmentCard(
   seg: ScopeSegment,
   selected: boolean,
-  getTriggerMode: () => ScopeTriggerMode,
   onSelect: () => void,
   onClose: () => void,
   onToggleTrace: () => void,
   onWheelZoom: (dir: -1 | 1, fine: boolean) => void,
-  onHover: (frac: number, simTime: number) => void,
+  onHover: (ratio: number) => void,
   onHoverLeave: () => void
 ): HTMLElement {
   const { vColor, iColor } = getSegmentTraceColors(seg);
@@ -107,10 +164,7 @@ export function buildScopeSegmentCard(
   canvas?.addEventListener('mousemove', (e) => {
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0) return;
-    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const winSec = Math.max(0.002, (seg.msPerDiv / 1000) * 10);
-    const { tStart } = getVisibleSlice(seg.samples, winSec, getTriggerMode());
-    onHover(frac, tStart + frac * winSec);
+    onHover(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)));
   });
   canvas?.addEventListener('mouseleave', () => onHoverLeave());
   return card;
@@ -120,26 +174,35 @@ export function drawScopeSegmentCard(
   card: HTMLElement,
   seg: ScopeSegment,
   triggerMode: ScopeTriggerMode,
-  hover: ScopeHoverState | null = null
+  hoverRatio: number | null = null
 ): void {
   const roEl = card.querySelector('.scope-seg-readout') as HTMLElement | null;
   const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
   if (!canvas) return;
   if (roEl) {
-    const winSec = Math.max(0.002, (seg.msPerDiv / 1000) * 10);
+    const winSec = Math.max(0.0002, (seg.msPerDiv / 1000) * 10);
     const { slice } = getVisibleSlice(seg.samples, winSec, triggerMode);
     const wide = getVisibleSlice(seg.samples, Math.max(winSec, 0.25), 'free').slice;
     const m = computeScopeMetrics(slice.length > 0 ? slice : seg.samples.slice(-64), wide);
     const parts: string[] = [];
     if (seg.showV !== false) {
-      parts.push(`Vrms ${formatScopeVolt(m.vRms)}`, `Vmax ${formatScopeVolt(m.vMax)}`, `Vpp ${formatScopeVolt(m.vPp)}`);
+      parts.push(
+        `Vrms ${formatScopeVolt(m.vRms)}`,
+        `Vmax ${formatScopeVolt(m.vMax)}`,
+        `Vmin ${formatScopeVolt(m.vMin)}`,
+        `Vpp ${formatScopeVolt(m.vPp)}`
+      );
     }
     if (seg.showI !== false) {
-      parts.push(`Irms ${formatScopeAmp(m.iRms)}`, `Imax ${formatScopeAmp(m.iMax)}`);
+      parts.push(
+        `Irms ${formatScopeAmp(m.iRms)}`,
+        `Imax ${formatScopeAmp(m.iMax)}`,
+        `Imin ${formatScopeAmp(m.iMin)}`
+      );
     }
     parts.push(formatScopeFreq(m.freqHz), `${formatMsPerDiv(seg.msPerDiv)}ms/div`);
     if (seg.frozen) parts.push('DURDURULDU');
     roEl.textContent = parts.join(' • ');
   }
-  drawScopeSegmentWaveform(canvas, seg, triggerMode, hover);
+  drawScopeSegmentWaveform(canvas, seg, triggerMode, hoverRatio);
 }

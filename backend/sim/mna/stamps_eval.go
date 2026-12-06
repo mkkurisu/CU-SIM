@@ -20,6 +20,13 @@ func checkDiodeTransitions(x []float64, elems []Elem) bool {
 		if el.compType != "diode" && el.compType != "led" {
 			continue
 		}
+		if el.isolated || el.openPin {
+			if el.conducting {
+				el.conducting = false
+				changed = true
+			}
+			continue
+		}
 		vd := nodeVolt(x, el.n0) - nodeVolt(x, el.n1)
 		if !el.conducting && vd > el.vf {
 			el.conducting = true
@@ -35,6 +42,16 @@ func checkDiodeTransitions(x []float64, elems []Elem) bool {
 func commitSubstep(x []float64, numNodes int, elems []Elem, inputs map[string]bool, subDt float64, updateCompanion bool) {
 	for i := range elems {
 		el := &elems[i]
+		if el.isolated {
+			el.voltInst = 0
+			el.curInst = 0
+			el.powerInst = 0
+			el.pinCur = [3]float64{}
+			el.prevV = 0
+			el.prevI = 0
+			el.conducting = false
+			continue
+		}
 		v := nodeVolt(x, el.n0) - nodeVolt(x, el.n1)
 		el.voltInst = v
 		switch el.compType {

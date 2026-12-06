@@ -39,10 +39,8 @@ export function drawElectronicsSubLabel(
     }
     case 'potentiometer': {
       const ohms = numProp(comp, 'ohms', 10000);
-      const rawWp = numProp(comp, 'wiperPos', 0.5);
-      const wp = rawWp > 1 ? rawWp / 100 : rawWp;
       ctx.fillStyle = subCol;
-      ctx.fillText(`${formatOhmsShort(ohms)} • %${Math.round(wp * 100)}`, valX, valY);
+      ctx.fillText(formatOhmsShort(ohms), valX, valY);
       return true;
     }
     case 'capacitor':

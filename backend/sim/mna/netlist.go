@@ -146,7 +146,6 @@ func buildNetlist(p models.Project) *Netlist {
 		pinNodeIDs[c.ID] = list
 	}
 
-	var warning string
 	for i := 1; i < len(gndRoots); i++ {
 		uf.union(gndRoots[0], gndRoots[i])
 	}
@@ -155,9 +154,6 @@ func buildNetlist(p models.Project) *Netlist {
 		gndRoot = uf.find(gndRoots[0])
 	} else if len(pins) > 0 {
 		gndRoot = pickFallbackGroundRoot(p, compPinIdx, uf)
-		if gndRoot >= 0 {
-			warning = "Devrede Toprak (GND) yok — kaynak negatif ucu geçici 0V referansı kabul edildi."
-		}
 	}
 
 	rootToNode := make(map[int]int)
@@ -191,7 +187,6 @@ func buildNetlist(p models.Project) *Netlist {
 
 	return &Netlist{
 		NumNodes:    nextNode - 1,
-		Warning:     warning,
 		WireNodeIdx: wireNodeIdx,
 		PinNodeIdx:  pinNodeIdx,
 		WireNodeIDs: wireNodeIDs,
@@ -201,9 +196,27 @@ func buildNetlist(p models.Project) *Netlist {
 	}
 }
 
+func isSourceCompType(t string) bool {
+	return t == "dc_source" || t == "ac_source" || t == "pwm_source" || t == "dc_current_source"
+}
+
 func pickFallbackGroundRoot(p models.Project, compPinIdx map[string][]int, uf *dsu) int {
+	posRoots := make(map[int]bool)
 	for _, c := range p.Components {
-		if (c.Type == "dc_source" || c.Type == "ac_source" || c.Type == "pwm_source" || c.Type == "dc_current_source") && len(compPinIdx[c.ID]) >= 2 {
+		if isSourceCompType(c.Type) && len(compPinIdx[c.ID]) >= 1 {
+			posRoots[uf.find(compPinIdx[c.ID][0])] = true
+		}
+	}
+	for _, c := range p.Components {
+		if isSourceCompType(c.Type) && len(compPinIdx[c.ID]) >= 2 {
+			neg := uf.find(compPinIdx[c.ID][1])
+			if !posRoots[neg] {
+				return neg
+			}
+		}
+	}
+	for _, c := range p.Components {
+		if isSourceCompType(c.Type) && len(compPinIdx[c.ID]) >= 2 {
 			return uf.find(compPinIdx[c.ID][1])
 		}
 	}

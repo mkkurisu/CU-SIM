@@ -121,10 +121,6 @@ export function mountCircuitWorkspace(
       shortBannerEl.classList.remove('warning');
       shortBannerEl.textContent = `⚠ ${snap.scenario.faultMessage}`;
       shortBannerEl.hidden = false;
-    } else if (snap.warning && (snap.status === 'running' || snap.status === 'paused')) {
-      shortBannerEl.classList.add('warning');
-      shortBannerEl.textContent = `⚠ ${snap.warning}`;
-      shortBannerEl.hidden = false;
     } else {
       shortBannerEl.classList.remove('warning');
       shortBannerEl.hidden = true;
@@ -141,6 +137,7 @@ export function mountCircuitWorkspace(
 
   const syncToBackend = (dirty = true) => {
     if (dirty) markDirty();
+    scopePanel.pruneMissingTargets(state.project.components, state.project.wires);
     sidebar?.refreshSliders();
     rightPanels.refreshComponents();
     void api.syncProject(session.id, state.project).then(applySnapshot);

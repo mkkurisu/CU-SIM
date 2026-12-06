@@ -249,6 +249,16 @@ export function cloneClipboardToWorld(
       if (COIL_AND_THERMAL_TYPES.has(clone.type)) labelRemap.set(srcTag, nextLbl);
       clone.label = nextLbl;
     }
+    if (clone.type === 'potentiometer') {
+      clone.props = clone.props || {};
+      const curSliders = Array.isArray(clone.props.sliders) ? clone.props.sliders : [];
+      const hasWiper = curSliders.some(
+        (s) => s === 'wiperPos' || (s && typeof s === 'object' && (s as { key?: string }).key === 'wiperPos')
+      );
+      if (!hasWiper) {
+        clone.props.sliders = [...curSliders, { key: 'wiperPos', min: 0, max: 100 }];
+      }
+    }
     clones.push(clone);
   }
 

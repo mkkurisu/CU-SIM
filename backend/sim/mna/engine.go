@@ -87,6 +87,10 @@ func (e *Engine) PruneMissing(p models.Project) {
 	for id := range e.elemMem {
 		if !cPresent[id] {
 			delete(e.elemMem, id)
+		} else {
+			m := e.elemMem[id]
+			m.conducting = false
+			e.elemMem[id] = m
 		}
 	}
 	e.stats.prune(cPresent, wPresent)
@@ -114,6 +118,12 @@ func (e *Engine) Step(
 	elems, numBranches := buildElements(p, nl, e.elemMem)
 	e.elems = elems
 	e.numBranches = numBranches
+	for _, el := range elems {
+		if el.isolated {
+			e.elemMem[el.compID] = elemMemory{}
+			e.stats.deleteComp(el.compID)
+		}
+	}
 
 	res := initStepResult(p, nl, elems)
 	if !activeSim {
@@ -150,14 +160,11 @@ func (e *Engine) Step(
 
 	sampleStride := 1
 	if len(watchKeys) > 0 {
-		if dt > 0 && dt <= 200e-6 {
-			sampleStride = substeps // emit 1 crisp sample at the end of each fast tick
-		} else if substeps > 32 {
-			sampleStride = substeps / 32
-		}
+		sampleStride = computeScopeStride(maxSourceFreq(elems), dt, subDt, substeps)
 		res.ScopeSamples = make(map[string][]models.ScopeSample, len(watchKeys))
 	}
 
+	prevPwm := pwmStateHash(elems, e.simTime, subDt)
 	totalStepDt := 0.0
 	for s := 0; s < substeps; s++ {
 		if dt > 0 {
@@ -195,9 +202,11 @@ func (e *Engine) Step(
 				wSumI2[w.ID] += ic * ic * wDt
 			}
 		}
-		if len(watchKeys) > 0 && ((sampleStride == substeps && s == substeps-1) || (sampleStride < substeps && (s%sampleStride == 0 || s == substeps-1))) {
+		curPwm := pwmStateHash(elems, e.simTime, subDt)
+		if len(watchKeys) > 0 && ((sampleStride == substeps && s == substeps-1) || (sampleStride < substeps && (s%sampleStride == 0 || s == substeps-1)) || curPwm != prevPwm) {
 			e.appendScopeSamples(p, elems, wireInstI, watchKeys, res.ScopeSamples)
 		}
+		prevPwm = curPwm
 	}
 
 	for _, el := range elems {

@@ -38,6 +38,10 @@ func (rs *rollingStats) clear() {
 	rs.wireHist = make(map[string][]signalBucket)
 }
 
+func (rs *rollingStats) deleteComp(id string) {
+	delete(rs.compHist, id)
+}
+
 func (rs *rollingStats) prune(compPresent, wirePresent map[string]bool) {
 	for id := range rs.compHist {
 		if !compPresent[id] {

@@ -106,7 +106,7 @@ export const ELECTRONICS_PALETTE_ITEMS: PaletteItem[] = [
     title: 'Potansiyometre',
     subtitle: '3 Uçlu Gerilim Bölücü (A / W / B)',
     defaultLabel: 'POT1',
-    defaultProps: { ohms: 10000, wiperPos: 0.5 },
+    defaultProps: { ohms: 10000, wiperPos: 0.5, sliders: [{ key: 'wiperPos', min: 0, max: 100 }] },
     pins: [
       { id: 'p1', name: 'A', relX: -40, relY: 0 },
       { id: 'p2', name: 'W', relX: 0, relY: -40 },

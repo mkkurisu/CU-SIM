@@ -46,7 +46,7 @@ export function computeCircuitVoltageRef(project: Project, snap: TickSnapshot): 
 }
 
 export function voltageToColor(v: number, vRef: number): string {
-  if (!Number.isFinite(v) || Math.abs(v) < 1e-4) return '#94a3b8';
+  if (!Number.isFinite(v) || Math.abs(v) < 5e-3) return '#94a3b8';
   const t = Math.min(1, Math.pow(Math.abs(v) / Math.max(0.5, vRef), 0.72));
   const target: [number, number, number] = v > 0 ? [34, 197, 94] : [239, 68, 68];
   const r = Math.round(148 + (target[0] - 148) * t);

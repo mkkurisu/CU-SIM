@@ -1,6 +1,6 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.1r2 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Kablo Akımı KCL Çözümü, Falstad UX Paketi, Yeni Temel Kaynaklar & Potansiyometre TAMAMLANDI  
+**Güncel Durum:** FAZ 3.1r3 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Diyot İletim/Sızıntı Düzeltmesi, Adaptif Yüksek Frekans Çözünürlüğü, İşaretli Vmax/Vmin & Sabit Crosshair TAMAMLANDI  
 **Sonraki Aşama:** FAZ 3.2 — Yarı İletkenler, Güç Elektroniği, Trafo & 1~ Motor; ardından FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
 
 ---
@@ -57,6 +57,7 @@ Project_CU-SIM/
 │       │   ├── engine.go
 │       │   ├── engine_output.go
 │       │   ├── faz31r2_test.go
+│       │   ├── faz31r3_test.go
 │       │   ├── freq.go
 │       │   ├── freq_test.go
 │       │   ├── geometry.go
@@ -289,6 +290,10 @@ Project_CU-SIM/
   - **Osiloskop Geliştirmeleri (`oscilloscope*.ts`, `oscilloscope_cursor.ts`):** `Vmax` ve `Imax` başlık metrikleri, saf dirençte `V` ve `I` çakışmasını çözen kesikli `I(t)` çizgisi (`[5, 3]`), tüm açık segmentlerde senkron dikey imleç (`t`, `V`, `I` anlık okuma) ve segmente tıklanınca tuvalde eleman/kablo seçimi eklendi.
   - **Falstad Tarzı UX Paketi (`voltage_color.ts`, `elec_hud.ts`, `elec_control_panel.ts`, `settings_sections.ts`):** `Ayarlar → Görünüm` altında açılıp kapatılabilen **Gerilim Renklendirme** (`+Yeşil` / `0V Gri` / `−Kırmızı` yumuşak geçiş), sağ alt sabit yarı saydam canlı eleman/güç (`P`) bilgi kutusu ve `electronics` sağ kenarında sürekli **Simülasyon Hızı (`0.5 ms/s – 1x`)** ile bağımsız **Akım Noktası Hızı** paneli eklendi.
   - **Yeni Temel Elektronik Elemanları (`stamps.go`, `symbols_electronics_extra.ts`, `properties_electronics.ts`, `slider_defs.ts`):** `dc_current_source` (`src_i1`), 3 pinli sürgülü `potentiometer` (`res_pot1`, `R_aw = R·p`, `R_wb = R·(1−p)`), `pwm_source` (`src_pwm1`, `Vhigh/Vlow/Hz/Duty`) ve `dc_source` için opsiyonel **`İç Direnç (rInt, Ω)`** eklendi.
+- **FAZ 3.1r3 Düzeltmeleri (Diyot İletimi, Yüksek Frekans & Osiloskop İyileştirmeleri):**
+  - **Diyot İletim/Yüzen Düğüm & Canlı Temizlik (`stamps.go`, `stamps_eval.go`, `engine.go`, `engine_output.go`):** `diodeOffG` (`1e-13 S`) `gmin` (`1e-9 S`) altında tutularak açık katotta ters gerilim sızıntısı önlendi; izole/açık uçlu diyot/LED durumları anlık sıfırlandı ve yeşil/parlaklık yalnızca son alt adımın gerçek iletim + ileri akımına (`I > 1 µA`) bağlandı.
+  - **Adaptif Yüksek Frekans Çözünürlüğü (`engine_output.go`, `engine.go`, `controller_mna.go`):** Periyot başına ≥ 56 alt adım (`min 0.5 µs`) ve PWM kenar tetiklemeli örnekleme ile `4 kHz` kare dalga dik ve doğru frekansla (`±%2`) yakalandı.
+  - **Osiloskop & UX (`oscilloscope*.ts`, `netlist.go`, `workspace_mount.ts`, `palette_electronics.ts`):** İşaretli `Vmax / Vmin` ve `Imax / Imin`, sürüklenmeyen sabit `hoverRatio` crosshair, silinen/geri alınan eleman segmentlerinin otomatik temizlenmesi, sessiz `GND` fallback'i (`Warning` şeridi kaldırıldı), temiz `potentiometer` etiketi ve otomatik `wiperPos` sürgüsü eklendi.
 
 ---
 

@@ -146,7 +146,7 @@ export class CanvasState {
     const label = pickInitialComponentLabel(item, this.project.components);
     const existingIds = new Set(this.project.components.map((c) => c.id));
     const id = buildComponentId(item.type, label, existingIds);
-    const props = { ...(item.defaultProps || {}) };
+    const props = structuredClone(item.defaultProps || {});
     if (item.type === 'resistor' && this.project.meta.module === 'electronics') {
       props.powerW = 0.25;
     }
