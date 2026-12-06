@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import type { AppSettings, ModuleId, TickSnapshot, ToolMode } from '../types/circuit';
 
 const ELEC_SPEED_OPTS: Array<{ v: number; lbl: string }> = [
+  { v: 0.0005, lbl: '0.5 ms/s' },
   { v: 0.001, lbl: '1 ms/s' },
   { v: 0.005, lbl: '5 ms/s' },
   { v: 0.01, lbl: '10 ms/s' },

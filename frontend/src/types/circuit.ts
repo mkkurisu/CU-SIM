@@ -28,6 +28,7 @@ export interface AppSettings {
   theme: ThemeMode;
   accent: string;
   showCurrentFlow: boolean;
+  voltageColoring: boolean;
   muted: boolean;
   lowSystemOptimization: boolean;
 }
@@ -213,7 +214,11 @@ export interface TickSnapshot {
   wireVoltagesRms?: Record<string, number>;
   componentVoltages?: Record<string, number>;
   componentCurrents?: Record<string, number>;
+  compVoltagesRms?: Record<string, number>;
   compCurrentsRms?: Record<string, number>;
+  componentPowers?: Record<string, number>;
+  compPowersAvg?: Record<string, number>;
+  pinVoltages?: Record<string, number[]>;
   ledBrightness?: Record<string, number>;
   acFrequency?: number;
   meterValues?: Record<string, number>;

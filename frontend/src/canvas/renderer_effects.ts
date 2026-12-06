@@ -1,6 +1,13 @@
 import type { Rect } from '../types/circuit';
 import type { CanvasState } from './state';
 import type { Viewport } from './viewport';
+import {
+  computeCircuitVoltageRef,
+  drawColoredElectronicLeads,
+  isVoltageColoringActive,
+  resolveElectronicWireColor,
+  voltageToColor,
+} from './voltage_color';
 import { constrainOrthogonal, findJunctionDots, findLeadTJunctionDots, type JunctionDot } from './wire_geometry';
 import { computeWireJumps, getComponentLeadSegments, traceWireWithJumps } from './wire_jumps';
 
@@ -149,6 +156,9 @@ export function drawWires(
     state.latestTick.pinNodeIds
   );
 
+  const isElec = state.project.meta.module === 'electronics';
+  const vRef = isElec ? computeCircuitVoltageRef(state.project, state.latestTick) : 5.0;
+
   for (const w of state.project.wires) {
     const netType = state.latestTick.wireTypes?.[w.id] || 'NONE';
     const wJumps = jumps.get(w.id);
@@ -162,7 +172,11 @@ export function drawWires(
       ctx.lineWidth = 4.5;
       traceWireWithJumps(ctx, w, wJumps);
     }
-    const col = netType === 'NONE' ? idleCol : NET_COLORS[netType] || idleCol;
+    const col = isElec
+      ? resolveElectronicWireColor(w.id, state, vRef, idleCol)
+      : netType === 'NONE'
+      ? idleCol
+      : NET_COLORS[netType] || idleCol;
     ctx.strokeStyle = col;
     ctx.lineWidth = netType === 'SHORT' ? 3.5 : 2.5;
     traceWireWithJumps(ctx, w, wJumps);
@@ -176,6 +190,9 @@ export function drawWires(
     }
   }
   ctx.restore();
+  if (isElec) {
+    drawColoredElectronicLeads(ctx, state, leads, vRef, showSelection);
+  }
   return [...leadDots, ...sameNodeDots];
 }
 
@@ -217,16 +234,28 @@ export function drawJunctions(
     const key = `${Math.round(d.x)},${Math.round(d.y)}`;
     if (!merged.has(key)) merged.set(key, d);
   }
+  const elecColorActive = isVoltageColoringActive(state);
+  const vRef = elecColorActive ? computeCircuitVoltageRef(state.project, state.latestTick) : 5.0;
   for (const dot of merged.values()) {
     const netType = resolveDotNetType(dot, state);
-    ctx.beginPath();
-    ctx.arc(dot.x, dot.y, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle =
+    let fillCol =
       netType === 'L2'
         ? isLight ? '#1e293b' : '#cbd5e1'
         : netType === 'NONE'
         ? isLight ? '#475569' : '#e2e8f0'
         : NET_COLORS[netType] || '#e2e8f0';
+    if (elecColorActive && netType !== 'SHORT') {
+      const v =
+        dot.wireId && state.latestTick.wireVoltages
+          ? state.latestTick.wireVoltages[dot.wireId]
+          : dot.compId != null && dot.pinIdx != null
+          ? state.latestTick.pinVoltages?.[dot.compId]?.[dot.pinIdx]
+          : undefined;
+      if (typeof v === 'number' && Number.isFinite(v)) fillCol = voltageToColor(v, vRef);
+    }
+    ctx.beginPath();
+    ctx.arc(dot.x, dot.y, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = fillCol;
     ctx.fill();
     ctx.strokeStyle = isLight ? '#ffffff' : '#0f172a';
     ctx.lineWidth = 1;

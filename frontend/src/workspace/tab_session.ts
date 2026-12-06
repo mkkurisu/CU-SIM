@@ -28,6 +28,8 @@ export interface TabSession {
   plantPressEnabled: boolean;
   plantUseDrainPump: boolean;
   plantBindings: Record<string, string>;
+  elecCtrlOpen: boolean;
+  currentFlowScale: number;
   lastSnapshot: TickSnapshot;
 }
 
@@ -44,6 +46,7 @@ export function createTabSession(
   const state = new CanvasState(project);
   state.symbolStandard = project.meta.symbolStandard || settings.standard;
   state.settings = { ...settings, standard: state.symbolStandard };
+  state.currentFlowScale = 1.0;
 
   return {
     id,
@@ -62,6 +65,8 @@ export function createTabSession(
     plantPressEnabled: false,
     plantUseDrainPump: false,
     plantBindings: {},
+    elecCtrlOpen: true,
+    currentFlowScale: 1.0,
     lastSnapshot: { ...createInitialTickSnapshot(), tabId: id },
   };
 }

@@ -81,8 +81,12 @@ function getLocalBodyBox(compOrType: Component | string): { cx: number; cy: numb
     case 'gnd':
       return { cx: 0, cy: 4, halfW: 15, halfH: 10 };
     case 'dc_source':
+    case 'dc_current_source':
     case 'ac_source':
+    case 'pwm_source':
       return { cx: 0, cy: 0, halfW: 19, halfH: 19 };
+    case 'potentiometer':
+      return { cx: 0, cy: -3, halfW: 22, halfH: 18 };
     case 'capacitor':
       return { cx: 0, cy: 0, halfW: 12, halfH: 16 };
     case 'inductor':

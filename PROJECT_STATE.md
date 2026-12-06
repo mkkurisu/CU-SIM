@@ -1,7 +1,7 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.1r1 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Elektronik Zaman Ölçeği, Tetiklemeli Akıcı Osiloskop, Anahtar Sembolü & Canlı Akım Düzeltmeleri TAMAMLANDI  
-**Sonraki Aşama:** FAZ 3.2 — 1 Fazlı Motor, Kompanzasyon ve Hibrit Kuplaj; ardından FAZ 4 — Sanal PLC (S7-200 Ladder & Scan Cycle)
+**Güncel Durum:** FAZ 3.1r2 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Kablo Akımı KCL Çözümü, Falstad UX Paketi, Yeni Temel Kaynaklar & Potansiyometre TAMAMLANDI  
+**Sonraki Aşama:** FAZ 3.2 — Yarı İletkenler, Güç Elektroniği, Trafo & 1~ Motor; ardından FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
 
 ---
 
@@ -56,6 +56,7 @@ Project_CU-SIM/
 │       ├── mna/
 │       │   ├── engine.go
 │       │   ├── engine_output.go
+│       │   ├── faz31r2_test.go
 │       │   ├── freq.go
 │       │   ├── freq_test.go
 │       │   ├── geometry.go
@@ -65,7 +66,8 @@ Project_CU-SIM/
 │       │   ├── stamps.go
 │       │   ├── stamps_eval.go
 │       │   ├── stats.go
-│       │   └── wire_flow.go
+│       │   ├── wire_flow.go
+│       │   └── wire_flow_mesh.go
 │       ├── motor.go
 │       ├── motor_6pin.go
 │       ├── motor_physics_test.go
@@ -111,10 +113,12 @@ Project_CU-SIM/
         │   ├── symbols_din.ts
         │   ├── symbols_elec_label.ts
         │   ├── symbols_electronics.ts
+        │   ├── symbols_electronics_extra.ts
         │   ├── symbols_iec.ts
         │   ├── symbols_limit.ts
         │   ├── symbols_new.ts
         │   ├── viewport.ts
+        │   ├── voltage_color.ts
         │   ├── wire_geometry.ts
         │   └── wire_jumps.ts
         ├── config/
@@ -128,6 +132,7 @@ Project_CU-SIM/
         │   ├── favorites_store.ts
         │   └── settings_store.ts
         ├── styles/
+        │   ├── electronics_ux.css
         │   ├── main.css
         │   ├── ui_faz235.css
         │   └── virtual_plant.css
@@ -136,10 +141,13 @@ Project_CU-SIM/
         ├── ui/
         │   ├── context_menu.ts
         │   ├── dialogs.ts
+        │   ├── elec_control_panel.ts
+        │   ├── elec_hud.ts
         │   ├── launcher.ts
         │   ├── menubar.ts
         │   ├── new_tab_modal.ts
         │   ├── oscilloscope.ts
+        │   ├── oscilloscope_cursor.ts
         │   ├── oscilloscope_draw.ts
         │   ├── oscilloscope_metrics.ts
         │   ├── oscilloscope_segment.ts
@@ -149,6 +157,7 @@ Project_CU-SIM/
         │   ├── properties_fields.ts
         │   ├── properties_motor.ts
         │   ├── settings_modal.ts
+        │   ├── settings_sections.ts
         │   ├── sidebar.ts
         │   ├── slider_add_popup.ts
         │   ├── slider_defs.ts
@@ -163,7 +172,8 @@ Project_CU-SIM/
         └── workspace/
             ├── tab_session.ts
             ├── workspace_menus.ts
-            └── workspace_mount.ts
+            ├── workspace_mount.ts
+            └── workspace_panels.ts
 ```
 
 ---
@@ -274,12 +284,18 @@ Project_CU-SIM/
   - `electronics` sekmeleri için `electromechanical` hızlarına (`0.1x/1x/2x/5x`) dokunmadan Falstad tarzı **Elektronik Zaman Ölçeği** (`1 ms/s`–`100 ms/s`, `1x`, varsayılan `10 ms/s`) ve `round6`/`round8` hassasiyet eklendi; 50 Hz stroboskopik donma çözüldü.
   - Osiloskop geçmiş tamponu `20.000` örneğe çıkarıldı, **Serbest Akış / Tetikleme (Trigger)** modu, orta-seviye histerezisli (Schmitt-trigger + lineer enterpolasyon) frekans ölçümü (yarım dalga `50 Hz` / tam dalga köprü `100 Hz`) ve **`Ctrl + Tekerlek` / `Ctrl + Shift + Tekerlek`** segment bazlı zoom eklendi.
   - `switch_spst` açık konumundaki yatay çizgi bug'ı giderildi; ayrı `gnd` sembolleri arasında KCL toprak dönüş akımı sağlandı ve `electronics` sekmelerinde `Sanal Tesis` butonu/paneli tamamen gizlendi.
+- **FAZ 3.1r2 Düzeltmeleri, Falstad UX Paketi & Yeni Temel Elemanlar:**
+  - **Kablo Akımı Hibrit Ağaç + Önbellekli Laplacian KCL Çözücüsü (`wire_flow.go`, `wire_flow_mesh.go`):** Paralel/döngü bakır yolları, çoklu `gnd` sembolleri arasındaki fiziksel dönüş telleri, bacak T-bağlantıları ve 3 pinli eleman akımları her alt adımda eksiksiz çözülür (`I_wire == I_R == I_L`).
+  - **Osiloskop Geliştirmeleri (`oscilloscope*.ts`, `oscilloscope_cursor.ts`):** `Vmax` ve `Imax` başlık metrikleri, saf dirençte `V` ve `I` çakışmasını çözen kesikli `I(t)` çizgisi (`[5, 3]`), tüm açık segmentlerde senkron dikey imleç (`t`, `V`, `I` anlık okuma) ve segmente tıklanınca tuvalde eleman/kablo seçimi eklendi.
+  - **Falstad Tarzı UX Paketi (`voltage_color.ts`, `elec_hud.ts`, `elec_control_panel.ts`, `settings_sections.ts`):** `Ayarlar → Görünüm` altında açılıp kapatılabilen **Gerilim Renklendirme** (`+Yeşil` / `0V Gri` / `−Kırmızı` yumuşak geçiş), sağ alt sabit yarı saydam canlı eleman/güç (`P`) bilgi kutusu ve `electronics` sağ kenarında sürekli **Simülasyon Hızı (`0.5 ms/s – 1x`)** ile bağımsız **Akım Noktası Hızı** paneli eklendi.
+  - **Yeni Temel Elektronik Elemanları (`stamps.go`, `symbols_electronics_extra.ts`, `properties_electronics.ts`, `slider_defs.ts`):** `dc_current_source` (`src_i1`), 3 pinli sürgülü `potentiometer` (`res_pot1`, `R_aw = R·p`, `R_wb = R·(1−p)`), `pwm_source` (`src_pwm1`, `Vhigh/Vlow/Hz/Duty`) ve `dc_source` için opsiyonel **`İç Direnç (rInt, Ω)`** eklendi.
 
 ---
 
 ## 5. Sonraki Aşamalar ve Gelecek Vizyon Kararları
-- **FAZ 3.2 (1~ Motor, Kompanzasyon & Hibrit Kuplaj):**
-  - 1 Fazlı Asenkron Motor (`motor_1ph`), güç faktörü düzeltme kondansatörleri, reaktif güç kompanzasyonu ve `electromechanical` ile `electronics` alt ağlarının kuplaj düğümleri üzerinden hibrit haberleşmesi.
-- **FAZ 4+ (Gerçek PLC Köprüsü):** Go backend üzerinden Modbus TCP / Siemens S7 haberleşmesi ile laboratuvardaki gerçek PLC'lerin CU-ECAD Sanal Tesislerini sürebilmesi.
-- **FAZ 5/6 (Otomatik 2D Pano Yerleşimi & BOM):** Tuvaldeki devreden tek tıkla DIN rayı üzerine otomatik pano yerleşimi ve dışa aktarılabilir Malzeme Listesi (BOM) üretimi.
-- **FAZ 6 (Kilitlenmeyen Eğitim Modu & Eksik Eleman):** Dersleri kilitlemeyen serbest müfredat ağacı + tamamlanma rozetleri + *"Serbest İnceleme"*, *"Eksik Elemanı Yerine Koy"* ve *"Arıza Bulma"* alt modları. (`konu.md` + `devre.json` harici ders dokümanları ile).
+- **FAZ 3.2 (Yarı İletkenler, Güç Elektroniği, Trafo & 1~ Motor):**
+  - Diyot model seçimi (İdeal / Pratik / Komple) & Zener ($V_Z, Z_Z$), BJT (NPN/PNP, $\beta$, $V_{BE}=0.7\text{V}$, $V_{CE\text{sat}}=0.3\text{V}$), JFET & D-MOSFET (Shockley $I_D = I_{DSS}(1 - V_{GS}/V_P)^2$), E-MOSFET ($I_D = k(V_{GS}-V_T)^2$), IGBT, SCR / GTO / DIAC / TRIAC, Optokuplör, `78XX` / `LM317` regülatör, 1 Fazlı Trafo (İdeal + Eşdeğer Devre $R_1,X_1,R_c,X_m,R_2,X_2$ + Orta Uçlu CT) ve 1~ Asenkron Motor + Güç Faktörü Kompanzasyonu + Hibrit Kuplaj.
+- **FAZ 4 (Sanal PLC — Siemens S7-200 CPU 224XP Standardı):**
+  - 14 DI / 10 DO (`I0.0–I1.5`, `Q0.0–Q1.1`), 2 AI / 1 AQ (`AIW/AQW`), 2 analog pot (`SMB28/29`), gerçek PII→Program→PIQ tarama döngüsü, `RUN/TERM/STOP`, LAD editörü (`| |`, `|/|`, `|P|`, `|N|`, `( )`, çoklu bit `(S) N` / `(R) N`), `SM0.0–SM0.5` özel hafıza bitleri, S7-200 adres-çözünürlük tablolu `TON / TONR / TOF` (`T0–T255`) ve `CTU / CTD / CTUD` (`C0–C255`) blokları; ileride Modbus TCP / Siemens S7 gerçek PLC köprüsü.
+- **FAZ 5 (Otomatik 2D Pano Yerleşimi & BOM):** Tuvaldeki devreden tek tıkla DIN rayı üzerine otomatik pano yerleşimi ve dışa aktarılabilir Malzeme Listesi (BOM) üretimi.
+- **FAZ 6 (Kilitlenmeyen Eğitim Modu & Eksik Eleman):** Dersleri kilitlemeyen serbest müfredat ağacı + tamamlanma rozetleri + *"Serbest İnceleme"*, *"Eksik Elemanı Yerine Koy"* ve *"Arıza Bulma"* alt modları (`konu.md` + `devre.json` harici ders dokümanları ile).

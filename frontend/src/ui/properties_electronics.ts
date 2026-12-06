@@ -7,9 +7,67 @@ export function renderElectronicsFields(comp: Component): string | null {
   switch (comp.type) {
     case 'dc_source':
       return `
-        <div class="props-row"><label>DC Gerilim (V)</label>
-          <input class="props-input" id="prop-dc-v" type="number" step="0.1" value="${numVal(p.voltage, 5)}" />
+        <div class="props-inline">
+          <div class="props-row" style="flex:1"><label>DC Gerilim (V)</label>
+            <input class="props-input" id="prop-dc-v" type="number" step="0.1" value="${numVal(p.voltage, 5)}" /></div>
+          <div class="props-row" style="flex:1"><label>İç Direnç rInt (Ω)</label>
+            <input class="props-input" id="prop-dc-rint" type="number" step="0.1" min="0" value="${numVal(p.rInt, 0)}" /></div>
         </div>`;
+    case 'dc_current_source': {
+      const curA = numVal(p.current, 0.01);
+      const isMa = Math.abs(curA) < 1;
+      const val = isMa ? +(curA * 1000).toFixed(4) : +curA.toFixed(4);
+      return `
+        <div class="props-row"><label>DC Akım (I)</label>
+          <div class="props-inline">
+            <input class="props-input" id="prop-ic-val" type="number" step="any" value="${val}" />
+            <select class="props-select" id="prop-ic-unit" style="width:80px">
+              <option value="0.001" ${isMa ? 'selected' : ''}>mA</option>
+              <option value="1" ${!isMa ? 'selected' : ''}>A</option>
+            </select>
+          </div>
+        </div>`;
+    }
+    case 'pwm_source':
+      return `
+        <div class="props-inline">
+          <div class="props-row" style="flex:1"><label>Vhigh (V)</label>
+            <input class="props-input" id="prop-pwm-vh" type="number" step="0.1" value="${numVal(p.vHigh, 5)}" /></div>
+          <div class="props-row" style="flex:1"><label>Vlow (V)</label>
+            <input class="props-input" id="prop-pwm-vl" type="number" step="0.1" value="${numVal(p.vLow, 0)}" /></div>
+        </div>
+        <div class="props-inline">
+          <div class="props-row" style="flex:1"><label>Frekans (Hz)</label>
+            <input class="props-input" id="prop-pwm-freq" type="number" step="1" min="0.1" value="${numVal(p.frequency, 100)}" /></div>
+          <div class="props-row" style="flex:1"><label>Görev Döngüsü (%)</label>
+            <input class="props-input" id="prop-pwm-duty" type="number" step="1" min="0" max="100" value="${numVal(p.dutyCycle, 50)}" /></div>
+        </div>`;
+    case 'potentiometer': {
+      const { val, unit } = pickScaledUnit(numVal(p.ohms, 10000), [
+        { scale: 1e6, code: 'M' },
+        { scale: 1e3, code: 'k' },
+        { scale: 1, code: '1' },
+      ]);
+      const rawWp = numVal(p.wiperPos, 0.5);
+      const pct = Math.round(Math.min(100, Math.max(0, rawWp > 1 ? rawWp : rawWp * 100)));
+      return `
+        <div class="props-row"><label>Toplam Direnç (R)</label>
+          <div class="props-inline">
+            <input class="props-input" id="prop-pot-val" type="number" step="any" min="0.1" value="${val}" />
+            <select class="props-select" id="prop-pot-unit" style="width:90px">
+              <option value="1" ${unit === '1' ? 'selected' : ''}>Ω</option>
+              <option value="1000" ${unit === 'k' ? 'selected' : ''}>kΩ</option>
+              <option value="1000000" ${unit === 'M' ? 'selected' : ''}>MΩ</option>
+            </select>
+          </div>
+        </div>
+        <div class="props-row"><label>Sürgü Konumu (%0 – %100)</label>
+          <div class="props-inline">
+            <input id="prop-pot-wiper-range" type="range" min="0" max="100" step="1" value="${pct}" style="flex:1" />
+            <input class="props-input" id="prop-pot-wiper" type="number" min="0" max="100" step="1" value="${pct}" style="width:72px" />
+          </div>
+        </div>`;
+    }
     case 'ac_source':
       return `
         <div class="props-row"><label>Gerilim Etkin Değeri (Vrms)</label>
@@ -103,7 +161,24 @@ export function collectElectronicsProps(
   switch (comp.type) {
     case 'dc_source':
       next.voltage = readNum('#prop-dc-v', 5, false);
+      next.rInt = Math.max(0, readNum('#prop-dc-rint', 0, false));
       return true;
+    case 'dc_current_source':
+      next.current = readNum('#prop-ic-val', 10, false) * readNum('#prop-ic-unit', 0.001);
+      return true;
+    case 'pwm_source':
+      next.vHigh = readNum('#prop-pwm-vh', 5, false);
+      next.vLow = readNum('#prop-pwm-vl', 0, false);
+      next.frequency = readNum('#prop-pwm-freq', 100);
+      next.dutyCycle = Math.min(100, Math.max(0, readNum('#prop-pwm-duty', 50, false)));
+      return true;
+    case 'potentiometer': {
+      const val = readNum('#prop-pot-val', 10);
+      next.ohms = val * readNum('#prop-pot-unit', 1000);
+      const pct = Math.min(100, Math.max(0, readNum('#prop-pot-wiper', 50, false)));
+      next.wiperPos = pct / 100;
+      return true;
+    }
     case 'ac_source':
       next.voltageRms = readNum('#prop-ac-vrms', 12);
       next.frequency = readNum('#prop-ac-freq', 50);

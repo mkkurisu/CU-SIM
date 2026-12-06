@@ -8,23 +8,75 @@ import (
 	"github.com/mkkurisu/cu-sim/backend/models"
 )
 
+func initStepResult(p models.Project, nl *Netlist, elems []Elem) StepResult {
+	return StepResult{
+		WireNodeIDs:       nl.WireNodeIDs,
+		PinNodeIDs:        nl.PinNodeIDs,
+		WireTypes:         make(map[string]string, len(p.Wires)),
+		ComponentStates:   make(map[string]bool, len(p.Components)),
+		ActiveWires:       make(map[string]int),
+		ActiveCompPaths:   make(map[string][]int),
+		WireCurrents:      make(map[string]float64, len(p.Wires)),
+		WireVoltages:      make(map[string]float64, len(p.Wires)),
+		WireCurrentsRms:   make(map[string]float64, len(p.Wires)),
+		WireVoltagesRms:   make(map[string]float64, len(p.Wires)),
+		ComponentVoltages: make(map[string]float64, len(p.Components)),
+		ComponentCurrents: make(map[string]float64, len(p.Components)),
+		CompVoltagesRms:   make(map[string]float64, len(p.Components)),
+		CompCurrentsRms:   make(map[string]float64, len(p.Components)),
+		ComponentPowers:   make(map[string]float64, len(p.Components)),
+		CompPowersAvg:     make(map[string]float64, len(p.Components)),
+		PinVoltages:       make(map[string][]float64, len(p.Components)),
+		MeterValues:       make(map[string]float64),
+		LedBrightness:     make(map[string]float64),
+		AcFrequency:       maxSourceFreq(elems),
+		Warning:           nl.Warning,
+	}
+}
+
+func (e *Engine) appendScopeSamples(
+	p models.Project,
+	elems []Elem,
+	wireInstI map[string]float64,
+	watchKeys map[string]bool,
+	out map[string][]models.ScopeSample,
+) {
+	tSample := math.Round(e.simTime*1e6) / 1e6
+	for _, el := range elems {
+		k := "c:" + el.compID
+		if watchKeys[k] {
+			out[k] = append(out[k], models.ScopeSample{T: tSample, V: el.voltInst, I: el.curInst})
+		}
+	}
+	for _, w := range p.Wires {
+		k := "w:" + w.ID
+		if watchKeys[k] {
+			out[k] = append(out[k], models.ScopeSample{
+				T: tSample, V: nodeVolt(e.xBuf, e.netlist.WireNodeIdx[w.ID]), I: wireInstI[w.ID],
+			})
+		}
+	}
+}
+
 func (e *Engine) populateResults(
 	p models.Project,
 	elems []Elem,
 	inputs map[string]bool,
 	totalDt float64,
-	cSumV, cSumV2, cSumI, cSumI2 []float64,
+	cSumV, cSumV2, cSumI, cSumI2, cSumP []float64,
 	wSumV, wSumV2, wSumI, wSumI2, wireInstI map[string]float64,
 	res *StepResult,
 ) {
 	for i, el := range elems {
 		st := e.stats.pushComp(el.compID, signalBucket{
-			dt: totalDt, sumV: cSumV[i], sumV2: cSumV2[i], sumI: cSumI[i], sumI2: cSumI2[i],
+			dt: totalDt, sumV: cSumV[i], sumV2: cSumV2[i], sumI: cSumI[i], sumI2: cSumI2[i], sumP: cSumP[i],
 		})
 		res.ComponentVoltages[el.compID] = el.voltInst
 		res.ComponentCurrents[el.compID] = el.curInst
 		res.CompVoltagesRms[el.compID] = st.rmsV
 		res.CompCurrentsRms[el.compID] = st.rmsI
+		res.ComponentPowers[el.compID] = el.powerInst
+		res.CompPowersAvg[el.compID] = st.avgP
 
 		switch el.compType {
 		case "switch_spst":
@@ -47,9 +99,28 @@ func (e *Engine) populateResults(
 		case "ammeter":
 			res.MeterValues[el.compID] = pickDisplayValue(st.avgI, st.rmsI)
 		}
-		if st.rmsI > 1e-7 || math.Abs(el.curInst) > 1e-7 {
+		if el.compType == "potentiometer" {
+			var seq []int
+			if math.Abs(el.pinCur[0]) > 1e-7 {
+				seq = append(seq, 0, 1)
+			}
+			if math.Abs(el.pinCur[2]) > 1e-7 {
+				seq = append(seq, 1, 2)
+			}
+			if len(seq) > 0 {
+				res.ActiveCompPaths[el.compID] = seq
+			}
+		} else if st.rmsI > 1e-7 || math.Abs(el.curInst) > 1e-7 {
 			res.ActiveCompPaths[el.compID] = []int{0, 1}
 		}
+	}
+	for _, c := range p.Components {
+		idxs := e.netlist.PinNodeIdx[c.ID]
+		pv := make([]float64, len(idxs))
+		for j, ni := range idxs {
+			pv[j] = nodeVolt(e.xBuf, ni)
+		}
+		res.PinVoltages[c.ID] = pv
 	}
 
 	gndActive := false
@@ -103,7 +174,7 @@ func pickDisplayValue(avg, rms float64) float64 {
 func maxSourceFreq(elems []Elem) float64 {
 	fMax := 0.0
 	for _, el := range elems {
-		if el.compType == "ac_source" && el.freq > fMax {
+		if (el.compType == "ac_source" || el.compType == "pwm_source") && el.freq > fMax {
 			fMax = el.freq
 		}
 	}
@@ -137,7 +208,8 @@ func chooseSubstepping(elems []Elem, dt float64) (float64, int) {
 
 func detectDirectSourceShort(elems []Elem) *models.ShortCircuitInfo {
 	for _, el := range elems {
-		if (el.compType == "dc_source" || el.compType == "ac_source") && el.n0 == el.n1 {
+		isIdealV := el.compType == "ac_source" || el.compType == "pwm_source" || (el.compType == "dc_source" && el.rInt <= 1e-9)
+		if isIdealV && el.n0 == el.n1 {
 			return &models.ShortCircuitInfo{
 				Active:  true,
 				Message: "Kısa Devre: Gerilim kaynağı uçları doğrudan birleşti!",
@@ -151,7 +223,7 @@ func buildTopologyKey(elems []Elem, numNodes int, subDt float64) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "N%d:%.9g;", numNodes, subDt)
 	for _, el := range elems {
-		fmt.Fprintf(&b, "%s:%d:%d:%.6g:%.6g:%.6g;", el.compType, el.n0, el.n1, el.ohms, el.cap, el.ind)
+		fmt.Fprintf(&b, "%s:%d:%d:%d:%.6g:%.6g:%.6g:%.6g:%.6g;", el.compType, el.n0, el.n1, el.n2, el.ohms, el.wiperPos, el.rInt, el.cap, el.ind)
 	}
 	return b.String()
 }

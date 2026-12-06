@@ -203,7 +203,7 @@ func buildNetlist(p models.Project) *Netlist {
 
 func pickFallbackGroundRoot(p models.Project, compPinIdx map[string][]int, uf *dsu) int {
 	for _, c := range p.Components {
-		if (c.Type == "dc_source" || c.Type == "ac_source") && len(compPinIdx[c.ID]) >= 2 {
+		if (c.Type == "dc_source" || c.Type == "ac_source" || c.Type == "pwm_source" || c.Type == "dc_current_source") && len(compPinIdx[c.ID]) >= 2 {
 			return uf.find(compPinIdx[c.ID][1])
 		}
 	}

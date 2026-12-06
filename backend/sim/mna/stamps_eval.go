@@ -40,6 +40,19 @@ func commitSubstep(x []float64, numNodes int, elems []Elem, inputs map[string]bo
 		switch el.compType {
 		case "resistor":
 			el.curInst = v / el.ohms
+		case "potentiometer":
+			rAW, rWB := potResistances(el.ohms, el.wiperPos)
+			vAW := v
+			vWB := nodeVolt(x, el.n1) - nodeVolt(x, el.n2)
+			iAW := vAW / rAW
+			iWB := vWB / rWB
+			el.voltInst = vWB
+			el.curInst = iAW
+			el.powerInst = vAW*iAW + vWB*iWB
+			el.pinCur = [3]float64{iAW, iWB - iAW, -iWB}
+			continue
+		case "dc_current_source":
+			el.curInst = -el.current + v*currentSourceG
 		case "capacitor":
 			el.curInst = (el.cap / subDt) * (v - el.prevV)
 			if updateCompanion {
@@ -68,11 +81,13 @@ func commitSubstep(x []float64, numNodes int, elems []Elem, inputs map[string]bo
 			} else {
 				el.curInst = diodeOffG * v
 			}
-		case "dc_source", "ac_source", "ammeter":
+		case "dc_source", "ac_source", "pwm_source", "ammeter":
 			el.curInst = x[numNodes+el.vBranchIdx]
 		case "voltmeter":
 			el.curInst = 0
 		}
+		el.powerInst = el.voltInst * el.curInst
+		el.pinCur = [3]float64{el.curInst, -el.curInst, 0}
 	}
 }
 

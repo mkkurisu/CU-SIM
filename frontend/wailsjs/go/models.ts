@@ -377,7 +377,11 @@ export namespace models {
 	    wireVoltagesRms?: Record<string, number>;
 	    componentVoltages?: Record<string, number>;
 	    componentCurrents?: Record<string, number>;
+	    compVoltagesRms?: Record<string, number>;
 	    compCurrentsRms?: Record<string, number>;
+	    componentPowers?: Record<string, number>;
+	    compPowersAvg?: Record<string, number>;
+	    pinVoltages?: Record<string, Array<number>>;
 	    ledBrightness?: Record<string, number>;
 	    acFrequency?: number;
 	    meterValues: Record<string, number>;
@@ -419,7 +423,11 @@ export namespace models {
 	        this.wireVoltagesRms = source["wireVoltagesRms"];
 	        this.componentVoltages = source["componentVoltages"];
 	        this.componentCurrents = source["componentCurrents"];
+	        this.compVoltagesRms = source["compVoltagesRms"];
 	        this.compCurrentsRms = source["compCurrentsRms"];
+	        this.componentPowers = source["componentPowers"];
+	        this.compPowersAvg = source["compPowersAvg"];
+	        this.pinVoltages = source["pinVoltages"];
 	        this.ledBrightness = source["ledBrightness"];
 	        this.acFrequency = source["acFrequency"];
 	        this.meterValues = source["meterValues"];

@@ -1,12 +1,9 @@
 import type { Component, ScopeSegment, TickSnapshot, Wire } from '../types/circuit';
+import type { ScopeHoverState } from './oscilloscope_cursor';
 import { sampleComponentForScope, type ScopeTriggerMode } from './oscilloscope_draw';
 import {
-  bindScopeResizer,
-  buildScopeSegmentCard,
-  drawScopeSegmentCard,
-  formatMsPerDiv,
-  stepMsPerDiv,
-  stepMsPerDivFine,
+  bindScopeResizer, buildScopeSegmentCard, drawScopeSegmentCard,
+  formatMsPerDiv, stepMsPerDiv, stepMsPerDivFine,
 } from './oscilloscope_segment';
 
 const SEGMENT_COLORS = ['#38bdf8', '#22c55e', '#f59e0b', '#a855f7', '#fb7185', '#2dd4bf'];
@@ -28,9 +25,11 @@ export class OscilloscopePanel {
   private open = false;
   private heightPx = 210;
   private triggerMode: ScopeTriggerMode = 'free';
+  private hoverState: ScopeHoverState | null = null;
   private nextColorIdx = 0;
   private onResize: () => void;
   private onWatchChange?: (enabled: boolean, activeKeys: string[]) => void;
+  private onSelectTarget?: (kind: 'component' | 'wire', id: string) => void;
   private ac = new AbortController();
 
   constructor(
@@ -40,7 +39,8 @@ export class OscilloscopePanel {
     initialOpen = false,
     initialHeight = 210,
     onWatchChange?: (enabled: boolean, activeKeys: string[]) => void,
-    initialTriggerMode: ScopeTriggerMode = 'free'
+    initialTriggerMode: ScopeTriggerMode = 'free',
+    onSelectTarget?: (kind: 'component' | 'wire', id: string) => void
   ) {
     this.root = root;
     this.onResize = onResize;
@@ -49,6 +49,7 @@ export class OscilloscopePanel {
     this.heightPx = initialHeight;
     this.onWatchChange = onWatchChange;
     this.triggerMode = initialTriggerMode;
+    this.onSelectTarget = onSelectTarget;
     this.selectedId = initialSegments[0]?.id ?? null;
 
     this.root.innerHTML = `
@@ -255,18 +256,26 @@ export class OscilloscopePanel {
       const card = buildScopeSegmentCard(
         seg,
         this.selectedId === seg.id,
-        () => { this.selectedId = seg.id; this.renderSegments(); this.syncToolbar(); this.drawAllSegments(); },
+        () => this.triggerMode,
+        () => {
+          this.selectedId = seg.id;
+          this.onSelectTarget?.(seg.targetKind, seg.targetId);
+          this.renderSegments();
+          this.syncToolbar();
+        },
         () => {
           this.segments = this.segments.filter((s) => s.id !== seg.id);
           if (this.selectedId === seg.id) this.selectedId = this.segments[0]?.id ?? null;
           this.notifyWatch(); this.renderSegments(); this.syncToolbar(); this.drawAllSegments();
         },
-        () => this.drawAllSegments(),
+        () => { this.syncToolbar(); this.drawAllSegments(); },
         (dir, fine) => {
           seg.msPerDiv = fine ? stepMsPerDivFine(seg.msPerDiv, dir) : stepMsPerDiv(seg.msPerDiv, dir);
           this.syncToolbar();
           this.drawAllSegments();
-        }
+        },
+        (frac, simTime) => { this.hoverState = { frac, simTime }; this.drawAllSegments(); },
+        () => { this.hoverState = null; this.drawAllSegments(); }
       );
       this.segmentsEl.appendChild(card);
     }
@@ -276,7 +285,7 @@ export class OscilloscopePanel {
   private drawAllSegments(): void {
     for (const seg of this.segments) {
       const card = this.segmentsEl.querySelector<HTMLElement>(`[data-seg-id="${seg.id}"]`);
-      if (card) drawScopeSegmentCard(card, seg, this.triggerMode);
+      if (card) drawScopeSegmentCard(card, seg, this.triggerMode, this.hoverState);
     }
   }
 }

@@ -44,7 +44,9 @@ export function getIdPrefix(type: string): string {
     case 'src_3ph':
     case 'ground_pe':
     case 'dc_source':
+    case 'dc_current_source':
     case 'ac_source':
+    case 'pwm_source':
       return 'src';
     case 'gnd':
       return 'gnd';
@@ -52,6 +54,7 @@ export function getIdPrefix(type: string): string {
     case 'buzzer':
       return 'act';
     case 'resistor':
+    case 'potentiometer':
       return 'res';
     case 'capacitor':
       return 'cap';

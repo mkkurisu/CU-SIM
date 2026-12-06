@@ -67,6 +67,96 @@ export function getSliderDefs(comp: Component): SliderParamDef[] {
           toProp: (v) => v,
           format: (v) => `${formatNum(v, 2)} V`,
         },
+        {
+          key: 'rInt',
+          title: 'İç Direnç (rInt)',
+          unit: 'Ω',
+          min: 0,
+          max: 50,
+          step: 0.5,
+          fromProp: (v) => v,
+          toProp: (v) => v,
+          format: (v) => `${formatNum(v, 2)} Ω`,
+        },
+      ];
+    case 'dc_current_source': {
+      const curMa = Math.abs(numProp(p.current, 0.01) * 1000);
+      return [
+        {
+          key: 'current',
+          title: 'DC Akım',
+          unit: 'mA',
+          min: 0,
+          max: Math.max(100, Math.ceil(curMa * 3)),
+          step: 0.5,
+          fromProp: (v) => +(v * 1000).toFixed(3),
+          toProp: (v) => v / 1000,
+          format: (v) => `${formatNum(v, 2)} mA`,
+        },
+      ];
+    }
+    case 'potentiometer': {
+      const cur = numProp(p.ohms, 10000);
+      return [
+        {
+          key: 'wiperPos',
+          title: 'Sürgü Konumu',
+          unit: '%',
+          min: 0,
+          max: 100,
+          step: 1,
+          fromProp: (v) => Math.round(Math.min(1, Math.max(0, v > 1 ? v / 100 : v)) * 100),
+          toProp: (v) => Math.min(100, Math.max(0, v)) / 100,
+          format: (v) => `%${formatNum(v, 0)}`,
+        },
+        {
+          key: 'ohms',
+          title: 'Toplam Direnç',
+          unit: 'Ω',
+          min: 100,
+          max: Math.max(20000, Math.ceil(cur * 3)),
+          step: 100,
+          fromProp: (v) => v,
+          toProp: (v) => v,
+          format: (v) => (v >= 1000 ? `${formatNum(v / 1000, 2)} kΩ` : `${formatNum(v, 1)} Ω`),
+        },
+      ];
+    }
+    case 'pwm_source':
+      return [
+        {
+          key: 'dutyCycle',
+          title: 'Görev Döngüsü',
+          unit: '%',
+          min: 0,
+          max: 100,
+          step: 1,
+          fromProp: (v) => Math.min(100, Math.max(0, v)),
+          toProp: (v) => Math.min(100, Math.max(0, v)),
+          format: (v) => `%${formatNum(v, 1)}`,
+        },
+        {
+          key: 'frequency',
+          title: 'Frekans',
+          unit: 'Hz',
+          min: 1,
+          max: 5000,
+          step: 1,
+          fromProp: (v) => v,
+          toProp: (v) => v,
+          format: (v) => `${formatNum(v, 1)} Hz`,
+        },
+        {
+          key: 'vHigh',
+          title: 'Vhigh',
+          unit: 'V',
+          min: 0,
+          max: 24,
+          step: 0.1,
+          fromProp: (v) => v,
+          toProp: (v) => v,
+          format: (v) => `${formatNum(v, 2)} V`,
+        },
       ];
     case 'ac_source':
       return [
@@ -141,20 +231,29 @@ export function getSliderDefs(comp: Component): SliderParamDef[] {
   }
 }
 
-export function getSliderFallback(key: string): number {
+export function getSliderFallback(key: string, compType?: string): number {
   switch (key) {
     case 'loadRatio':
       return 1.0;
     case 'voltage':
+    case 'vHigh':
       return 5;
-    case 'voltageRms':
-      return 220;
-    case 'frequency':
+    case 'rInt':
+      return 0;
+    case 'current':
+      return 0.01;
+    case 'wiperPos':
+      return 0.5;
+    case 'dutyCycle':
       return 50;
+    case 'voltageRms':
+      return compType === 'ac_source' ? 12 : 220;
+    case 'frequency':
+      return compType === 'pwm_source' ? 100 : 50;
     case 'delaySec':
       return 3;
     default:
-      return 1000;
+      return compType === 'potentiometer' ? 10000 : 1000;
   }
 }
 

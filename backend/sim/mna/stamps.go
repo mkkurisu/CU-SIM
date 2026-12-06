@@ -7,11 +7,12 @@ import (
 )
 
 const (
-	gmin      = 1e-12
-	switchOnG = 1e3
-	diodeOnG  = 2.0
-	ledOnG    = 0.2
-	diodeOffG = 1e-9
+	gmin           = 1e-12
+	switchOnG      = 1e3
+	diodeOnG       = 2.0
+	ledOnG         = 0.2
+	diodeOffG      = 1e-9
+	currentSourceG = 1e-9
 )
 
 type elemMemory struct {
@@ -24,13 +25,20 @@ type elemMemory struct {
 type Elem struct {
 	compID        string
 	compType      string
-	n0, n1        int
+	n0, n1, n2    int
+	numPins       int
 	vBranchIdx    int
 	voltage       float64
+	rInt          float64
+	current       float64
 	vrms          float64
 	freq          float64
 	phaseRad      float64
+	vHigh         float64
+	vLow          float64
+	duty          float64
 	ohms          float64
+	wiperPos      float64
 	cap           float64
 	ind           float64
 	vf            float64
@@ -41,6 +49,8 @@ type Elem struct {
 	conducting    bool
 	curInst       float64
 	voltInst      float64
+	powerInst     float64
+	pinCur        [3]float64
 }
 
 func buildElements(p models.Project, nl *Netlist, mem map[string]elemMemory) ([]Elem, int) {
@@ -57,6 +67,8 @@ func buildElements(p models.Project, nl *Netlist, mem map[string]elemMemory) ([]
 			compType:   c.Type,
 			n0:         nodes[0],
 			n1:         nodes[1],
+			n2:         -1,
+			numPins:    2,
 			vBranchIdx: -1,
 			prevV:      m.prevV,
 			prevI:      m.prevI,
@@ -67,17 +79,40 @@ func buildElements(p models.Project, nl *Netlist, mem map[string]elemMemory) ([]
 			el.vBranchIdx = numBranches
 			numBranches++
 			el.voltage = propFloatAny(c, "voltage", 5.0)
+			el.rInt = math.Max(0, propFloatAny(c, "rInt", 0.0))
+		case "dc_current_source":
+			el.current = propFloatAny(c, "current", 0.01)
 		case "ac_source":
 			el.vBranchIdx = numBranches
 			numBranches++
 			el.vrms = propFloatPos(c, "voltageRms", 12.0)
 			el.freq = propFloatPos(c, "frequency", 50.0)
 			el.phaseRad = propFloatAny(c, "phaseAngle", 0.0) * math.Pi / 180.0
+		case "pwm_source":
+			el.vBranchIdx = numBranches
+			numBranches++
+			el.vHigh = propFloatAny(c, "vHigh", 5.0)
+			el.vLow = propFloatAny(c, "vLow", 0.0)
+			el.freq = propFloatPos(c, "frequency", 100.0)
+			dutyPct := math.Min(100.0, math.Max(0.0, propFloatAny(c, "dutyCycle", 50.0)))
+			el.duty = dutyPct / 100.0
 		case "ammeter":
 			el.vBranchIdx = numBranches
 			numBranches++
 		case "resistor":
 			el.ohms = math.Max(1e-6, propFloatPos(c, "ohms", 1000.0))
+		case "potentiometer":
+			if len(nodes) < 3 {
+				continue
+			}
+			el.n2 = nodes[2]
+			el.numPins = 3
+			el.ohms = math.Max(1e-3, propFloatPos(c, "ohms", 10000.0))
+			wp := propFloatAny(c, "wiperPos", 0.5)
+			if wp > 1.0 {
+				wp /= 100.0
+			}
+			el.wiperPos = math.Min(1.0, math.Max(0.0, wp))
 		case "capacitor":
 			el.cap = math.Max(1e-12, propFloatPos(c, "capacitance", 100e-6))
 		case "inductor":
@@ -93,6 +128,11 @@ func buildElements(p models.Project, nl *Netlist, mem map[string]elemMemory) ([]
 		elems = append(elems, el)
 	}
 	return elems, numBranches
+}
+
+func potResistances(ohms, wiperPos float64) (float64, float64) {
+	eps := math.Max(1e-6, ohms*1e-6)
+	return math.Max(eps, ohms*wiperPos), math.Max(eps, ohms*(1.0-wiperPos))
 }
 
 func isSwitchClosed(el Elem, inputs map[string]bool) bool {
@@ -126,6 +166,12 @@ func stampMatrix(a []float64, dim, numNodes int, elems []Elem, inputs map[string
 		switch el.compType {
 		case "resistor":
 			stampConductance(a, dim, el.n0, el.n1, 1.0/el.ohms)
+		case "potentiometer":
+			rAW, rWB := potResistances(el.ohms, el.wiperPos)
+			stampConductance(a, dim, el.n0, el.n1, 1.0/rAW)
+			stampConductance(a, dim, el.n1, el.n2, 1.0/rWB)
+		case "dc_current_source":
+			stampConductance(a, dim, el.n0, el.n1, currentSourceG)
 		case "capacitor":
 			stampConductance(a, dim, el.n0, el.n1, el.cap/subDt)
 		case "inductor":
@@ -148,7 +194,7 @@ func stampMatrix(a []float64, dim, numNodes int, elems []Elem, inputs map[string
 				g = ledOnG
 			}
 			stampConductance(a, dim, el.n0, el.n1, g)
-		case "dc_source", "ac_source", "ammeter":
+		case "dc_source", "ac_source", "pwm_source", "ammeter":
 			b := numNodes + el.vBranchIdx
 			if el.n0 > 0 {
 				i := el.n0 - 1
@@ -159,6 +205,9 @@ func stampMatrix(a []float64, dim, numNodes int, elems []Elem, inputs map[string
 				j := el.n1 - 1
 				a[j*dim+b] -= 1.0
 				a[b*dim+j] -= 1.0
+			}
+			if el.compType == "dc_source" && el.rInt > 0 {
+				a[b*dim+b] -= el.rInt
 			}
 		}
 	}
@@ -181,8 +230,21 @@ func stampRHS(z []float64, dim, numNodes int, elems []Elem, t, subDt float64) {
 		switch el.compType {
 		case "dc_source":
 			z[numNodes+el.vBranchIdx] = el.voltage
+		case "dc_current_source":
+			addCurrentSource(z, el.n0, el.n1, el.current)
 		case "ac_source":
 			z[numNodes+el.vBranchIdx] = el.vrms * math.Sqrt2 * math.Sin(2.0*math.Pi*el.freq*t+el.phaseRad)
+		case "pwm_source":
+			tEval := math.Max(0, t-0.5*subDt)
+			phase := math.Mod(tEval*el.freq, 1.0)
+			if phase < 0 {
+				phase += 1.0
+			}
+			vOut := el.vLow
+			if el.duty >= 1.0 || (el.duty > 0 && phase < el.duty) {
+				vOut = el.vHigh
+			}
+			z[numNodes+el.vBranchIdx] = vOut
 		case "ammeter":
 			z[numNodes+el.vBranchIdx] = 0
 		case "capacitor":

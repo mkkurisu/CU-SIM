@@ -8,9 +8,9 @@ import { OscilloscopePanel } from '../ui/oscilloscope';
 import { Sidebar } from '../ui/sidebar';
 import { removePinnedSlider } from '../ui/sliders';
 import { HoverTooltip } from '../ui/tooltip';
-import { VirtualPlantPanel } from '../ui/virtual_plant';
 import type { TabSession } from './tab_session';
 import { openEditPopup, showWorkspaceContextMenu } from './workspace_menus';
+import { mountRightPanels } from './workspace_panels';
 
 export interface WorkspaceMountHandle {
   applySnapshot: (snap: TickSnapshot) => void;
@@ -64,12 +64,6 @@ export function mountCircuitWorkspace(
   const vpOpenBtn = stageEl.querySelector('#btn-vp-open') as HTMLButtonElement;
 
   const { state, viewport } = session;
-  const supportsVirtualPlant =
-    session.moduleId === 'electromechanical' || session.moduleId === 'plc' || session.moduleId === 'hybrid';
-  if (!supportsVirtualPlant) {
-    vpOpenBtn.hidden = true;
-    vpSlotEl.hidden = true;
-  }
   const renderer = new CanvasRenderer(canvasEl, viewport, state);
   const scopePanel = new OscilloscopePanel(
     scopeEl,
@@ -80,7 +74,11 @@ export function mountCircuitWorkspace(
     (enabled, keys) => {
       void api.setScopeWatch(session.id, enabled, keys);
     },
-    session.scopeTriggerMode
+    session.scopeTriggerMode,
+    (kind, id) => {
+      if (kind === 'component') state.selectSingleComponent(id);
+      else state.selectSingleWire(id);
+    }
   );
   scopePanel.syncWatchTargets();
   const tooltip = new HoverTooltip(canvasHostEl, state);
@@ -92,7 +90,14 @@ export function mountCircuitWorkspace(
   }
 
   let sidebar: Sidebar;
-  let virtualPlant: VirtualPlantPanel | null = null;
+  const rightPanels = mountRightPanels(
+    session,
+    canvasHostEl,
+    vpSlotEl,
+    vpOpenBtn,
+    renderer,
+    (snap) => applySnapshot(snap)
+  );
 
   const applySnapshot = (snap: TickSnapshot) => {
     const prevStatus = session.lastSnapshot.status;
@@ -100,7 +105,7 @@ export function mountCircuitWorkspace(
     session.lastSnapshot = snap;
     cb.onSnapshot(snap, prevStatus);
     scopePanel.update(state.project.components, state.project.wires, snap);
-    virtualPlant?.updateTick(snap);
+    rightPanels.updateSnapshot(snap);
 
     const buzzOn =
       snap.status === 'running' &&
@@ -137,7 +142,7 @@ export function mountCircuitWorkspace(
   const syncToBackend = (dirty = true) => {
     if (dirty) markDirty();
     sidebar?.refreshSliders();
-    virtualPlant?.refreshComponentList();
+    rightPanels.refreshComponents();
     void api.syncProject(session.id, state.project).then(applySnapshot);
   };
 
@@ -194,8 +199,14 @@ export function mountCircuitWorkspace(
       );
     },
     onPlaceText: (comp, cx, cy) => openEditPopup(comp, cx, cy, state, commitAndSync, true),
-    onHoverMove: (cx, cy, wx, wy) => tooltip.handlePointerMove(cx, cy, wx, wy),
-    onHoverClear: () => tooltip.hide(),
+    onHoverMove: (cx, cy, wx, wy) => {
+      tooltip.handlePointerMove(cx, cy, wx, wy);
+      rightPanels.onHoverMove(wx, wy);
+    },
+    onHoverClear: () => {
+      tooltip.hide();
+      rightPanels.onHoverClear();
+    },
   });
 
   sidebar = new Sidebar(sidebarEl, expandBtn, session.moduleId, state.settings, {
@@ -228,19 +239,6 @@ export function mountCircuitWorkspace(
     },
   });
 
-  if (supportsVirtualPlant) {
-    virtualPlant = new VirtualPlantPanel(vpSlotEl, vpOpenBtn, {
-      open: session.plantOpen, widthPx: session.plantWidthPx, scenario: session.plantScenario,
-      pressEnabled: session.plantPressEnabled, useDrainPump: session.plantUseDrainPump, bindings: session.plantBindings,
-    }, {
-      getComponents: () => state.project.components,
-      isLight: () => state.settings.theme === 'light',
-      onConfigure: (cfg) => { void api.configureScenario(session.id, cfg).then(applySnapshot); },
-      onAction: (act, val) => { void api.scenarioAction(session.id, act, val).then(applySnapshot); },
-      onLayoutChange: () => renderer.resizeNow(),
-    });
-  }
-
   renderer.start();
   requestAnimationFrame(() => renderer.resizeNow());
 
@@ -268,16 +266,7 @@ export function mountCircuitWorkspace(
       session.scopeHeightPx = st.heightPx;
       session.scopeSegments = st.segments;
       session.scopeTriggerMode = st.triggerMode;
-      if (virtualPlant) {
-        const vp = virtualPlant.getState();
-        session.plantOpen = vp.open;
-        session.plantWidthPx = vp.widthPx;
-        session.plantScenario = vp.scenario;
-        session.plantPressEnabled = vp.pressEnabled;
-        session.plantUseDrainPump = vp.useDrainPump;
-        session.plantBindings = vp.bindings;
-        virtualPlant.destroy();
-      }
+      rightPanels.destroy();
       closeContextMenu();
       audioEngine.stopImmediate();
       scopePanel.destroy();

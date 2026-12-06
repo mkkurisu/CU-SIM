@@ -34,6 +34,7 @@ export class CurrentFlowAnimator {
 
     const simSpeed = snap.speed || 1;
     const acFreq = snap.acFrequency ?? 0;
+    const flowScale = Math.min(4.0, Math.max(0.1, state.currentFlowScale ?? 1.0));
 
     ctx.save();
     ctx.fillStyle = accentColor;
@@ -51,7 +52,7 @@ export class CurrentFlowAnimator {
       if (vel === null) continue;
       let off = this.wireOffsets.get(w.id) ?? 0;
       if (!frozen) {
-        off = (((off + vel * dtFrame) % SPACING) + SPACING) % SPACING;
+        off = (((off + vel * flowScale * dtFrame) % SPACING) + SPACING) % SPACING;
         this.wireOffsets.set(w.id, off);
       }
       drawWireDots(ctx, w, off, 3.2);
@@ -76,7 +77,7 @@ export class CurrentFlowAnimator {
 
         let off = this.compOffsets.get(compId) ?? 0;
         if (!frozen) {
-          off = (((off + vel * dtFrame) % SPACING) + SPACING) % SPACING;
+          off = (((off + vel * flowScale * dtFrame) % SPACING) + SPACING) % SPACING;
           this.compOffsets.set(compId, off);
         }
         drawCompPathDots(ctx, state, comp, seq, off);

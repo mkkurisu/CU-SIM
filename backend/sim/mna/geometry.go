@@ -71,12 +71,23 @@ func leadExitSpec(compType string, pinCount, pinIdx int) (byte, float64, float64
 	if compType == "gnd" || compType == "ground_pe" {
 		return 'y', -1, 2
 	}
+	if compType == "potentiometer" && pinCount >= 3 {
+		switch pinIdx {
+		case 0:
+			return 'x', -1, 20
+		case 1:
+			return 'y', -1, 14
+		case 2:
+			return 'x', 1, 20
+		}
+		return 0, 0, 0
+	}
 	if pinCount != 2 {
 		return 0, 0, 0
 	}
 	edge := 12.0
 	switch compType {
-	case "dc_source", "ac_source":
+	case "dc_source", "ac_source", "dc_current_source", "pwm_source":
 		edge = 18
 	case "resistor", "inductor", "ammeter", "voltmeter":
 		edge = 20
@@ -90,4 +101,20 @@ func leadExitSpec(compType string, pinCount, pinIdx int) (byte, float64, float64
 		sign = -1
 	}
 	return 'x', sign, edge
+}
+
+func segmentsIntersectInterior(a, b models.Wire) (float64, float64, bool) {
+	dax, day := a.X2-a.X1, a.Y2-a.Y1
+	dbx, dby := b.X2-b.X1, b.Y2-b.Y1
+	det := dax*dby - day*dbx
+	if math.Abs(det) <= 1e-6 {
+		return 0, 0, false
+	}
+	dx, dy := b.X1-a.X1, b.Y1-a.Y1
+	t := (dx*dby - dy*dbx) / det
+	u := (dx*day - dy*dax) / det
+	if t > 0.01 && t < 0.99 && u > 0.01 && u < 0.99 {
+		return a.X1 + t*dax, a.Y1 + t*day, true
+	}
+	return 0, 0, false
 }

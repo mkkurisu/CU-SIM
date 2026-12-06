@@ -10,9 +10,16 @@ export function drawElectronicsSubLabel(
   subCol: string
 ): boolean {
   switch (comp.type) {
-    case 'dc_source':
+    case 'dc_source': {
+      const v = formatVal(numProp(comp, 'voltage', 5));
+      const rInt = numProp(comp, 'rInt', 0);
       ctx.fillStyle = subCol;
-      ctx.fillText(`${formatVal(numProp(comp, 'voltage', 5))}V`, valX, valY);
+      ctx.fillText(rInt > 0 ? `${v}V • ${formatVal(rInt)}Ω` : `${v}V`, valX, valY);
+      return true;
+    }
+    case 'dc_current_source':
+      ctx.fillStyle = subCol;
+      ctx.fillText(formatAmpShort(numProp(comp, 'current', 0.01)), valX, valY);
       return true;
     case 'ac_source':
       ctx.fillStyle = subCol;
@@ -22,6 +29,22 @@ export function drawElectronicsSubLabel(
         valY
       );
       return true;
+    case 'pwm_source': {
+      const vh = formatVal(numProp(comp, 'vHigh', 5));
+      const freq = formatVal(numProp(comp, 'frequency', 100));
+      const duty = Math.round(numProp(comp, 'dutyCycle', 50));
+      ctx.fillStyle = subCol;
+      ctx.fillText(`${vh}V • ${freq}Hz • %${duty}`, valX, valY);
+      return true;
+    }
+    case 'potentiometer': {
+      const ohms = numProp(comp, 'ohms', 10000);
+      const rawWp = numProp(comp, 'wiperPos', 0.5);
+      const wp = rawWp > 1 ? rawWp / 100 : rawWp;
+      ctx.fillStyle = subCol;
+      ctx.fillText(`${formatOhmsShort(ohms)} • %${Math.round(wp * 100)}`, valX, valY);
+      return true;
+    }
     case 'capacitor':
       ctx.fillStyle = subCol;
       ctx.fillText(formatCap(numProp(comp, 'capacitance', 100e-6)), valX, valY);
@@ -75,6 +98,20 @@ export function formatVoltShort(v: number): string {
   const abs = Math.abs(v);
   if (abs > 0 && abs < 1) return `${(v * 1e3).toFixed(1)} mV`;
   return `${v.toFixed(2)} V`;
+}
+
+export function formatPowerShort(w: number): string {
+  const abs = Math.abs(w);
+  if (abs > 0 && abs < 1e-3) return `${(w * 1e6).toFixed(1)} µW`;
+  if (abs > 0 && abs < 1) return `${(w * 1e3).toFixed(2)} mW`;
+  return `${w.toFixed(2)} W`;
+}
+
+export function formatOhmsShort(ohms: number): string {
+  if (ohms >= 1_000_000) return `${formatVal(ohms / 1_000_000)}MΩ`;
+  if (ohms >= 1_000) return `${formatVal(ohms / 1_000)}kΩ`;
+  if (ohms < 1) return `${formatVal(ohms * 1000)}mΩ`;
+  return `${formatVal(ohms)}Ω`;
 }
 
 function numProp(comp: Component, key: string, fallback: number): number {

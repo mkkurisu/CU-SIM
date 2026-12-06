@@ -1,7 +1,8 @@
 package mna
 
 import (
-	"math"
+	"fmt"
+	"strings"
 
 	"github.com/mkkurisu/cu-sim/backend/models"
 )
@@ -22,6 +23,9 @@ type StepResult struct {
 	ComponentCurrents map[string]float64
 	CompVoltagesRms   map[string]float64
 	CompCurrentsRms   map[string]float64
+	ComponentPowers   map[string]float64
+	CompPowersAvg     map[string]float64
+	PinVoltages       map[string][]float64
 	MeterValues       map[string]float64
 	LedBrightness     map[string]float64
 	AcFrequency       float64
@@ -35,6 +39,7 @@ type Engine struct {
 	simTime     float64
 	netlist     *Netlist
 	flow        *flowSolver
+	flowSig     string
 	elems       []Elem
 	elemMem     map[string]elemMemory
 	numBranches int
@@ -62,6 +67,8 @@ func (e *Engine) Reset() {
 	e.elemMem = make(map[string]elemMemory)
 	e.lu.Invalidate()
 	e.matKey = ""
+	e.flow = nil
+	e.flowSig = ""
 	e.stats.clear()
 	e.CacheHits = 0
 	e.FactorCount = 0
@@ -85,6 +92,8 @@ func (e *Engine) PruneMissing(p models.Project) {
 	e.stats.prune(cPresent, wPresent)
 	e.lu.Invalidate()
 	e.matKey = ""
+	e.flow = nil
+	e.flowSig = ""
 }
 
 // Step advances the circuit by dt (or evaluates static topology when !activeSim) and returns results.
@@ -97,7 +106,11 @@ func (e *Engine) Step(
 ) StepResult {
 	nl := buildNetlist(p)
 	e.netlist = nl
-	e.flow = newFlowSolver(p, nl)
+	sig := buildFlowSig(p, nl)
+	if e.flow == nil || sig != e.flowSig {
+		e.flow = newFlowSolver(p, nl)
+		e.flowSig = sig
+	}
 	elems, numBranches := buildElements(p, nl, e.elemMem)
 	e.elems = elems
 	e.numBranches = numBranches
@@ -131,7 +144,7 @@ func (e *Engine) Step(
 	topoKey := buildTopologyKey(elems, nl.NumNodes, subDt)
 
 	nElems := len(elems)
-	cSumV, cSumV2, cSumI, cSumI2 := make([]float64, nElems), make([]float64, nElems), make([]float64, nElems), make([]float64, nElems)
+	cSumV, cSumV2, cSumI, cSumI2, cSumP := make([]float64, nElems), make([]float64, nElems), make([]float64, nElems), make([]float64, nElems), make([]float64, nElems)
 	wSumV, wSumV2, wSumI, wSumI2 := make(map[string]float64, len(p.Wires)), make(map[string]float64, len(p.Wires)), make(map[string]float64, len(p.Wires)), make(map[string]float64, len(p.Wires))
 	wireInstI := make(map[string]float64, len(p.Wires))
 
@@ -169,8 +182,9 @@ func (e *Engine) Step(
 			cSumV2[i] += el.voltInst * el.voltInst * wDt
 			cSumI[i] += el.curInst * wDt
 			cSumI2[i] += el.curInst * el.curInst * wDt
+			cSumP[i] += el.powerInst * wDt
 		}
-		if len(p.Wires) > 0 && (s == substeps-1 || len(watchKeys) > 0 || len(p.Wires) <= 120) {
+		if len(p.Wires) > 0 {
 			e.flow.computeWireCurrents(elems, wireInstI)
 			for _, w := range p.Wires {
 				v := nodeVolt(e.xBuf, nl.WireNodeIdx[w.ID])
@@ -192,55 +206,27 @@ func (e *Engine) Step(
 	if dt <= 0 {
 		e.stats.clear()
 	}
-	e.populateResults(p, elems, inputs, totalStepDt, cSumV, cSumV2, cSumI, cSumI2, wSumV, wSumV2, wSumI, wSumI2, wireInstI, &res)
+	e.populateResults(p, elems, inputs, totalStepDt, cSumV, cSumV2, cSumI, cSumI2, cSumP, wSumV, wSumV2, wSumI, wSumI2, wireInstI, &res)
 	return res
 }
 
-func initStepResult(p models.Project, nl *Netlist, elems []Elem) StepResult {
-	return StepResult{
-		WireNodeIDs:       nl.WireNodeIDs,
-		PinNodeIDs:        nl.PinNodeIDs,
-		WireTypes:         make(map[string]string, len(p.Wires)),
-		ComponentStates:   make(map[string]bool, len(p.Components)),
-		ActiveWires:       make(map[string]int),
-		ActiveCompPaths:   make(map[string][]int),
-		WireCurrents:      make(map[string]float64, len(p.Wires)),
-		WireVoltages:      make(map[string]float64, len(p.Wires)),
-		WireCurrentsRms:   make(map[string]float64, len(p.Wires)),
-		WireVoltagesRms:   make(map[string]float64, len(p.Wires)),
-		ComponentVoltages: make(map[string]float64, len(p.Components)),
-		ComponentCurrents: make(map[string]float64, len(p.Components)),
-		CompVoltagesRms:   make(map[string]float64, len(p.Components)),
-		CompCurrentsRms:   make(map[string]float64, len(p.Components)),
-		MeterValues:       make(map[string]float64),
-		LedBrightness:     make(map[string]float64),
-		AcFrequency:       maxSourceFreq(elems),
-		Warning:           nl.Warning,
-	}
-}
-
-func (e *Engine) appendScopeSamples(
-	p models.Project,
-	elems []Elem,
-	wireInstI map[string]float64,
-	watchKeys map[string]bool,
-	out map[string][]models.ScopeSample,
-) {
-	tSample := math.Round(e.simTime*1e6) / 1e6
-	for _, el := range elems {
-		k := "c:" + el.compID
-		if watchKeys[k] {
-			out[k] = append(out[k], models.ScopeSample{T: tSample, V: el.voltInst, I: el.curInst})
-		}
-	}
+func buildFlowSig(p models.Project, nl *Netlist) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "W%d;C%d;", len(p.Wires), len(p.Components))
 	for _, w := range p.Wires {
-		k := "w:" + w.ID
-		if watchKeys[k] {
-			out[k] = append(out[k], models.ScopeSample{
-				T: tSample, V: nodeVolt(e.xBuf, e.netlist.WireNodeIdx[w.ID]), I: wireInstI[w.ID],
-			})
-		}
+		fmt.Fprintf(&b, "%s:%.1f,%.1f,%.1f,%.1f:%d;", w.ID, w.X1, w.Y1, w.X2, w.Y2, nl.WireNodeIdx[w.ID])
 	}
+	for _, c := range p.Components {
+		fmt.Fprintf(&b, "%s:", c.ID)
+		for _, pt := range nl.PinWorldPos[c.ID] {
+			fmt.Fprintf(&b, "%.1f,%.1f,", pt[0], pt[1])
+		}
+		for _, ni := range nl.PinNodeIdx[c.ID] {
+			fmt.Fprintf(&b, "%d,", ni)
+		}
+		b.WriteByte(';')
+	}
+	return b.String()
 }
 
 func (e *Engine) solveSubstep(topoKey string, dim int, inputs map[string]bool, subDt float64) error {

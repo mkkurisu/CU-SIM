@@ -60,7 +60,11 @@ type TickSnapshot struct {
 	WireVoltagesRms     map[string]float64         `json:"wireVoltagesRms,omitempty"`
 	ComponentVoltages   map[string]float64         `json:"componentVoltages,omitempty"`
 	ComponentCurrents   map[string]float64         `json:"componentCurrents,omitempty"`
+	CompVoltagesRms     map[string]float64         `json:"compVoltagesRms,omitempty"`
 	CompCurrentsRms     map[string]float64         `json:"compCurrentsRms,omitempty"`
+	ComponentPowers     map[string]float64         `json:"componentPowers,omitempty"`
+	CompPowersAvg       map[string]float64         `json:"compPowersAvg,omitempty"`
+	PinVoltages         map[string][]float64       `json:"pinVoltages,omitempty"`
 	LedBrightness       map[string]float64         `json:"ledBrightness,omitempty"`
 	AcFrequency         float64                    `json:"acFrequency,omitempty"`
 	MeterValues         map[string]float64         `json:"meterValues"`

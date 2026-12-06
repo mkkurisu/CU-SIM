@@ -1,5 +1,6 @@
 import type { Component, SymbolStandard } from '../types/circuit';
 import { drawUprightText } from './symbols_devices';
+import { drawExtraElectronicsSymbol } from './symbols_electronics_extra';
 
 const LED_PALETTE: Record<string, string> = {
   red: '#ef4444',
@@ -57,7 +58,7 @@ export function drawElectronicsSymbol(
       drawSpstSwitch(ctx, standard, opts.active, hl);
       return true;
     default:
-      return false;
+      return drawExtraElectronicsSymbol(ctx, comp, standard, opts);
   }
 }
 

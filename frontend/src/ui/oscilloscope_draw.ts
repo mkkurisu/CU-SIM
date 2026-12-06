@@ -1,4 +1,5 @@
 import type { Component, ScopeSample, ScopeSegment, TickSnapshot } from '../types/circuit';
+import { drawScopeCrosshair, type ScopeHoverState } from './oscilloscope_cursor';
 import { formatScopeAmp, formatScopeVolt } from './oscilloscope_metrics';
 
 export const MS_PER_DIV_STEPS = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 300, 500];
@@ -106,7 +107,8 @@ function findLatestRisingTrigger(samples: ScopeSample[], latestT: number, winSec
 export function drawScopeSegmentWaveform(
   canvas: HTMLCanvasElement,
   seg: ScopeSegment,
-  triggerMode: ScopeTriggerMode = 'free'
+  triggerMode: ScopeTriggerMode = 'free',
+  hover: ScopeHoverState | null = null
 ): void {
   const rect = canvas.getBoundingClientRect();
   const w = Math.max(120, Math.floor(rect.width));
@@ -153,13 +155,16 @@ export function drawScopeSegmentWaveform(
   const scaleV = maxV * 1.15;
   const scaleI = maxI * 1.15;
 
-  if (showI) {
-    plotTrace(ctx, slice, stride, tStart, winSec, w, h, scaleI, iColor, (s) => s.i, 1.4);
-    drawScaleTag(ctx, `±${formatScopeAmp(scaleI)}`, w - 6, 11, iColor, 'right');
-  }
   if (showV) {
-    plotTrace(ctx, slice, stride, tStart, winSec, w, h, scaleV, vColor, (s) => s.v, 1.8);
-    drawScaleTag(ctx, `±${formatScopeVolt(scaleV)}`, 6, 11, vColor, 'left');
+    plotTrace(ctx, slice, stride, tStart, winSec, w, h, scaleV, vColor, (s) => s.v, 2.0);
+    drawScaleTag(ctx, `V ±${formatScopeVolt(scaleV)}`, 6, 11, vColor, 'left');
+  }
+  if (showI) {
+    plotTrace(ctx, slice, stride, tStart, winSec, w, h, scaleI, iColor, (s) => s.i, 1.6, [5, 3]);
+    drawScaleTag(ctx, `I ┄ ±${formatScopeAmp(scaleI)}`, w - 6, 11, iColor, 'right');
+  }
+  if (hover) {
+    drawScopeCrosshair(ctx, w, h, slice, tStart, winSec, scaleV, scaleI, showV, showI, vColor, iColor, hover);
   }
 }
 
@@ -196,12 +201,14 @@ function plotTrace(
   maxAbs: number,
   color: string,
   pick: (s: ScopeSample) => number,
-  lineWidth: number
+  lineWidth: number,
+  dash?: number[]
 ): void {
   const halfH = h / 2 - 5;
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineWidth = lineWidth;
+  if (dash) ctx.setLineDash(dash);
   ctx.beginPath();
   let started = false;
   for (let idx = 0; idx < slice.length; idx += stride) {

@@ -10,24 +10,21 @@ import (
 type netEdge struct {
 	u, v   int
 	wireID string
-	dir    float64 // +1 if u->v matches wire (x1,y1)->(x2,y2), -1 if reversed, 0 if virtual
+	g      float64
 }
 
-type netSpanTree struct {
-	numVerts   int
-	pinVerts   map[string][]int // compID -> vertex index per pin on this copper group
-	parent     []int
-	parentEdge []int
-	edges      []netEdge
-	order      []int // BFS order (root first)
+type netFlowGraph struct {
+	numVerts int
+	pinVerts map[string][]int // compID -> vertex index per pin on this copper group
+	islands  []*copperIsland
 }
 
 type flowSolver struct {
-	trees map[int]*netSpanTree // keyed by MNA electrical node index (0 = GND)
+	nets map[int]*netFlowGraph // keyed by MNA electrical node index (0 = GND)
 }
 
 func newFlowSolver(p models.Project, nl *Netlist) *flowSolver {
-	fs := &flowSolver{trees: make(map[int]*netSpanTree)}
+	fs := &flowSolver{nets: make(map[int]*netFlowGraph)}
 	wiresByNode := make(map[int][]models.Wire)
 	for _, w := range p.Wires {
 		nIdx := nl.WireNodeIdx[w.ID]
@@ -51,18 +48,18 @@ func newFlowSolver(p models.Project, nl *Netlist) *flowSolver {
 	}
 
 	for nIdx, wires := range wiresByNode {
-		fs.trees[nIdx] = buildNetSpanTree(nIdx, wires, pinsByNode[nIdx], nl.LeadSegs, gndPins)
+		fs.nets[nIdx] = buildNetFlowGraph(nIdx, wires, pinsByNode[nIdx], nl.LeadSegs, gndPins)
 	}
 	return fs
 }
 
-func buildNetSpanTree(
+func buildNetFlowGraph(
 	nodeIdx int,
 	wires []models.Wire,
 	pins []pinEntry,
 	leadSegs map[string][]leadSeg,
 	gndPins map[string]bool,
-) *netSpanTree {
+) *netFlowGraph {
 	type pt struct{ x, y float64 }
 	var pts []pt
 	addPt := func(x, y float64) int {
@@ -79,6 +76,13 @@ func buildNetSpanTree(
 		addPt(w.X1, w.Y1)
 		addPt(w.X2, w.Y2)
 	}
+	for i := 0; i < len(wires); i++ {
+		for j := i + 1; j < len(wires); j++ {
+			if ix, iy, ok := segmentsIntersectInterior(wires[i], wires[j]); ok {
+				addPt(ix, iy)
+			}
+		}
+	}
 	pinVerts := make(map[string][]int)
 	for _, pe := range pins {
 		v := addPt(pe.x, pe.y)
@@ -90,6 +94,7 @@ func buildNetSpanTree(
 		pinVerts[pe.compID] = list
 	}
 
+	islandUF := newDSU(len(pts))
 	var edges []netEdge
 	for _, w := range wires {
 		dx, dy := w.X2-w.X1, w.Y2-w.Y1
@@ -112,12 +117,15 @@ func buildNetSpanTree(
 		for k := 0; k+1 < len(onWire); k++ {
 			u, v := onWire[k].idx, onWire[k+1].idx
 			if u != v {
-				edges = append(edges, netEdge{u: u, v: v, wireID: w.ID, dir: 1})
+				segLen := math.Hypot(pts[v].x-pts[u].x, pts[v].y-pts[u].y)
+				g := 1.0 / math.Max(1.0, segLen*0.01)
+				edges = append(edges, netEdge{u: u, v: v, wireID: w.ID, g: g})
+				islandUF.union(u, v)
 			}
 		}
 	}
 
-	// Virtual zero-resistance edges linking component pins to any T-junction on their lead segment.
+	// Virtual zero-resistance edges linking component pins to disconnected T-junctions on their lead segment.
 	for _, pe := range pins {
 		segs := leadSegs[pe.compID]
 		if pe.pinIdx >= len(segs) || !segs[pe.pinIdx].valid {
@@ -127,12 +135,15 @@ func buildNetSpanTree(
 		u := pinVerts[pe.compID][pe.pinIdx]
 		for v, q := range pts {
 			if v != u && pointOnSegment(q.x, q.y, s.tipX, s.tipY, s.innerX, s.innerY) {
-				edges = append(edges, netEdge{u: u, v: v, dir: 0})
+				if islandUF.find(u) != islandUF.find(v) {
+					edges = append(edges, netEdge{u: u, v: v, g: 1e4})
+					islandUF.union(u, v)
+				}
 			}
 		}
 	}
 
-	// Connect separate GND symbols on node 0 via virtual ground-plane edges so return currents sum to 0.
+	// Connect physically separate GND islands on node 0 so return currents sum to 0 without bypassing wires.
 	if nodeIdx == 0 {
 		var gVerts []int
 		for _, pe := range pins {
@@ -143,104 +154,41 @@ func buildNetSpanTree(
 			}
 		}
 		for i := 1; i < len(gVerts); i++ {
-			if gVerts[0] != gVerts[i] {
-				edges = append(edges, netEdge{u: gVerts[0], v: gVerts[i], dir: 0})
+			if islandUF.find(gVerts[0]) != islandUF.find(gVerts[i]) {
+				edges = append(edges, netEdge{u: gVerts[0], v: gVerts[i], g: 1e4})
+				islandUF.union(gVerts[0], gVerts[i])
 			}
 		}
 	}
 
-	n := len(pts)
-	adj := make([][]int, n)
-	for ei, e := range edges {
-		adj[e.u] = append(adj[e.u], ei)
-		adj[e.v] = append(adj[e.v], ei)
-	}
-
-	parent := make([]int, n)
-	parentEdge := make([]int, n)
-	for i := range parent {
-		parent[i] = -1
-		parentEdge[i] = -1
-	}
-	var order []int
-	seen := make([]bool, n)
-	for root := 0; root < n; root++ {
-		if seen[root] {
-			continue
-		}
-		seen[root] = true
-		queue := []int{root}
-		for head := 0; head < len(queue); head++ {
-			u := queue[head]
-			order = append(order, u)
-			for _, ei := range adj[u] {
-				e := edges[ei]
-				v := e.v
-				if v == u {
-					v = e.u
-				}
-				if !seen[v] {
-					seen[v] = true
-					parent[v] = u
-					parentEdge[v] = ei
-					queue = append(queue, v)
-				}
-			}
-		}
-	}
-
-	return &netSpanTree{
-		numVerts:   n,
-		pinVerts:   pinVerts,
-		parent:     parent,
-		parentEdge: parentEdge,
-		edges:      edges,
-		order:      order,
+	return &netFlowGraph{
+		numVerts: len(pts),
+		pinVerts: pinVerts,
+		islands:  buildCopperIslands(len(pts), edges),
 	}
 }
 
-// computeWireCurrents solves signed KCL currents on every wire given per-element current I(0->1).
+// computeWireCurrents solves signed KCL currents on every wire given per-element pin currents.
 func (fs *flowSolver) computeWireCurrents(elems []Elem, out map[string]float64) {
 	for k := range out {
 		delete(out, k)
 	}
-	for _, tree := range fs.trees {
-		if tree.numVerts == 0 {
+	for _, net := range fs.nets {
+		if net.numVerts == 0 || len(net.islands) == 0 {
 			continue
 		}
-		inj := make([]float64, tree.numVerts)
+		inj := make([]float64, net.numVerts)
 		for _, el := range elems {
-			if math.Abs(el.curInst) < 1e-12 {
-				continue
-			}
-			pv := tree.pinVerts[el.compID]
-			if len(pv) > 0 && pv[0] >= 0 {
-				inj[pv[0]] -= el.curInst
-			}
-			if len(pv) > 1 && pv[1] >= 0 {
-				inj[pv[1]] += el.curInst
+			pv := net.pinVerts[el.compID]
+			for k := 0; k < el.numPins && k < len(pv); k++ {
+				cur := el.pinCur[k]
+				if pv[k] >= 0 && math.Abs(cur) >= 1e-12 {
+					inj[pv[k]] -= cur
+				}
 			}
 		}
-		for i := len(tree.order) - 1; i >= 0; i-- {
-			v := tree.order[i]
-			p := tree.parent[v]
-			if p < 0 {
-				continue
-			}
-			ei := tree.parentEdge[v]
-			e := tree.edges[ei]
-			// Current flowing from p -> v equals -inj[v] (since net flow leaving v into p is inj[v]).
-			flowPV := -inj[v]
-			inj[p] += inj[v]
-			if e.wireID != "" {
-				signed := flowPV
-				if e.u != p {
-					signed = -flowPV
-				}
-				if math.Abs(signed) > math.Abs(out[e.wireID]) {
-					out[e.wireID] = signed
-				}
-			}
+		for _, isl := range net.islands {
+			isl.solve(inj, out)
 		}
 	}
 }

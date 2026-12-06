@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   accent: '#38bdf8',
   showCurrentFlow: false,
+  voltageColoring: true,
   muted: false,
   lowSystemOptimization: true,
 };
@@ -24,6 +25,10 @@ export function loadSettings(): AppSettings {
       theme: parsed.theme === 'light' ? 'light' : 'dark',
       accent: typeof parsed.accent === 'string' && parsed.accent ? parsed.accent : DEFAULT_SETTINGS.accent,
       showCurrentFlow: Boolean(parsed.showCurrentFlow),
+      voltageColoring:
+        typeof parsed.voltageColoring === 'boolean'
+          ? parsed.voltageColoring
+          : DEFAULT_SETTINGS.voltageColoring,
       muted: Boolean(parsed.muted),
       lowSystemOptimization:
         typeof parsed.lowSystemOptimization === 'boolean'

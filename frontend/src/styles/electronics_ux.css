@@ -1,0 +1,165 @@
+/* --- ELECTRONICS FALSTAD UX: LIVE HUD & RIGHT CONTROL STRIP --- */
+.elec-live-box {
+  position: absolute;
+  right: 12px;
+  bottom: 40px;
+  z-index: 11;
+  min-width: 196px;
+  max-width: 260px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  backdrop-filter: blur(6px);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+:root[data-theme='light'] .elec-live-box {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0f172a;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+}
+
+.elec-live-box[hidden] {
+  display: none !important;
+}
+
+.elec-live-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
+  margin-bottom: 5px;
+}
+
+.elec-live-tag {
+  font-family: Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--accent);
+}
+
+.elec-live-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: Consolas, monospace;
+  line-height: 1.5;
+}
+
+.elec-live-row span {
+  width: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.elec-live-row b {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.elec-live-row small {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.elec-ctrl-slot {
+  width: 218px;
+  min-width: 218px;
+  border-left: 1px solid var(--border);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 12px;
+}
+
+.elec-ctrl-slot[hidden] {
+  display: none !important;
+}
+
+.elec-ctrl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+
+.elec-ctrl-title {
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.elec-ctrl-group {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.elec-ctrl-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.elec-ctrl-val {
+  font-family: Consolas, monospace;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.elec-ctrl-range {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.elec-ctrl-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.elec-preset-btn {
+  background: var(--bg-dark);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: 5px;
+  padding: 3px 5px;
+  font-size: 10.5px;
+  font-family: Consolas, monospace;
+  cursor: pointer;
+}
+
+.elec-preset-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.elec-preset-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(56, 189, 248, 0.12);
+  font-weight: 700;
+}
+
+.elec-ctrl-note {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}

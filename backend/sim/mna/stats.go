@@ -8,6 +8,7 @@ type signalBucket struct {
 	sumV2 float64
 	sumI  float64
 	sumI2 float64
+	sumP  float64
 }
 
 type signalStat struct {
@@ -15,6 +16,7 @@ type signalStat struct {
 	rmsV float64
 	avgI float64
 	rmsI float64
+	avgP float64
 }
 
 type rollingStats struct {
@@ -78,13 +80,14 @@ func appendBucket(q []signalBucket, b signalBucket, maxWin float64) []signalBuck
 }
 
 func summarizeBuckets(q []signalBucket) signalStat {
-	var totalDt, sV, sV2, sI, sI2 float64
+	var totalDt, sV, sV2, sI, sI2, sP float64
 	for _, b := range q {
 		totalDt += b.dt
 		sV += b.sumV
 		sV2 += b.sumV2
 		sI += b.sumI
 		sI2 += b.sumI2
+		sP += b.sumP
 	}
 	if totalDt <= 0 {
 		return signalStat{}
@@ -94,5 +97,6 @@ func summarizeBuckets(q []signalBucket) signalStat {
 		rmsV: math.Sqrt(math.Max(0, sV2/totalDt)),
 		avgI: sI / totalDt,
 		rmsI: math.Sqrt(math.Max(0, sI2/totalDt)),
+		avgP: sP / totalDt,
 	}
 }

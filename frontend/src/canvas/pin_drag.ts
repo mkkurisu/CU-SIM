@@ -23,7 +23,9 @@ export function minTwoPinSpan(type: string): number {
     case 'ammeter':
     case 'voltmeter':
     case 'dc_source':
+    case 'dc_current_source':
     case 'ac_source':
+    case 'pwm_source':
       return 60;
     default:
       return 40;
@@ -72,6 +74,12 @@ export function getPinExitSpec(comp: Component, pinIdx: number): PinExitSpec | n
       return pinIdx === 0
         ? { axis: 'x', sign: -1, minDist: 40, bodyEdge: 32 }
         : { axis: 'x', sign: 1, minDist: 20, bodyEdge: 14 };
+    case 'potentiometer':
+      return pinIdx === 0
+        ? { axis: 'x', sign: -1, minDist: 40, bodyEdge: 20 }
+        : pinIdx === 1
+        ? { axis: 'y', sign: -1, minDist: 20, bodyEdge: 14 }
+        : { axis: 'x', sign: 1, minDist: 40, bodyEdge: 20 };
     default: {
       if (comp.pins.length !== 2) return null;
       const bodyEdge =
@@ -79,7 +87,11 @@ export function getPinExitSpec(comp: Component, pinIdx: number): PinExitSpec | n
           ? 21
           : comp.type === 'ammeter' || comp.type === 'voltmeter' || comp.type === 'resistor' || comp.type === 'inductor'
           ? 20
-          : comp.type === 'fuse' || comp.type === 'dc_source' || comp.type === 'ac_source'
+          : comp.type === 'fuse' ||
+            comp.type === 'dc_source' ||
+            comp.type === 'dc_current_source' ||
+            comp.type === 'ac_source' ||
+            comp.type === 'pwm_source'
           ? 18
           : comp.type === 'signal_lamp'
           ? 16

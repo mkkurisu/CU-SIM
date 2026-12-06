@@ -144,6 +144,11 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
   } else if (comp.type === 'ammeter' || comp.type === 'voltmeter') {
     if (vertical) { dx = 26; dy = -4; align = 'left'; }
     else { dy = -26; }
+  } else if (comp.type === 'potentiometer') {
+    if (rot === 0) { dy = 24; }
+    else if (rot === 180) { dy = -22; }
+    else if (rot === 90) { dx = -24; dy = -4; align = 'right'; }
+    else { dx = 24; dy = -4; align = 'left'; }
   } else if (comp.type === 'ground_pe' || comp.type === 'gnd') {
     dy = rot === 180 ? -28 : 24;
   } else if (vertical) {
@@ -177,6 +182,10 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     valX = vertical ? comp.x + 26 : comp.x;
     valY = vertical ? comp.y + 11 : comp.y + 31;
     valAlign = vertical ? 'left' : 'center';
+  } else if (comp.type === 'potentiometer') {
+    valX = comp.x + dx;
+    valY = rot === 180 ? comp.y - 35 : rot === 0 ? comp.y + 38 : comp.y + 11;
+    valAlign = align;
   } else if (comp.type === 'thermal_relay') {
     valX = vertical ? comp.x + dx : comp.x;
     valY = vertical ? comp.y + 18 : comp.y - 72;
@@ -217,6 +226,10 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     ctx.fillText(formatVoltShort(val), valX, valY);
   } else if (drawElectronicsSubLabel(ctx, comp, opts.extra, valX, valY, subCol)) {
     // rendered by drawElectronicsSubLabel
+  } else if (comp.type === 'potentiometer') {
+    valX = comp.x + dx;
+    valY = rot === 180 ? comp.y - 35 : rot === 0 ? comp.y + 38 : comp.y + 11;
+    valAlign = align;
   } else if (comp.type === 'thermal_relay') {
     const amp = numProp(comp, 'nominalCurrent', 4.8);
     const tc = String(comp.props?.tripClass || '10A');

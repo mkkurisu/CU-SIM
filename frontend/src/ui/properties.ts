@@ -130,6 +130,14 @@ export function openPropertiesPopup(
   fontSize?.addEventListener('input', () => {
     if (fontRange) fontRange.value = fontSize.value;
   });
+  const potRange = modal.querySelector('#prop-pot-wiper-range') as HTMLInputElement | null;
+  const potNum = modal.querySelector('#prop-pot-wiper') as HTMLInputElement | null;
+  potRange?.addEventListener('input', () => {
+    if (potNum) potNum.value = potRange.value;
+  });
+  potNum?.addEventListener('input', () => {
+    if (potRange) potRange.value = potNum.value;
+  });
   modal.querySelectorAll<HTMLButtonElement>('.color-swatch').forEach((sw) => {
     sw.addEventListener('click', () => {
       if (colorInput && sw.dataset.color) colorInput.value = sw.dataset.color;

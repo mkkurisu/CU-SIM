@@ -57,7 +57,7 @@ export function renderSlidersTab(
       const normalStep = roundSmartStep((max - min) / 100);
       const fineStep = +(normalStep / 10).toPrecision(4);
 
-      const fallback = comp.type === 'ac_source' && def.key === 'voltageRms' ? 12 : getSliderFallback(def.key);
+      const fallback = getSliderFallback(def.key, comp.type);
       const curRaw = numProp(comp.props?.[def.key], fallback);
       let uiVal = Math.min(max, Math.max(min, def.fromProp(curRaw)));
 

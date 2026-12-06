@@ -1,4 +1,5 @@
 import type { ScopeSegment } from '../types/circuit';
+import type { ScopeHoverState } from './oscilloscope_cursor';
 import {
   drawScopeSegmentWaveform,
   escHtml,
@@ -50,10 +51,13 @@ export function bindScopeResizer(
 export function buildScopeSegmentCard(
   seg: ScopeSegment,
   selected: boolean,
+  getTriggerMode: () => ScopeTriggerMode,
   onSelect: () => void,
   onClose: () => void,
   onToggleTrace: () => void,
-  onWheelZoom: (dir: -1 | 1, fine: boolean) => void
+  onWheelZoom: (dir: -1 | 1, fine: boolean) => void,
+  onHover: (frac: number, simTime: number) => void,
+  onHoverLeave: () => void
 ): HTMLElement {
   const { vColor, iColor } = getSegmentTraceColors(seg);
   const showV = seg.showV !== false;
@@ -99,13 +103,24 @@ export function buildScopeSegmentCard(
     e.stopPropagation();
     onClose();
   });
+  const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
+  canvas?.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const winSec = Math.max(0.002, (seg.msPerDiv / 1000) * 10);
+    const { tStart } = getVisibleSlice(seg.samples, winSec, getTriggerMode());
+    onHover(frac, tStart + frac * winSec);
+  });
+  canvas?.addEventListener('mouseleave', () => onHoverLeave());
   return card;
 }
 
 export function drawScopeSegmentCard(
   card: HTMLElement,
   seg: ScopeSegment,
-  triggerMode: ScopeTriggerMode
+  triggerMode: ScopeTriggerMode,
+  hover: ScopeHoverState | null = null
 ): void {
   const roEl = card.querySelector('.scope-seg-readout') as HTMLElement | null;
   const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
@@ -114,12 +129,17 @@ export function drawScopeSegmentCard(
     const winSec = Math.max(0.002, (seg.msPerDiv / 1000) * 10);
     const { slice } = getVisibleSlice(seg.samples, winSec, triggerMode);
     const wide = getVisibleSlice(seg.samples, Math.max(winSec, 0.25), 'free').slice;
-    const m = computeScopeMetrics(
-      slice.length > 0 ? slice : seg.samples.slice(-64),
-      wide
-    );
-    const freezeTag = seg.frozen ? ' • DURDURULDU' : '';
-    roEl.textContent = `Vrms ${formatScopeVolt(m.vRms)} • Vpp ${formatScopeVolt(m.vPp)} • Irms ${formatScopeAmp(m.iRms)} • ${formatScopeFreq(m.freqHz)} • ${formatMsPerDiv(seg.msPerDiv)}ms/div${freezeTag}`;
+    const m = computeScopeMetrics(slice.length > 0 ? slice : seg.samples.slice(-64), wide);
+    const parts: string[] = [];
+    if (seg.showV !== false) {
+      parts.push(`Vrms ${formatScopeVolt(m.vRms)}`, `Vmax ${formatScopeVolt(m.vMax)}`, `Vpp ${formatScopeVolt(m.vPp)}`);
+    }
+    if (seg.showI !== false) {
+      parts.push(`Irms ${formatScopeAmp(m.iRms)}`, `Imax ${formatScopeAmp(m.iMax)}`);
+    }
+    parts.push(formatScopeFreq(m.freqHz), `${formatMsPerDiv(seg.msPerDiv)}ms/div`);
+    if (seg.frozen) parts.push('DURDURULDU');
+    roEl.textContent = parts.join(' • ');
   }
-  drawScopeSegmentWaveform(canvas, seg, triggerMode);
+  drawScopeSegmentWaveform(canvas, seg, triggerMode, hover);
 }

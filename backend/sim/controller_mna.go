@@ -12,20 +12,21 @@ const (
 	elecEmitInterval = 16 * time.Millisecond
 	maxScopePending  = 800
 	defaultElecSpeed = 0.01
+	minElecSpeed     = 0.0005
+	maxElecSpeed     = 1.0
 )
 
-var elecSpeeds = []float64{0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 1.0}
-
 func normalizeElecSpeed(speed float64) float64 {
-	best := elecSpeeds[2]
-	bestDiff := math.Abs(speed - best)
-	for _, s := range elecSpeeds {
-		if d := math.Abs(speed - s); d < bestDiff {
-			bestDiff = d
-			best = s
-		}
+	if math.IsNaN(speed) || math.IsInf(speed, 0) || speed <= 0 {
+		return defaultElecSpeed
 	}
-	return best
+	if speed < minElecSpeed {
+		return minElecSpeed
+	}
+	if speed > maxElecSpeed {
+		return maxElecSpeed
+	}
+	return speed
 }
 
 func (c *Controller) isElectronicsLocked() bool {
@@ -155,11 +156,30 @@ func (c *Controller) buildMNASnapshotLocked() models.TickSnapshot {
 		WireVoltagesRms:   copyFloatMap8(c.lastMNA.WireVoltagesRms),
 		ComponentVoltages: copyFloatMap8(c.lastMNA.ComponentVoltages),
 		ComponentCurrents: copyFloatMap8(c.lastMNA.ComponentCurrents),
+		CompVoltagesRms:   copyFloatMap8(c.lastMNA.CompVoltagesRms),
 		CompCurrentsRms:   copyFloatMap8(c.lastMNA.CompCurrentsRms),
+		ComponentPowers:   copyFloatMap8(c.lastMNA.ComponentPowers),
+		CompPowersAvg:     copyFloatMap8(c.lastMNA.CompPowersAvg),
+		PinVoltages:       copyFloatSliceMap8(c.lastMNA.PinVoltages),
 		LedBrightness:     copyFloatMap3(c.lastMNA.LedBrightness),
 		AcFrequency:       c.lastMNA.AcFrequency,
 		MeterValues:       copyFloatMap8(c.lastMNA.MeterValues),
 		SwitchPositions:   map[string]int{},
 		ShortCircuit:      c.lastMNA.ShortCircuit,
 	}
+}
+
+func copyFloatSliceMap8(src map[string][]float64) map[string][]float64 {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make(map[string][]float64, len(src))
+	for k, v := range src {
+		cp := make([]float64, len(v))
+		for i, x := range v {
+			cp[i] = math.Round(x*1e8) / 1e8
+		}
+		out[k] = cp
+	}
+	return out
 }

@@ -1,6 +1,12 @@
 import { PALETTE_ITEMS } from '../canvas/palette_items';
 import type { CanvasState } from '../canvas/state';
-import { formatAmpShort, formatCap, formatInd, formatVoltShort } from '../canvas/symbols_elec_label';
+import {
+  formatAmpShort,
+  formatCap,
+  formatInd,
+  formatOhmsShort,
+  formatVoltShort,
+} from '../canvas/symbols_elec_label';
 import { findMotorPreset } from '../data/motor_presets';
 import type { Component, Wire } from '../types/circuit';
 
@@ -32,6 +38,10 @@ export class HoverTooltip {
 
     const snap = this.state.latestTick;
     const simActive = snap.status === 'running' || snap.status === 'paused';
+    if (this.state.project.meta.module === 'electronics' && simActive) {
+      this.hide();
+      return;
+    }
     const wire = simActive ? this.state.findWireAt(worldX, worldY, 7) : null;
     if (wire) {
       if (this.activeTarget?.kind === 'wire' && this.activeTarget.id === wire.id) {
@@ -174,10 +184,29 @@ export class HoverTooltip {
         const txt = c.type === 'ammeter' ? formatAmpShort(val) : formatVoltShort(val);
         rows.push(`<div class="tooltip-live">Ölçüm: ${txt}</div>`);
       }
-    } else if (c.type === 'dc_source' || c.type === 'ac_source' || c.type === 'capacitor' || c.type === 'inductor' || c.type === 'diode' || c.type === 'led' || c.type === 'switch_spst' || c.type === 'gnd') {
-      if (c.type === 'dc_source') rows.push(`DC Kaynak: <b>${num(p.voltage, 5)} V</b>`);
+    } else if (
+      c.type === 'dc_source' ||
+      c.type === 'dc_current_source' ||
+      c.type === 'ac_source' ||
+      c.type === 'pwm_source' ||
+      c.type === 'potentiometer' ||
+      c.type === 'capacitor' ||
+      c.type === 'inductor' ||
+      c.type === 'diode' ||
+      c.type === 'led' ||
+      c.type === 'switch_spst' ||
+      c.type === 'gnd'
+    ) {
+      if (c.type === 'dc_source') {
+        const rInt = num(p.rInt, 0);
+        rows.push(`DC Kaynak: <b>${num(p.voltage, 5)} V</b>${rInt > 0 ? ` • İç Direnç: <b>${rInt} Ω</b>` : ''}`);
+      } else if (c.type === 'dc_current_source') rows.push(`DC Akım Kaynağı: <b>${formatAmpShort(num(p.current, 0.01))}</b>`);
       else if (c.type === 'ac_source') rows.push(`AC Kaynak: <b>${num(p.voltageRms, 12)} Vrms</b> • <b>${num(p.frequency, 50)} Hz</b>`);
-      else if (c.type === 'capacitor') rows.push(`Kapasite: <b>${formatCap(num(p.capacitance, 100e-6))}</b>`);
+      else if (c.type === 'pwm_source') rows.push(`PWM: <b>${num(p.vHigh, 5)}/${num(p.vLow, 0)} V</b> • <b>${num(p.frequency, 100)} Hz</b> • <b>%${Math.round(num(p.dutyCycle, 50))}</b>`);
+      else if (c.type === 'potentiometer') {
+        const wp = num(p.wiperPos, 0.5);
+        rows.push(`Potansiyometre: <b>${formatOhmsShort(num(p.ohms, 10000))}</b> • Sürgü: <b>%${Math.round(wp > 1 ? wp : wp * 100)}</b>`);
+      } else if (c.type === 'capacitor') rows.push(`Kapasite: <b>${formatCap(num(p.capacitance, 100e-6))}</b>`);
       else if (c.type === 'inductor') rows.push(`Endüktans: <b>${formatInd(num(p.inductance, 10e-3))}</b>`);
       else if (c.type === 'diode') rows.push(`Eşik: <b>Vf = ${num(p.forwardVoltage, 0.7)} V</b>`);
       else if (c.type === 'led') rows.push(`Vf: <b>${num(p.forwardVoltage, 2.0)} V</b> • Parlaklık: <b>%${Math.round((snap.ledBrightness?.[c.id] ?? 0) * 100)}</b>`);

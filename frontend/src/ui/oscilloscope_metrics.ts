@@ -2,8 +2,10 @@ import type { ScopeSample } from '../types/circuit';
 
 export interface ScopeMetrics {
   vRms: number;
+  vMax: number;
   vPp: number;
   iRms: number;
+  iMax: number;
   freqHz: number | null;
 }
 
@@ -12,19 +14,18 @@ export function computeScopeMetrics(
   freqFallbackSamples?: ScopeSample[]
 ): ScopeMetrics {
   if (visibleSamples.length === 0) {
-    return { vRms: 0, vPp: 0, iRms: 0, freqHz: null };
+    return { vRms: 0, vMax: 0, vPp: 0, iRms: 0, iMax: 0, freqHz: null };
   }
   if (visibleSamples.length === 1) {
-    return {
-      vRms: Math.abs(visibleSamples[0].v),
-      vPp: 0,
-      iRms: Math.abs(visibleSamples[0].i),
-      freqHz: null,
-    };
+    const v0 = Math.abs(visibleSamples[0].v);
+    const i0 = Math.abs(visibleSamples[0].i);
+    return { vRms: v0, vMax: v0, vPp: 0, iRms: i0, iMax: i0, freqHz: null };
   }
 
   let vMin = visibleSamples[0].v;
   let vMax = visibleSamples[0].v;
+  let vPeakAbs = Math.abs(visibleSamples[0].v);
+  let iPeakAbs = Math.abs(visibleSamples[0].i);
   let sumV2 = 0;
   let sumI2 = 0;
   let totalDt = 0;
@@ -33,6 +34,8 @@ export function computeScopeMetrics(
     const s = visibleSamples[k];
     if (s.v < vMin) vMin = s.v;
     if (s.v > vMax) vMax = s.v;
+    if (Math.abs(s.v) > vPeakAbs) vPeakAbs = Math.abs(s.v);
+    if (Math.abs(s.i) > iPeakAbs) iPeakAbs = Math.abs(s.i);
     if (k > 0) {
       const dt = Math.max(0, s.t - visibleSamples[k - 1].t);
       const vMid = 0.5 * (s.v + visibleSamples[k - 1].v);
@@ -53,7 +56,7 @@ export function computeScopeMetrics(
   if (freqHz === null && freqFallbackSamples && freqFallbackSamples.length > visibleSamples.length) {
     freqHz = estimateFreqFromSamples(freqFallbackSamples);
   }
-  return { vRms, vPp, iRms, freqHz };
+  return { vRms, vMax: vPeakAbs, vPp, iRms, iMax: iPeakAbs, freqHz };
 }
 
 export function estimateFreqFromSamples(samples: ScopeSample[]): number | null {

@@ -1,30 +1,13 @@
 import type {
-  AppSettings,
-  Component,
-  PaletteItem,
-  Pin,
-  Point,
-  Project,
-  Rect,
-  SymbolStandard,
-  TickSnapshot,
-  ToolMode,
-  Wire,
+  AppSettings, Component, PaletteItem, Pin, Point, Project, Rect,
+  SymbolStandard, TickSnapshot, ToolMode, Wire,
 } from '../types/circuit';
-import {
-  getGlobalClipboard,
-  hasGlobalClipboard,
-  setGlobalClipboard,
-} from '../services/clipboard';
+import { getGlobalClipboard, hasGlobalClipboard, setGlobalClipboard } from '../services/clipboard';
 import { CanvasHistory } from './history';
 import { buildComponentId } from './id_utils';
 import {
-  cloneClipboardToWorld,
-  createInitialTickSnapshot,
-  createTextComponent,
-  getCompBodyRect,
-  getCompBounds,
-  pickInitialComponentLabel,
+  cloneClipboardToWorld, createInitialTickSnapshot, createTextComponent,
+  getCompBodyRect, getCompBounds, pickInitialComponentLabel,
 } from './state_helpers';
 import { distToWire, segmentIntersectsRect } from './wire_geometry';
 
@@ -47,9 +30,11 @@ export class CanvasState {
     theme: 'dark',
     accent: '#38bdf8',
     showCurrentFlow: false,
+    voltageColoring: true,
     muted: false,
     lowSystemOptimization: true,
   };
+  currentFlowScale = 1.0;
   selectedComponentIds = new Set<string>();
   selectedWireIds = new Set<string>();
   marqueeRect: Rect | null = null;
