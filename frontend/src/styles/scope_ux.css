@@ -1,0 +1,323 @@
+/* --- GLOBAL CUSTOM TOOLTIP --- */
+.app-tooltip {
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  max-width: 280px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(56, 189, 248, 0.52);
+  color: #f1f5f9;
+  font-size: 11.5px;
+  line-height: 1.38;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+  white-space: normal;
+  word-break: break-word;
+}
+
+:root[data-theme='light'] .app-tooltip {
+  background: rgba(255, 255, 255, 0.97);
+  color: #0f172a;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16);
+}
+
+.app-tooltip[hidden] {
+  display: none !important;
+}
+
+/* --- OSCILLOSCOPE ROWS, DRAG-DROP & FLOATING WINDOWS --- */
+.scope-row {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.scope-row-cells {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.scope-row-resizer {
+  height: 5px;
+  cursor: ns-resize;
+  border-radius: 3px;
+  margin-top: 2px;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+
+.scope-row-resizer:hover {
+  background: rgba(56, 189, 248, 0.45);
+}
+
+.scope-segment {
+  flex: 1 1 0;
+  min-width: 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+}
+
+.scope-segment.selected {
+  border-color: var(--accent);
+}
+
+.scope-seg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  min-height: 28px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.scope-seg-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-shrink: 1;
+  font-weight: 600;
+}
+
+.scope-drag-handle {
+  cursor: grab;
+  color: var(--text-muted);
+  font-weight: 700;
+  letter-spacing: -1px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.scope-drag-handle:hover {
+  color: var(--accent);
+  background: var(--bg-hover);
+}
+
+.scope-seg-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.scope-seg-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  font-family: Consolas, monospace;
+  color: var(--text-muted);
+}
+
+.scope-seg-readout {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.scope-metric-chip {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.scope-metric-chip.paused {
+  color: #f59e0b;
+  font-weight: 700;
+}
+
+.scope-seg-action {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.scope-seg-action:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.scope-combine-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 3px 8px;
+  background: rgba(15, 23, 42, 0.55);
+  border-bottom: 1px solid var(--border);
+  font-size: 10.5px;
+}
+
+.scope-combine-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+}
+
+.scope-combine-lbl {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.scope-seg-canvas {
+  display: block;
+  width: 100%;
+  height: 0;
+  flex: 1 1 0;
+  min-height: 44px;
+}
+
+.scope-drop-preview {
+  position: fixed;
+  z-index: 9990;
+  pointer-events: none;
+  border: 2px dashed var(--accent);
+  background: rgba(56, 189, 248, 0.16);
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35) inset;
+}
+
+.scope-drag-ghost {
+  position: fixed;
+  z-index: 9995;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+.scope-float-host {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 48;
+}
+
+.scope-float-win {
+  position: fixed;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.scope-float-win .scope-segment {
+  flex: 1;
+  border: none;
+  border-radius: 0;
+  height: 100%;
+}
+
+.sfr-handle {
+  position: absolute;
+  z-index: 4;
+}
+
+.sfr-r { top: 28px; right: 0; width: 6px; bottom: 10px; cursor: ew-resize; }
+.sfr-b { left: 10px; right: 10px; bottom: 0; height: 6px; cursor: ns-resize; }
+.sfr-br { right: 0; bottom: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+.sfr-bl { left: 0; bottom: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+
+/* --- CONTEXT SUBMENU & SCOPE PROPERTIES MODAL --- */
+.ctx-submenu-wrap {
+  position: relative;
+}
+
+.ctx-submenu-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ctx-submenu {
+  position: absolute;
+  top: -4px;
+  left: calc(100% + 2px);
+  min-width: 185px;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 5px;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
+  z-index: 10001;
+}
+
+.ctx-submenu.flip-left {
+  left: auto;
+  right: calc(100% + 2px);
+}
+
+.ctx-submenu-wrap:hover > .ctx-submenu {
+  display: flex;
+}
+
+.scope-props-modal {
+  width: min(440px, 92vw);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.scope-props-check-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.scope-props-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.scope-props-check input {
+  accent-color: var(--accent);
+}

@@ -80,14 +80,14 @@ export class Sidebar {
     this.root.innerHTML = `
       <div class="sidebar-header">
         <div class="sidebar-tabs">
-          <button class="sidebar-tab ${this.activeTab === 'palette' ? 'active' : ''}" id="tab-palette">
+          <button class="sidebar-tab ${this.activeTab === 'palette' ? 'active' : ''}" id="tab-palette" data-tooltip="Devre elemanları paleti">
             ${labels.paletteTab}
           </button>
-          <button class="sidebar-tab ${this.activeTab === 'sliders' ? 'active' : ''}" id="tab-sliders">
+          <button class="sidebar-tab ${this.activeTab === 'sliders' ? 'active' : ''}" id="tab-sliders" data-tooltip="Canlı parametre sürgüleri (Fare tekerleği destekli)">
             ${labels.slidersTab}
           </button>
         </div>
-        <button class="sidebar-collapse-btn" id="btn-collapse" title="Paneli Gizle">«</button>
+        <button class="sidebar-collapse-btn" id="btn-collapse" data-tooltip="Sol Paneli Gizle">«</button>
       </div>
       <div class="sidebar-body" id="sidebar-body"></div>
     `;
@@ -160,13 +160,14 @@ export class Sidebar {
         el.className = `palette-item ${isFavView ? 'is-fav-view' : ''}`;
         el.draggable = true;
         el.dataset.type = item.type;
+        el.setAttribute('data-tooltip', `${item.title} — ${item.subtitle} • Tuvale sürükle veya çift tıkla`);
         el.innerHTML = `
           <div class="palette-item-main">
             <div class="palette-item-title">${esc(item.title)}</div>
             <div class="palette-item-sub">${esc(item.subtitle)}</div>
           </div>
           <div class="palette-item-controls">
-            <button type="button" class="palette-star ${isFav ? 'active' : ''}" title="${isFav ? 'Favoriden Çıkar' : 'Favoriye Ekle'}">
+            <button type="button" class="palette-star ${isFav ? 'active' : ''}" data-tooltip="${isFav ? 'Favoriden Çıkar' : 'Favoriye Ekle'}">
               <svg viewBox="0 0 24 24" class="palette-star-svg" aria-hidden="true">
                 <path d="M12 2.2l2.9 6 6.6.9-4.8 4.6 1.2 6.6L12 17.2l-5.9 3.1 1.2-6.6L2.5 9.1l6.6-.9z"/>
               </svg>
@@ -174,7 +175,7 @@ export class Sidebar {
             </button>
             ${
               isFavView
-                ? '<span class="palette-drag-handle" draggable="true" title="Sürükle-Bırak Sırala">||</span>'
+                ? '<span class="palette-drag-handle" draggable="true" data-tooltip="Sürükle-Bırak Sırala">||</span>'
                 : ''
             }
           </div>

@@ -50,11 +50,11 @@ export function renderVirtualPlantPanelHtml(
 ): string {
   const fields = getScenarioFields(scenarioType, pressEnabled, useDrainPump);
   return `
-    <div class="vp-resizer" id="vp-resizer" title="Genişliği Ayarla"></div>
+    <div class="vp-resizer" id="vp-resizer" data-tooltip="Sanal Tesis Panel Genişliğini Ayarla"></div>
     <div class="vp-inner">
       <div class="vp-header">
         <span class="vp-title">🏭 Sanal Tesis</span>
-        <button type="button" class="sidebar-collapse-btn" id="vp-close-btn" title="Gizle">»</button>
+        <button type="button" class="sidebar-collapse-btn" id="vp-close-btn" data-tooltip="Sanal Tesis Panelini Gizle">»</button>
       </div>
       <div class="vp-controls-bar">
         <select class="props-select" id="vp-scenario-sel">
@@ -97,7 +97,7 @@ function renderFooterHtml(
   if (scenarioType === 'water_tank') {
     if (useDrainPump) return `<div class="vp-telemetry">Tahliye Modu: Pompa (${escAttr(bindings.motor3 || 'MO3')})</div>`;
     const pct = Math.round((latestSnap.drainRate ?? 0.25) * 100);
-    return `<div class="vp-slider-row"><span>Tahliye Vanası: <b id="vp-drain-val">%${pct}</b></span><input type="range" id="vp-drain-slider" min="0" max="100" step="5" value="${pct}" /></div>`;
+    return `<div class="vp-slider-row" data-tooltip="Tahliye vanası açıklığı — Fare tekerleği ile ayarla"><span>Tahliye Vanası: <b id="vp-drain-val">%${pct}</b></span><input type="range" id="vp-drain-slider" min="0" max="100" step="5" data-wheel-step="10" data-wheel-fine="5" value="${pct}" /></div>`;
   }
   return `<div class="vp-telemetry" id="vp-elev-tel">Konum: %5 • Zemin Kat</div>`;
 }

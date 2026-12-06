@@ -1,6 +1,6 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.1r3 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Diyot İletim/Sızıntı Düzeltmesi, Adaptif Yüksek Frekans Çözünürlüğü, İşaretli Vmax/Vmin & Sabit Crosshair TAMAMLANDI  
+**Güncel Durum:** FAZ 3.1r4 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Kapsamlı Tooltip, Slider Tekerlek, Sürükle-Bırak Osiloskop Yerleşimi, Birleştir/Undock & Gelişmiş Ölçümler TAMAMLANDI  
 **Sonraki Aşama:** FAZ 3.2 — Yarı İletkenler, Güç Elektroniği, Trafo & 1~ Motor; ardından FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
 
 ---
@@ -58,12 +58,14 @@ Project_CU-SIM/
 │       │   ├── engine_output.go
 │       │   ├── faz31r2_test.go
 │       │   ├── faz31r3_test.go
+│       │   ├── faz31r4_test.go
 │       │   ├── freq.go
 │       │   ├── freq_test.go
 │       │   ├── geometry.go
 │       │   ├── matrix.go
 │       │   ├── mna_test.go
 │       │   ├── netlist.go
+│       │   ├── source_sign.go
 │       │   ├── stamps.go
 │       │   ├── stamps_eval.go
 │       │   ├── stats.go
@@ -89,6 +91,8 @@ Project_CU-SIM/
     ├── package.json
     ├── tsconfig.json
     ├── wailsjs/ (Wails otomatik bağlayıcıları)
+    ├── tests/
+    │   └── oscilloscope_metrics.test.ts
     └── src/
         ├── i18n.ts
         ├── main.ts
@@ -135,11 +139,14 @@ Project_CU-SIM/
         ├── styles/
         │   ├── electronics_ux.css
         │   ├── main.css
+        │   ├── scope_ux.css
         │   ├── ui_faz235.css
         │   └── virtual_plant.css
         ├── types/
-        │   └── circuit.ts
+        │   ├── circuit.ts
+        │   └── scope.ts
         ├── ui/
+        │   ├── canvas_tooltip.ts
         │   ├── context_menu.ts
         │   ├── dialogs.ts
         │   ├── elec_control_panel.ts
@@ -149,9 +156,16 @@ Project_CU-SIM/
         │   ├── new_tab_modal.ts
         │   ├── oscilloscope.ts
         │   ├── oscilloscope_cursor.ts
+        │   ├── oscilloscope_drag.ts
         │   ├── oscilloscope_draw.ts
+        │   ├── oscilloscope_format.ts
+        │   ├── oscilloscope_layout.ts
+        │   ├── oscilloscope_menu.ts
         │   ├── oscilloscope_metrics.ts
+        │   ├── oscilloscope_model.ts
+        │   ├── oscilloscope_props.ts
         │   ├── oscilloscope_segment.ts
+        │   ├── oscilloscope_signal.ts
         │   ├── plc_placeholder.ts
         │   ├── properties.ts
         │   ├── properties_electronics.ts
@@ -294,12 +308,19 @@ Project_CU-SIM/
   - **Diyot İletim/Yüzen Düğüm & Canlı Temizlik (`stamps.go`, `stamps_eval.go`, `engine.go`, `engine_output.go`):** `diodeOffG` (`1e-13 S`) `gmin` (`1e-9 S`) altında tutularak açık katotta ters gerilim sızıntısı önlendi; izole/açık uçlu diyot/LED durumları anlık sıfırlandı ve yeşil/parlaklık yalnızca son alt adımın gerçek iletim + ileri akımına (`I > 1 µA`) bağlandı.
   - **Adaptif Yüksek Frekans Çözünürlüğü (`engine_output.go`, `engine.go`, `controller_mna.go`):** Periyot başına ≥ 56 alt adım (`min 0.5 µs`) ve PWM kenar tetiklemeli örnekleme ile `4 kHz` kare dalga dik ve doğru frekansla (`±%2`) yakalandı.
   - **Osiloskop & UX (`oscilloscope*.ts`, `netlist.go`, `workspace_mount.ts`, `palette_electronics.ts`):** İşaretli `Vmax / Vmin` ve `Imax / Imin`, sürüklenmeyen sabit `hoverRatio` crosshair, silinen/geri alınan eleman segmentlerinin otomatik temizlenmesi, sessiz `GND` fallback'i (`Warning` şeridi kaldırıldı), temiz `potentiometer` etiketi ve otomatik `wiperPos` sürgüsü eklendi.
+- **FAZ 3.1r4 Geliştirmeleri (Kaynak Akım Yönü, Modüler Sürükle-Bırak/Undock Osiloskop, Gelişmiş Ölçümler, Tooltip & Tekerlek):**
+  - **Kaynak Akım İşareti & `-0.0` Temizliği (`source_sign.go`, `oscilloscope_format.ts`, `symbols_elec_label.ts`):** Bağımsız kaynaklarda (`dc_source`, `ac_source`, `pwm_source`, `dc_current_source`) varsayılan akım yönü **Üreteç (`+` ucundan çıkan akım pozitif)** yapıldı; `Ayarlar → Simülasyon` altına `Kaynak Akım Yönü (Üreteç + / SPICE Pasif -)` seçeneği eklendi ve tüm sayısal biçimlendiricilerde `-0.0` temizlendi.
+  - **Sürükle-Bırak Osiloskop Yerleşimi, Otomatik `Undock`/`Dock` & Satır Yüksekliği (`oscilloscope_layout.ts`, `oscilloscope_drag.ts`, `oscilloscope.ts`):** `⋮⋮` tutamacıyla alt/üst yeni satır ve sağ/sol yatay bölme önizlemeli yerleştirme, tuvale bırakınca otomatik yüzen pencere (`Undock`), geri sürükleyince/Sabitle ile `Dock`, bağımsız satır yükseklik ayarı (`76px–440px`) ve köşelerden boyutlandırılabilir yüzen pencereler eklendi.
+  - **Temiz Başlık, Kenar Ölçümleri, Güç Kanalı (`P`) & Müfredat Ölçümleri (`oscilloscope_draw.ts`, `oscilloscope_metrics.ts`):** Taşmayan tek satır başlık, sol/sağ canvas içi yarı saydam `Vmax/Vmin` ve `Imax/Imin` etiketleri, anlık güç (`P`) kanalı + `Pavg`, tam periyot integralli `Vavg/Iavg`, `Duty Cycle %` ve `Faz Açısı (°)` eklendi.
+  - **Sağ Tık Bağlam Menüsü, `Birleştir`, `CSV` & `Özellikler...` (`oscilloscope_menu.ts`, `oscilloscope_props.ts`):** Alt menülü `Birleştir (Combine)` + `Segmentleri Ayır`, `Dikey Ölçek (Auto / Max Scale / Manual)`, `Sıfırla`, Wails/tarayıcı `CSV Dışa Aktar...` ve `Varsayılan Olarak Kaydet` destekli `Özellikler...` modalı eklendi.
+  - **Merkezi Özel Tooltip & Global Slider Tekerlek (`tooltip.ts`, `sliders.ts`):** Tarayıcı `title` baloncukları kaldırılarak koyu/açık temalı merkezi `TooltipManager` (`data-tooltip` + canvas kenar etiketi manual tooltip) ve tüm `<input type="range">` sürgülerinde `Shift + Tekerlek` hassas adımlı tekerlek kontrolü aktif edildi.
 
 ---
 
 ## 5. Sonraki Aşamalar ve Gelecek Vizyon Kararları
-- **FAZ 3.2 (Yarı İletkenler, Güç Elektroniği, Trafo & 1~ Motor):**
+- **FAZ 3.2 (Yarı İletkenler, Güç Elektroniği, Trafo & 1~ Motor + İleri Osiloskop Analizleri):**
   - Diyot model seçimi (İdeal / Pratik / Komple) & Zener ($V_Z, Z_Z$), BJT (NPN/PNP, $\beta$, $V_{BE}=0.7\text{V}$, $V_{CE\text{sat}}=0.3\text{V}$), JFET & D-MOSFET (Shockley $I_D = I_{DSS}(1 - V_{GS}/V_P)^2$), E-MOSFET ($I_D = k(V_{GS}-V_T)^2$), IGBT, SCR / GTO / DIAC / TRIAC, Optokuplör, `78XX` / `LM317` regülatör, 1 Fazlı Trafo (İdeal + Eşdeğer Devre $R_1,X_1,R_c,X_m,R_2,X_2$ + Orta Uçlu CT) ve 1~ Asenkron Motor + Güç Faktörü Kompanzasyonu + Hibrit Kuplaj.
+  - **Gelişmiş Osiloskop Modları:** Osiloskop için **X–Y Modu (`V vs I` Curve Tracer)** ve **Frekans Spektrumu (FFT / Log Spectrum)** analiz ekranları.
 - **FAZ 4 (Sanal PLC — Siemens S7-200 CPU 224XP Standardı):**
   - 14 DI / 10 DO (`I0.0–I1.5`, `Q0.0–Q1.1`), 2 AI / 1 AQ (`AIW/AQW`), 2 analog pot (`SMB28/29`), gerçek PII→Program→PIQ tarama döngüsü, `RUN/TERM/STOP`, LAD editörü (`| |`, `|/|`, `|P|`, `|N|`, `( )`, çoklu bit `(S) N` / `(R) N`), `SM0.0–SM0.5` özel hafıza bitleri, S7-200 adres-çözünürlük tablolu `TON / TONR / TOF` (`T0–T255`) ve `CTU / CTD / CTUD` (`C0–C255`) blokları; ileride Modbus TCP / Siemens S7 gerçek PLC köprüsü.
 - **FAZ 5 (Otomatik 2D Pano Yerleşimi & BOM):** Tuvaldeki devreden tek tıkla DIN rayı üzerine otomatik pano yerleşimi ve dışa aktarılabilir Malzeme Listesi (BOM) üretimi.

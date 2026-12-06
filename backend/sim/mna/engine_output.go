@@ -45,7 +45,7 @@ func (e *Engine) appendScopeSamples(
 	for _, el := range elems {
 		k := "c:" + el.compID
 		if watchKeys[k] {
-			out[k] = append(out[k], models.ScopeSample{T: tSample, V: el.voltInst, I: el.curInst})
+			out[k] = append(out[k], models.ScopeSample{T: tSample, V: el.voltInst, I: e.displayCompCurrent(el)})
 		}
 	}
 	for _, w := range p.Wires {
@@ -72,10 +72,10 @@ func (e *Engine) populateResults(
 			dt: totalDt, sumV: cSumV[i], sumV2: cSumV2[i], sumI: cSumI[i], sumI2: cSumI2[i], sumP: cSumP[i],
 		})
 		res.ComponentVoltages[el.compID] = el.voltInst
-		res.ComponentCurrents[el.compID] = el.curInst
+		res.ComponentCurrents[el.compID] = e.displayCompCurrent(el)
 		res.CompVoltagesRms[el.compID] = st.rmsV
 		res.CompCurrentsRms[el.compID] = st.rmsI
-		res.ComponentPowers[el.compID] = el.powerInst
+		res.ComponentPowers[el.compID] = e.displayCompPower(el)
 		res.CompPowersAvg[el.compID] = st.avgP
 
 		switch el.compType {

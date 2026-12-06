@@ -74,7 +74,7 @@ export function openSettingsModal(
         </div>
       </aside>
       <main class="settings-main">
-        <button type="button" class="settings-close-btn" id="sm-close" title="Kapat">×</button>
+        <button type="button" class="settings-close-btn" id="sm-close" data-tooltip="Ayarları Kapat (ESC)">×</button>
         <div class="settings-content">${contentHtml}</div>
       </main>
     `;
@@ -142,6 +142,10 @@ export function openSettingsModal(
     });
     modal.querySelector('#sm-flow')?.addEventListener('change', (e) => {
       settings.showCurrentFlow = (e.target as HTMLInputElement).checked;
+      emitChange();
+    });
+    modal.querySelector('#sm-src-dir')?.addEventListener('change', (e) => {
+      settings.sourceCurrentDirection = (e.target as HTMLSelectElement).value === 'passive' ? 'passive' : 'generator';
       emitChange();
     });
     modal.querySelector('#sm-mute')?.addEventListener('change', (e) => {

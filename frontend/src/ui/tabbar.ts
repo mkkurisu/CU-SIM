@@ -73,16 +73,16 @@ export class TabBar {
           .map(
             (item) => `
           <div class="tab-item ${this.activeId === item.id ? 'active' : ''}" data-tab="${esc(item.id)}">
-            ${item.running ? '<span class="tab-run-dot" title="Çalışıyor"></span>' : ''}
+            ${item.running ? '<span class="tab-run-dot" data-tooltip="Simülasyon Çalışıyor"></span>' : ''}
             <span class="tab-title">${esc(item.title)}${item.dirty ? ' •' : ''}</span>
-            <button type="button" class="tab-close" data-close="${esc(item.id)}" title="Kapat">×</button>
+            <button type="button" class="tab-close" data-close="${esc(item.id)}" data-tooltip="Sekmeyi Kapat">×</button>
           </div>`
           )
           .join('')}
         ${
           showAdd
             ? `<div class="tab-add-wrap">
-                <button type="button" class="tab-add-btn" id="tab-add-btn" title="Yeni Sekme">+</button>
+                <button type="button" class="tab-add-btn" id="tab-add-btn" data-tooltip="Yeni Modül Sekmesi Aç">+</button>
               </div>`
             : ''
         }

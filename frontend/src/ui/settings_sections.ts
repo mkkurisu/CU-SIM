@@ -84,7 +84,7 @@ export function renderSettingsContent(
                 ${ACCENTS.map(
                   (c) => `<button type="button" class="accent-swatch ${settings.accent === c ? 'active' : ''}" data-accent="${c}" style="background:${c}"></button>`
                 ).join('')}
-                <input type="color" id="sm-accent-custom" value="${settings.accent}" title="Özel Renk" />
+                <input type="color" id="sm-accent-custom" value="${settings.accent}" data-tooltip="Özel Vurgu Rengi Seç" />
               </div>
             </div>`
           : ''
@@ -119,6 +119,18 @@ export function renderSettingsContent(
               <div class="settings-row-desc">Enerjili iletken hatlar üzerinde akım yönü noktalarını gösterir.</div></div>
               <input type="checkbox" class="settings-switch" id="sm-flow" ${settings.showCurrentFlow ? 'checked' : ''} />
             </label>`
+          : ''
+      }
+      ${
+        match(`${l.sourceCurrentDir} kaynak akım yönü üreteç spice pasif`)
+          ? `<div class="settings-row">
+              <div><div class="settings-row-title">${l.sourceCurrentDir}</div>
+              <div class="settings-row-desc">Üreteç (+): Kaynağın + ucundan çıkan akım pozitif (+) gösterilir (Falstad uyumlu). SPICE Pasif (−): Pasif işaret kuralı uygulanır.</div></div>
+              <select class="sim-select" id="sm-src-dir" data-tooltip="Bağımsız gerilim ve akım kaynaklarında osiloskop/bilgi kutusu akım yönünü seçer">
+                <option value="generator" ${settings.sourceCurrentDirection !== 'passive' ? 'selected' : ''}>Üreteç (+) — Falstad Uyumlu</option>
+                <option value="passive" ${settings.sourceCurrentDirection === 'passive' ? 'selected' : ''}>SPICE Pasif (−)</option>
+              </select>
+            </div>`
           : ''
       }
       ${

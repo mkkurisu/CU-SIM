@@ -44,7 +44,7 @@ export function openNewTabModal(onSelectModule: (moduleId: ModuleId) => void): v
   modal.innerHTML = `
     <div class="new-tab-header">
       <h3>Yeni Sekme Aç</h3>
-      <button type="button" class="settings-close-btn" id="nt-close" title="Kapat">×</button>
+      <button type="button" class="settings-close-btn" id="nt-close" data-tooltip="Kapat">×</button>
     </div>
     <div class="new-tab-grid">
       ${MODULES.map(

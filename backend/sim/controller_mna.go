@@ -33,6 +33,18 @@ func (c *Controller) isElectronicsLocked() bool {
 	return c.project.Meta.Module == "electronics"
 }
 
+// SetSourceCurrentPassive configures whether MNA independent sources use SPICE passive current sign.
+func (c *Controller) SetSourceCurrentPassive(passive bool) {
+	c.mu.Lock()
+	c.mna.SetSourceCurrentPassive(passive)
+	if c.isElectronicsLocked() && c.status != models.SimIdle {
+		c.analyzeLocked(0)
+		snap := c.snapshotLocked()
+		c.emitLocked(snap, true)
+	}
+	c.mu.Unlock()
+}
+
 // SetScopeWatch configures which target keys ("c:<id>" or "w:<id>") collect high-res scope samples.
 func (c *Controller) SetScopeWatch(enabled bool, targetKeys []string) {
 	c.mu.Lock()

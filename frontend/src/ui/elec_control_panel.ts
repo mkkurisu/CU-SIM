@@ -27,7 +27,7 @@ export class ElecControlPanel {
 
     this.slotEl.className = 'elec-ctrl-slot';
     this.reopenBtn.textContent = '⚡ Kontrol';
-    this.reopenBtn.title = 'Simülasyon Kontrol Paneli';
+    this.reopenBtn.setAttribute('data-tooltip', 'Simülasyon Kontrol Panelini Aç');
     this.render();
     this.bindReopen();
     this.setOpen(this.open, false);
@@ -63,30 +63,30 @@ export class ElecControlPanel {
     this.slotEl.innerHTML = `
       <div class="elec-ctrl-head">
         <span class="elec-ctrl-title">⚡ Simülasyon Kontrol</span>
-        <button type="button" class="btn" id="ec-close" title="Paneli Gizle" style="padding:2px 7px">»</button>
+        <button type="button" class="btn" id="ec-close" data-tooltip="Kontrol Panelini Gizle" style="padding:2px 7px">»</button>
       </div>
-      <div class="elec-ctrl-group">
+      <div class="elec-ctrl-group" data-tooltip="Elektronik zaman ölçeği — Fare tekerleği ile ayarla (Shift: İnce adım)">
         <div class="elec-ctrl-label">
           <span>Simülasyon Hızı</span>
           <span class="elec-ctrl-val" id="ec-spd-val">${formatElecSpeed(this.speed)}</span>
         </div>
-        <input type="range" class="elec-ctrl-range" id="ec-spd-range" min="0" max="100" step="1" value="${speedToSlider(this.speed)}" />
+        <input type="range" class="elec-ctrl-range" id="ec-spd-range" min="0" max="100" step="1" data-wheel-step="5" data-wheel-fine="1" value="${speedToSlider(this.speed)}" />
         <div class="elec-ctrl-presets">
-          <button type="button" class="elec-preset-btn" data-ec-spd="0.0005">0.5 ms/s</button>
-          <button type="button" class="elec-preset-btn" data-ec-spd="0.01">10 ms/s</button>
-          <button type="button" class="elec-preset-btn" data-ec-spd="0.05">50 ms/s</button>
-          <button type="button" class="elec-preset-btn" data-ec-spd="1">1x Gerçek</button>
+          <button type="button" class="elec-preset-btn" data-ec-spd="0.0005" data-tooltip="Çok yavaş inceleme (0.5 ms/s)">0.5 ms/s</button>
+          <button type="button" class="elec-preset-btn" data-ec-spd="0.01" data-tooltip="Varsayılan elektronik hız (10 ms/s)">10 ms/s</button>
+          <button type="button" class="elec-preset-btn" data-ec-spd="0.05" data-tooltip="Hızlı zaman akışı (50 ms/s)">50 ms/s</button>
+          <button type="button" class="elec-preset-btn" data-ec-spd="1" data-tooltip="Gerçek zamanlı (1x)">1x Gerçek</button>
         </div>
       </div>
-      <div class="elec-ctrl-group">
+      <div class="elec-ctrl-group" data-tooltip="Akım noktalarının görsel hızı — Fare tekerleği ile ayarla (Shift: İnce)">
         <div class="elec-ctrl-label">
           <span>Akım Noktası Hızı</span>
           <span class="elec-ctrl-val" id="ec-flow-val">${this.flowScale.toFixed(2)}×</span>
         </div>
-        <input type="range" class="elec-ctrl-range" id="ec-flow-range" min="0.1" max="4.0" step="0.05" value="${this.flowScale}" />
+        <input type="range" class="elec-ctrl-range" id="ec-flow-range" min="0.1" max="4.0" step="0.05" data-wheel-step="0.2" data-wheel-fine="0.05" value="${this.flowScale}" />
         <div class="elec-ctrl-presets">
-          <button type="button" class="elec-preset-btn" data-ec-flow="0.5">0.5× Yavaş</button>
-          <button type="button" class="elec-preset-btn" data-ec-flow="1">1× Normal</button>
+          <button type="button" class="elec-preset-btn" data-ec-flow="0.5" data-tooltip="Akım noktalarını yarı hızda göster">0.5× Yavaş</button>
+          <button type="button" class="elec-preset-btn" data-ec-flow="1" data-tooltip="Normal akım animasyon hızı">1× Normal</button>
         </div>
         <div class="elec-ctrl-note">Yalnızca görsel akım noktalarının hızını ölçekler; simülasyon fiziğini değiştirmez.</div>
       </div>

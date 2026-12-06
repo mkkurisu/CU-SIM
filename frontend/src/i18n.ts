@@ -20,6 +20,7 @@ export interface Labels {
   accentTitle: string;
   currentFlow: string;
   voltageColoring: string;
+  sourceCurrentDir: string;
   muteSounds: string;
   lowSysOpt: string;
   catGeneral: string;
@@ -66,6 +67,7 @@ const DICT: Record<Language, Labels> = {
     accentTitle: 'Vurgu Rengi',
     currentFlow: 'Akım Gösterimi',
     voltageColoring: 'Gerilim Renklendirme (Elektronik)',
+    sourceCurrentDir: 'Kaynak Akım Yönü (Üreteç + / SPICE Pasif -)',
     muteSounds: 'Sesleri Kapat (Mute)',
     lowSysOpt: 'Düşük Sistem Optimizasyonu',
     catGeneral: 'Genel',
@@ -110,6 +112,7 @@ const DICT: Record<Language, Labels> = {
     accentTitle: 'Accent Color',
     currentFlow: 'Current Flow',
     voltageColoring: 'Voltage Coloring (Electronics)',
+    sourceCurrentDir: 'Source Current Direction (Generator + / SPICE Passive -)',
     muteSounds: 'Mute Sounds',
     lowSysOpt: 'Low System Optimization',
     catGeneral: 'General',

@@ -1,208 +1,191 @@
-import type { Component, ScopeSegment, TickSnapshot, Wire } from '../types/circuit';
 import {
-  drawScopeSegmentWaveform,
-  escHtml,
-  getSegmentTraceColors,
-  getVisibleSlice,
-  MS_PER_DIV_STEPS,
-  sampleComponentForScope,
+  DEFAULT_SCOPE_INFO,
+  type ScopeCanvasTagHit,
+  type ScopeSegment,
   type ScopeTriggerMode,
-} from './oscilloscope_draw';
-import { computeScopeMetrics, formatScopeAmp, formatScopeFreq, formatScopeVolt } from './oscilloscope_metrics';
+} from '../types/scope';
+import { drawScopeSegmentWaveform, escHtml, getVisibleSlice } from './oscilloscope_draw';
+import {
+  formatScopeAmp,
+  formatScopeDuty,
+  formatScopeFreq,
+  formatScopePhase,
+  formatScopePower,
+  formatScopeVolt,
+} from './oscilloscope_format';
+import { computeScopeMetrics } from './oscilloscope_metrics';
+import { formatMsPerDiv, normalizeSegmentTraces } from './oscilloscope_model';
+import { tooltipManager } from './tooltip';
 
-export function pruneScopeSegments(
-  segments: ScopeSegment[],
-  components: Component[],
-  wires: Wire[]
-): { next: ScopeSegment[]; changed: boolean } {
-  if (segments.length === 0) return { next: segments, changed: false };
-  const compIds = new Set(components.map((c) => c.id));
-  const wireIds = new Set(wires.map((w) => w.id));
-  const next = segments.filter((s) =>
-    s.targetKind === 'component' ? compIds.has(s.targetId) : wireIds.has(s.targetId)
-  );
-  return { next, changed: next.length !== segments.length };
+export {
+  appendSegmentTickSamples,
+  bindScopeResizer,
+  combineScopeSegments,
+  createScopeSegment,
+  formatMsPerDiv,
+  normalizeSegmentTraces,
+  pruneScopeSegments,
+  resetScopeSegment,
+  splitScopeSegment,
+  stepMsPerDiv,
+  stepMsPerDivFine,
+} from './oscilloscope_model';
+
+const canvasHits = new WeakMap<HTMLCanvasElement, ScopeCanvasTagHit[]>();
+
+const METRIC_CHIPS: Array<{ key: string; tip: string }> = [
+  { key: 'vRms', tip: 'Etkin Gerilim (Vrms) — AC/DC RMS gerilim değeri' },
+  { key: 'vAvg', tip: 'Ortalama Gerilim (Vavg) — Doğrultucu ve PWM ortalama değeri' },
+  { key: 'vPp', tip: 'Tepeden Tepeye Gerilim (Vpp = Vmax − Vmin)' },
+  { key: 'iRms', tip: 'Etkin Akım (Irms) — RMS akım değeri' },
+  { key: 'iAvg', tip: 'Ortalama Akım (Iavg) — Periyot boyunca ortalama akım' },
+  { key: 'pAvg', tip: 'Ortalama Güç (Pavg) — p(t) = v(t)·i(t) ortalama güç' },
+  { key: 'freq', tip: 'Ölçülen Sinyal Frekansı (Hz) veya DC' },
+  { key: 'duty', tip: 'Görev Döngüsü (Duty Cycle %) — Yüksek kalma yüzdesi' },
+  { key: 'phase', tip: 'Faz Açısı (Phase °) — Gerilim ve akım arasındaki faz farkı' },
+  { key: 'msDiv', tip: 'Yatay Zaman Ölçeği (ms/div) — Ctrl+Tekerlek ile değiştir' },
+  { key: 'paused', tip: 'Segment dalga kaydı duraklatıldı' },
+];
+
+export interface SegmentCardCallbacks {
+  selected: boolean;
+  onSelect: () => void;
+  onClose: () => void;
+  onDock?: () => void;
+  onToggleTrace: () => void;
+  onWheelZoom: (dir: -1 | 1, fine: boolean) => void;
+  onHover: (ratio: number) => void;
+  onHoverLeave: () => void;
+  onContextMenu: (cx: number, cy: number) => void;
 }
 
-export function appendSegmentTickSamples(
-  seg: ScopeSegment,
-  compMap: Map<string, Component>,
-  wireMap: Map<string, Wire>,
-  snap: TickSnapshot,
-  maxSamples: number
-): void {
-  if (seg.frozen) return;
-  if (snap.status === 'idle' && snap.tick === 0) {
-    seg.samples = [];
-    return;
-  }
-  if (snap.status !== 'running' && snap.status !== 'paused') return;
-
-  const key = `${seg.targetKind === 'component' ? 'c' : 'w'}:${seg.targetId}`;
-  const batch = snap.scopeSamples?.[key];
-  if (batch && batch.length > 0) {
-    let lastT = seg.samples.length > 0 ? seg.samples[seg.samples.length - 1].t : -1;
-    for (const pt of batch) {
-      if (pt.t > lastT) {
-        seg.samples.push(pt);
-        lastT = pt.t;
-      }
-    }
-    if (seg.samples.length > maxSamples) seg.samples.splice(0, seg.samples.length - maxSamples);
-    return;
-  }
-
-  let v = 0;
-  let cur = 0;
-  if (seg.targetKind === 'wire' && wireMap.has(seg.targetId)) {
-    v = snap.wireVoltages?.[seg.targetId] ?? 0;
-    cur = snap.wireCurrents?.[seg.targetId] ?? 0;
-  } else if (seg.targetKind === 'component') {
-    const comp = compMap.get(seg.targetId);
-    if (comp) ({ v, cur } = sampleComponentForScope(comp, snap));
-  }
-  const last = seg.samples[seg.samples.length - 1];
-  if (!last || snap.simTime > last.t) {
-    seg.samples.push({ t: snap.simTime, v, i: cur });
-    if (seg.samples.length > maxSamples) seg.samples.shift();
-  }
-}
-
-export function stepMsPerDiv(current: number, dir: -1 | 1): number {
-  let idx = MS_PER_DIV_STEPS.findIndex((s) => s >= current - 1e-6);
-  if (idx < 0) idx = MS_PER_DIV_STEPS.length - 1;
-  return MS_PER_DIV_STEPS[Math.min(MS_PER_DIV_STEPS.length - 1, Math.max(0, idx + dir))];
-}
-
-export function stepMsPerDivFine(current: number, dir: -1 | 1): number {
-  const factor = dir < 0 ? 0.85 : 1.18;
-  const raw = Math.min(500, Math.max(0.02, current * factor));
-  return raw < 1 ? +raw.toFixed(2) : raw < 10 ? +raw.toFixed(1) : Math.round(raw);
-}
-
-export function formatMsPerDiv(v: number): string {
-  return Number(v.toFixed(2)).toString();
-}
-
-export function bindScopeResizer(
-  resizerEl: HTMLElement,
-  signal: AbortSignal,
-  getHeight: () => number,
-  setHeight: (h: number) => void
-): void {
-  let dragging = false;
-  let startY = 0;
-  let startH = 0;
-  resizerEl.addEventListener('mousedown', (e) => {
-    dragging = true;
-    startY = e.clientY;
-    startH = getHeight();
-    e.preventDefault();
-  });
-  window.addEventListener('mousemove', (e) => {
-    if (!dragging) return;
-    setHeight(Math.min(420, Math.max(120, startH + (startY - e.clientY))));
-  }, { signal });
-  window.addEventListener('mouseup', () => { dragging = false; }, { signal });
-}
-
-export function buildScopeSegmentCard(
-  seg: ScopeSegment,
-  selected: boolean,
-  onSelect: () => void,
-  onClose: () => void,
-  onToggleTrace: () => void,
-  onWheelZoom: (dir: -1 | 1, fine: boolean) => void,
-  onHover: (ratio: number) => void,
-  onHoverLeave: () => void
-): HTMLElement {
-  const { vColor, iColor } = getSegmentTraceColors(seg);
-  const showV = seg.showV !== false;
-  const showI = seg.showI !== false;
+export function buildScopeSegmentCard(seg: ScopeSegment, cb: SegmentCardCallbacks): HTMLElement {
+  normalizeSegmentTraces(seg);
+  const multi = seg.traces.length > 1;
+  const p = seg.traces[0];
+  const titleText = seg.customLabel?.trim() || seg.label;
   const card = document.createElement('div');
-  card.className = `scope-segment ${selected ? 'selected' : ''}`;
+  card.className = `scope-segment ${cb.selected ? 'selected' : ''}`;
   card.dataset.segId = seg.id;
+
+  const chipsHtml = METRIC_CHIPS.map(
+    (c) => `<span class="scope-metric-chip ${c.key === 'paused' ? 'paused' : ''}" data-m="${c.key}" data-tooltip="${c.tip}" hidden></span>`
+  ).join('');
+  const singleBtns = !multi
+    ? `<button type="button" class="scope-trace-toggle ${p.showV ? 'active' : ''}" data-ti="0" data-ch="v" style="--tc:${p.vColor}" data-tooltip="Gerilim V(t) Kanalını Aç/Kapa">V</button>
+       <button type="button" class="scope-trace-toggle ${p.showI ? 'active' : ''}" data-ti="0" data-ch="i" style="--tc:${p.iColor}" data-tooltip="Akım I(t) Kanalını Aç/Kapa">I</button>
+       <button type="button" class="scope-trace-toggle ${p.showP ? 'active' : ''}" data-ti="0" data-ch="p" style="--tc:${p.pColor}" data-tooltip="Anlık Güç P(t) = v(t)·i(t) Kanalını Aç/Kapa">P</button>`
+    : '';
+  const combineBar = multi
+    ? `<div class="scope-combine-bar">${seg.traces
+        .map(
+          (tr, idx) => `<span class="scope-combine-item"><span class="scope-dot" style="background:${tr.vColor}"></span><span class="scope-combine-lbl">${escHtml(tr.label)}</span>` +
+            `<button type="button" class="scope-trace-toggle ${tr.showV ? 'active' : ''}" data-ti="${idx}" data-ch="v" style="--tc:${tr.vColor}" data-tooltip="${escHtml(tr.label)} Gerilim V(t)">V</button>` +
+            `<button type="button" class="scope-trace-toggle ${tr.showI ? 'active' : ''}" data-ti="${idx}" data-ch="i" style="--tc:${tr.iColor}" data-tooltip="${escHtml(tr.label)} Akım I(t)">I</button>` +
+            `<button type="button" class="scope-trace-toggle ${tr.showP ? 'active' : ''}" data-ti="${idx}" data-ch="p" style="--tc:${tr.pColor}" data-tooltip="${escHtml(tr.label)} Güç P(t)">P</button></span>`
+        )
+        .join('')}</div>`
+    : '';
+
   card.innerHTML = `
     <div class="scope-seg-header">
       <div class="scope-seg-title">
-        <span class="scope-dot" style="background:${vColor}"></span>
-        <span>${escHtml(seg.label)}</span>
-        <button type="button" class="scope-trace-toggle ${showV ? 'active' : ''}" data-trace="v" style="--tc:${vColor}" title="Gerilim V(t) Aç/Kapa">V</button>
-        <button type="button" class="scope-trace-toggle ${showI ? 'active' : ''}" data-trace="i" style="--tc:${iColor}" title="Akım I(t) Aç/Kapa">I</button>
+        <span class="scope-drag-handle" data-tooltip="Sürükle: Konumlandır (Üst/Alt/Sol/Sağ) • Tuvale Bırak: Yüzen Pencere (Undock)">⋮⋮</span>
+        <span class="scope-dot" style="background:${p.vColor}"></span>
+        <span class="scope-seg-name" data-tooltip="${escHtml(titleText)}">${escHtml(titleText)}</span>
+        ${singleBtns}
       </div>
       <div class="scope-seg-meta">
-        <span class="scope-seg-readout"></span>
-        <button type="button" class="scope-seg-close" title="Segmenti Kapat">×</button>
+        <div class="scope-seg-readout">${chipsHtml}</div>
+        ${seg.undocked ? '<button type="button" class="scope-seg-action scope-seg-dock" data-tooltip="Alt Osiloskop Paneline Sabitle (Dock)">⬇ Sabitle</button>' : ''}
+        <button type="button" class="scope-seg-close" data-tooltip="Segmenti Kapat">×</button>
       </div>
     </div>
-    <canvas class="scope-seg-canvas" title="Ctrl+Tekerlek: Zaman Ölçeği Zoom (Ctrl+Shift: İnce Ayar)"></canvas>
+    ${combineBar}
+    <canvas class="scope-seg-canvas"></canvas>
   `;
+
   card.querySelectorAll<HTMLButtonElement>('.scope-trace-toggle').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (btn.dataset.trace === 'v') seg.showV = seg.showV === false;
-      else seg.showI = seg.showI === false;
-      btn.classList.toggle('active', btn.dataset.trace === 'v' ? seg.showV !== false : seg.showI !== false);
-      onToggleTrace();
+      const tr = seg.traces[Number(btn.dataset.ti || '0')];
+      if (!tr) return;
+      const ch = btn.dataset.ch;
+      if (ch === 'v') { tr.showV = !tr.showV; if (tr === seg.traces[0]) seg.showV = tr.showV; }
+      else if (ch === 'i') { tr.showI = !tr.showI; if (tr === seg.traces[0]) seg.showI = tr.showI; }
+      else { tr.showP = !tr.showP; if (tr === seg.traces[0]) seg.showP = tr.showP; }
+      btn.classList.toggle('active', ch === 'v' ? tr.showV : ch === 'i' ? tr.showI : tr.showP);
+      cb.onToggleTrace();
     });
   });
+
   card.addEventListener('wheel', (e: WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onWheelZoom(e.deltaY < 0 ? -1 : 1, e.shiftKey);
+    e.preventDefault(); e.stopPropagation();
+    cb.onWheelZoom(e.deltaY < 0 ? -1 : 1, e.shiftKey);
   }, { passive: false });
   card.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest('.scope-seg-close, .scope-trace-toggle')) return;
-    onSelect();
+    if ((e.target as HTMLElement).closest('.scope-seg-close, .scope-seg-dock, .scope-trace-toggle, .scope-drag-handle')) return;
+    cb.onSelect();
   });
-  card.querySelector('.scope-seg-close')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    onClose();
+  card.addEventListener('contextmenu', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    cb.onSelect();
+    cb.onContextMenu(e.clientX, e.clientY);
   });
+  card.querySelector('.scope-seg-dock')?.addEventListener('click', (e) => { e.stopPropagation(); cb.onDock?.(); });
+  card.querySelector('.scope-seg-close')?.addEventListener('click', (e) => { e.stopPropagation(); cb.onClose(); });
+
   const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
   canvas?.addEventListener('mousemove', (e) => {
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0) return;
-    onHover(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)));
+    const lx = e.clientX - rect.left, ly = e.clientY - rect.top;
+    cb.onHover(Math.max(0, Math.min(1, lx / rect.width)));
+    const hit = (canvasHits.get(canvas) || []).find((h) => lx >= h.x && lx <= h.x + h.w && ly >= h.y && ly <= h.y + h.h);
+    if (hit) tooltipManager.showManual(rect.left + hit.x + hit.w / 2, rect.top + (hit.edge === 'top' ? hit.y : hit.y + hit.h), hit.tooltip, hit.edge === 'top' ? 'above' : 'below');
+    else tooltipManager.hideManual();
   });
-  canvas?.addEventListener('mouseleave', () => onHoverLeave());
+  canvas?.addEventListener('mouseleave', () => { tooltipManager.hideManual(); cb.onHoverLeave(); });
   return card;
 }
 
 export function drawScopeSegmentCard(
   card: HTMLElement,
   seg: ScopeSegment,
-  triggerMode: ScopeTriggerMode,
+  panelTriggerMode: ScopeTriggerMode,
   hoverRatio: number | null = null
 ): void {
-  const roEl = card.querySelector('.scope-seg-readout') as HTMLElement | null;
+  normalizeSegmentTraces(seg);
   const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
   if (!canvas) return;
-  if (roEl) {
-    const winSec = Math.max(0.0002, (seg.msPerDiv / 1000) * 10);
-    const { slice } = getVisibleSlice(seg.samples, winSec, triggerMode);
-    const wide = getVisibleSlice(seg.samples, Math.max(winSec, 0.25), 'free').slice;
-    const m = computeScopeMetrics(slice.length > 0 ? slice : seg.samples.slice(-64), wide);
-    const parts: string[] = [];
-    if (seg.showV !== false) {
-      parts.push(
-        `Vrms ${formatScopeVolt(m.vRms)}`,
-        `Vmax ${formatScopeVolt(m.vMax)}`,
-        `Vmin ${formatScopeVolt(m.vMin)}`,
-        `Vpp ${formatScopeVolt(m.vPp)}`
-      );
-    }
-    if (seg.showI !== false) {
-      parts.push(
-        `Irms ${formatScopeAmp(m.iRms)}`,
-        `Imax ${formatScopeAmp(m.iMax)}`,
-        `Imin ${formatScopeAmp(m.iMin)}`
-      );
-    }
-    parts.push(formatScopeFreq(m.freqHz), `${formatMsPerDiv(seg.msPerDiv)}ms/div`);
-    if (seg.frozen) parts.push('DURDURULDU');
-    roEl.textContent = parts.join(' • ');
-  }
-  drawScopeSegmentWaveform(canvas, seg, triggerMode, hoverRatio);
+  const p = seg.traces[0];
+  const winSec = Math.max(0.0002, (seg.msPerDiv / 1000) * 10);
+  const effTrig = seg.triggerMode ?? panelTriggerMode;
+  const { slice } = getVisibleSlice(p.samples, winSec, effTrig);
+  const wide = getVisibleSlice(p.samples, Math.max(winSec, 0.25), 'free').slice;
+  const m = computeScopeMetrics(slice.length > 0 ? slice : p.samples.slice(-64), wide);
+  const info = seg.info ?? DEFAULT_SCOPE_INFO;
+  const anyP = seg.traces.some((t) => t.showP);
+
+  const vals: Record<string, string | null> = {
+    vRms: p.showV && info.vRms ? `Vrms ${formatScopeVolt(m.vRms)}` : null,
+    vAvg: p.showV && info.vAvg ? `Vavg ${formatScopeVolt(m.vAvg)}` : null,
+    vPp: p.showV && info.vPp ? `Vpp ${formatScopeVolt(m.vPp)}` : null,
+    iRms: p.showI && info.iRms ? `Irms ${formatScopeAmp(m.iRms)}` : null,
+    iAvg: p.showI && info.iAvg ? `Iavg ${formatScopeAmp(m.iAvg)}` : null,
+    pAvg: (anyP || info.pAvg) && anyP ? `Pavg ${formatScopePower(m.pAvg)}` : null,
+    freq: info.freq ? formatScopeFreq(m.freqHz) : null,
+    duty: info.duty && m.dutyCyclePct !== null ? `Duty ${formatScopeDuty(m.dutyCyclePct)}` : null,
+    phase: info.phase && m.phaseDeg !== null ? `φ ${formatScopePhase(m.phaseDeg)}` : null,
+    msDiv: `${formatMsPerDiv(seg.msPerDiv)}ms/div`,
+    paused: seg.frozen ? 'DURAKLATILDI' : null,
+  };
+  card.querySelectorAll<HTMLElement>('.scope-metric-chip').forEach((chip) => {
+    const txt = vals[chip.dataset.m || ''] ?? null;
+    chip.hidden = txt === null;
+    if (txt !== null && chip.textContent !== txt) chip.textContent = txt;
+  });
+
+  canvasHits.set(canvas, drawScopeSegmentWaveform(canvas, seg, panelTriggerMode, hoverRatio, m));
 }

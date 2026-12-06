@@ -14,6 +14,7 @@ type TabManager struct {
 	tabs                  map[string]*Controller
 	activeTabID           string
 	lowSystemOptimization bool
+	sourceCurrentPassive  bool
 	emitter               Emitter
 }
 
@@ -59,6 +60,21 @@ func (m *TabManager) SetLowSystemOptimization(enabled bool) {
 	}
 }
 
+// SetSourceCurrentPassive updates source current sign convention on existing and future tabs.
+func (m *TabManager) SetSourceCurrentPassive(passive bool) {
+	m.mu.Lock()
+	m.sourceCurrentPassive = passive
+	ctrls := make([]*Controller, 0, len(m.tabs))
+	for _, ctrl := range m.tabs {
+		ctrls = append(ctrls, ctrl)
+	}
+	m.mu.Unlock()
+
+	for _, ctrl := range ctrls {
+		ctrl.SetSourceCurrentPassive(passive)
+	}
+}
+
 // OpenTab registers a controller for tabID, loads its project, and activates it.
 func (m *TabManager) OpenTab(tabID string, p models.Project) *Controller {
 	ctrl := NewController(m.makeTabEmitter(tabID))
@@ -67,6 +83,7 @@ func (m *TabManager) OpenTab(tabID string, p models.Project) *Controller {
 	var prevCtrl *Controller
 	var oldCtrl *Controller
 	m.mu.Lock()
+	passive := m.sourceCurrentPassive
 	oldCtrl = m.tabs[tabID]
 	if m.lowSystemOptimization && m.activeTabID != "" && m.activeTabID != tabID {
 		prevCtrl = m.tabs[m.activeTabID]
@@ -74,6 +91,8 @@ func (m *TabManager) OpenTab(tabID string, p models.Project) *Controller {
 	m.tabs[tabID] = ctrl
 	m.activeTabID = tabID
 	m.mu.Unlock()
+
+	ctrl.SetSourceCurrentPassive(passive)
 
 	if oldCtrl != nil {
 		oldCtrl.Stop()

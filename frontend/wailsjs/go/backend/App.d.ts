@@ -11,6 +11,8 @@ export function ConfigureScenario(arg1:string,arg2:models.ScenarioConfig):Promis
 
 export function ExportCanvas(arg1:string,arg2:string,arg3:number,arg4:number):Promise<string>;
 
+export function ExportScopeCSV(arg1:string,arg2:string):Promise<string>;
+
 export function LoadProject():Promise<backend.LoadedProject>;
 
 export function OpenLoadedTab(arg1:string,arg2:models.Project):Promise<models.TickSnapshot>;
@@ -28,6 +30,8 @@ export function SetComponentInput(arg1:string,arg2:string,arg3:boolean):Promise<
 export function SetLowSystemOptimization(arg1:boolean):Promise<void>;
 
 export function SetScopeWatch(arg1:string,arg2:boolean,arg3:Array<string>):Promise<void>;
+
+export function SetSourceCurrentPassive(arg1:boolean):Promise<void>;
 
 export function SetSwitchPosition(arg1:string,arg2:string,arg3:number):Promise<models.TickSnapshot>;
 

@@ -3,6 +3,59 @@ import { formatNum, getSliderDefs, getSliderFallback, type SliderParamDef } from
 
 export { getSliderDefs, type SliderParamDef };
 
+let globalWheelInstalled = false;
+
+export function installGlobalSliderWheel(): void {
+  if (globalWheelInstalled) return;
+  globalWheelInstalled = true;
+
+  window.addEventListener(
+    'wheel',
+    (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || e.deltaY === 0) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const range =
+        (target.closest('input[type="range"]') as HTMLInputElement | null) ||
+        (target
+          .closest('.slider-card, .elec-ctrl-group, .vp-slider-row, .props-row, .scope-props-slider-row')
+          ?.querySelector('input[type="range"]') as HTMLInputElement | null);
+      if (!range || range.disabled) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const min = parseFloat(range.min || '0');
+      const max = parseFloat(range.max || '100');
+      if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return;
+      const attrStep = parseFloat(range.step || '1');
+      const fineAttr = parseFloat(range.dataset.wheelFine || '');
+      const normalAttr = parseFloat(range.dataset.wheelStep || '');
+      const fine = Number.isFinite(fineAttr) && fineAttr > 0 ? fineAttr : attrStep > 0 ? attrStep : (max - min) / 200;
+      const normal =
+        Number.isFinite(normalAttr) && normalAttr > 0
+          ? normalAttr
+          : (max - min) / fine >= 25
+          ? Math.max(fine, roundSmartStep((max - min) / 25))
+          : fine;
+
+      const cur = parseFloat(range.value || String(min));
+      const dir = e.deltaY < 0 ? 1 : -1;
+      const delta = e.shiftKey ? fine : normal;
+      const snapBase = attrStep > 0 ? attrStep : fine;
+      const rawNext = Math.min(max, Math.max(min, (Number.isFinite(cur) ? cur : min) + dir * delta));
+      const snapped = min + Math.round((rawNext - min) / snapBase) * snapBase;
+      const next = Math.min(max, Math.max(min, +snapped.toPrecision(7)));
+      if (Math.abs(next - cur) < 1e-12) return;
+
+      range.value = String(next);
+      range.dispatchEvent(new Event('input', { bubbles: true }));
+      range.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+    { passive: false }
+  );
+}
+
 export function getPinnedSliderEntries(comp: Component): PinnedSliderEntry[] {
   const raw = comp.props?.sliders;
   if (!Array.isArray(raw)) return [];
@@ -63,47 +116,28 @@ export function renderSlidersTab(
 
       const card = document.createElement('div');
       card.className = 'slider-card';
+      card.setAttribute('data-tooltip', 'Fare tekerleği ile ayarla • Shift + Tekerlek: 10× ince ayar');
       card.innerHTML = `
         <div class="slider-card-header">
           <span class="slider-title">${esc(comp.label)} • ${esc(def.title)}</span>
           <div class="slider-meta">
             <span class="slider-val">${esc(def.format(uiVal))}</span>
-            <button type="button" class="slider-remove" title="Sürgüden Kaldır">×</button>
+            <button type="button" class="slider-remove" data-tooltip="Sürgüden Kaldır">×</button>
           </div>
         </div>
-        <input class="slider-range" type="range" min="${min}" max="${max}" step="${fineStep}" value="${uiVal}" />
+        <input class="slider-range" type="range" min="${min}" max="${max}" step="${fineStep}"
+          data-wheel-step="${normalStep}" data-wheel-fine="${fineStep}" value="${uiVal}" />
         <div class="slider-bounds"><span>${formatNum(min, 2)}</span><span>${formatNum(max, 2)} ${esc(def.unit)}</span></div>
       `;
 
       const valEl = card.querySelector('.slider-val') as HTMLElement;
       const rangeEl = card.querySelector('.slider-range') as HTMLInputElement;
 
-      const applyVal = (next: number) => {
-        const clamped = Math.min(max, Math.max(min, next));
-        uiVal = Math.round(clamped / fineStep) * fineStep;
-        uiVal = Math.min(max, Math.max(min, +uiVal.toPrecision(6)));
-        rangeEl.value = String(uiVal);
-        valEl.textContent = def.format(uiVal);
-        onLiveChange(comp.id, def.key, def.toProp(uiVal));
-      };
-
       rangeEl.addEventListener('input', () => {
         uiVal = parseFloat(rangeEl.value);
         valEl.textContent = def.format(uiVal);
         onLiveChange(comp.id, def.key, def.toProp(uiVal));
       });
-
-      card.addEventListener(
-        'wheel',
-        (e: WheelEvent) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const dir = e.deltaY < 0 ? 1 : -1;
-          const step = e.shiftKey ? fineStep : normalStep;
-          applyVal(uiVal + dir * step);
-        },
-        { passive: false }
-      );
 
       card.querySelector('.slider-remove')?.addEventListener('click', () => {
         onRemove(comp.id, def.key);

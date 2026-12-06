@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   accent: '#38bdf8',
   showCurrentFlow: false,
   voltageColoring: true,
+  sourceCurrentDirection: 'generator',
   muted: false,
   lowSystemOptimization: true,
 };
@@ -29,6 +30,7 @@ export function loadSettings(): AppSettings {
         typeof parsed.voltageColoring === 'boolean'
           ? parsed.voltageColoring
           : DEFAULT_SETTINGS.voltageColoring,
+      sourceCurrentDirection: parsed.sourceCurrentDirection === 'passive' ? 'passive' : 'generator',
       muted: Boolean(parsed.muted),
       lowSystemOptimization:
         typeof parsed.lowSystemOptimization === 'boolean'

@@ -1,8 +1,49 @@
 package backend
 
+import (
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
 // SetScopeWatch configures which component/wire targets are buffered for live oscilloscope streaming.
 func (a *App) SetScopeWatch(tabID string, enabled bool, targetKeys []string) {
 	if ctrl := a.tabs.Get(tabID); ctrl != nil {
 		ctrl.SetScopeWatch(enabled, targetKeys)
 	}
+}
+
+// SetSourceCurrentPassive toggles whether independent sources report current in SPICE passive sign convention.
+func (a *App) SetSourceCurrentPassive(passive bool) {
+	a.tabs.SetSourceCurrentPassive(passive)
+}
+
+// ExportScopeCSV opens a native Save dialog and writes oscilloscope CSV samples to disk.
+func (a *App) ExportScopeCSV(defaultName string, content string) (string, error) {
+	name := strings.TrimSpace(filepath.Base(defaultName))
+	if name == "" || name == "." || name == string(filepath.Separator) {
+		name = "osiloskop.csv"
+	}
+	if !strings.HasSuffix(strings.ToLower(name), ".csv") {
+		name += ".csv"
+	}
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "Osiloskop Verilerini CSV Olarak Kaydet",
+		DefaultFilename: name,
+		Filters: []runtime.FileFilter{
+			{DisplayName: "CSV Dosyası (*.csv)", Pattern: "*.csv"},
+		},
+	})
+	if err != nil || path == "" {
+		return "", err
+	}
+	if !strings.HasSuffix(strings.ToLower(path), ".csv") {
+		path += ".csv"
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return "", err
+	}
+	return path, nil
 }

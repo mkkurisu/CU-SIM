@@ -42,8 +42,8 @@ export function mountCircuitWorkspace(
         <aside class="sidebar" id="sidebar"></aside>
         <div class="canvas-column">
           <section class="canvas-host" id="canvas-host">
-            <button class="sidebar-expand-btn" id="btn-expand" title="Paneli Göster" hidden>»</button>
-            <button class="vp-open-btn" id="btn-vp-open" title="Sanal Tesis / Senaryo Paneli">🏭 Sanal Tesis</button>
+            <button class="sidebar-expand-btn" id="btn-expand" data-tooltip="Sol Paneli Göster" hidden>»</button>
+            <button class="vp-open-btn" id="btn-vp-open" data-tooltip="Sanal Tesis / Senaryo Panelini Aç">🏭 Sanal Tesis</button>
             <div class="short-circuit-banner" id="short-banner" hidden></div>
             <canvas id="circuit-canvas"></canvas>
           </section>
@@ -51,6 +51,7 @@ export function mountCircuitWorkspace(
         </div>
         <aside class="virtual-plant-slot" id="virtual-plant-slot" hidden></aside>
       </div>
+      <div class="scope-float-host" id="scope-float-host"></div>
     </div>
   `;
 
@@ -60,6 +61,7 @@ export function mountCircuitWorkspace(
   const canvasHostEl = stageEl.querySelector('#canvas-host') as HTMLElement;
   const canvasEl = stageEl.querySelector('#circuit-canvas') as HTMLCanvasElement;
   const scopeEl = stageEl.querySelector('#scope-drawer') as HTMLElement;
+  const scopeFloatHostEl = stageEl.querySelector('#scope-float-host') as HTMLElement;
   const vpSlotEl = stageEl.querySelector('#virtual-plant-slot') as HTMLElement;
   const vpOpenBtn = stageEl.querySelector('#btn-vp-open') as HTMLButtonElement;
 
@@ -67,8 +69,10 @@ export function mountCircuitWorkspace(
   const renderer = new CanvasRenderer(canvasEl, viewport, state);
   const scopePanel = new OscilloscopePanel(
     scopeEl,
+    scopeFloatHostEl,
     () => renderer.resizeNow(),
     session.scopeSegments,
+    session.scopeLayoutRows,
     session.scopeOpen,
     session.scopeHeightPx,
     (enabled, keys) => {
@@ -262,6 +266,7 @@ export function mountCircuitWorkspace(
       session.scopeOpen = st.open;
       session.scopeHeightPx = st.heightPx;
       session.scopeSegments = st.segments;
+      session.scopeLayoutRows = st.layoutRows;
       session.scopeTriggerMode = st.triggerMode;
       rightPanels.destroy();
       closeContextMenu();

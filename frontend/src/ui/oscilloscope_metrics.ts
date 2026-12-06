@@ -1,14 +1,33 @@
-import type { ScopeSample } from '../types/circuit';
+import type { ScopeSample } from '../types/scope';
+
+export function cleanZero(v: number, eps = 1e-12): number {
+  return !Number.isFinite(v) || Math.abs(v) < eps ? 0 : v;
+}
 
 export interface ScopeMetrics {
   vRms: number;
+  vAvg: number;
   vMax: number;
   vMin: number;
   vPp: number;
   iRms: number;
+  iAvg: number;
   iMax: number;
   iMin: number;
+  pAvg: number;
   freqHz: number | null;
+  dutyCyclePct: number | null;
+  phaseDeg: number | null;
+}
+
+interface CrossingAnalysis {
+  crossings: number[];
+  mid: number;
+  useV: boolean;
+  vPp: number;
+  vAbs: number;
+  iPp: number;
+  iAbs: number;
 }
 
 export function computeScopeMetrics(
@@ -16,60 +35,70 @@ export function computeScopeMetrics(
   freqFallbackSamples?: ScopeSample[]
 ): ScopeMetrics {
   if (visibleSamples.length === 0) {
-    return { vRms: 0, vMax: 0, vMin: 0, vPp: 0, iRms: 0, iMax: 0, iMin: 0, freqHz: null };
+    return {
+      vRms: 0, vAvg: 0, vMax: 0, vMin: 0, vPp: 0,
+      iRms: 0, iAvg: 0, iMax: 0, iMin: 0, pAvg: 0,
+      freqHz: null, dutyCyclePct: null, phaseDeg: null,
+    };
   }
   if (visibleSamples.length === 1) {
-    const v0 = visibleSamples[0].v;
-    const i0 = visibleSamples[0].i;
-    return { vRms: Math.abs(v0), vMax: v0, vMin: v0, vPp: 0, iRms: Math.abs(i0), iMax: i0, iMin: i0, freqHz: null };
+    const s = visibleSamples[0];
+    return {
+      vRms: Math.abs(s.v), vAvg: cleanZero(s.v), vMax: cleanZero(s.v), vMin: cleanZero(s.v), vPp: 0,
+      iRms: Math.abs(s.i), iAvg: cleanZero(s.i), iMax: cleanZero(s.i), iMin: cleanZero(s.i),
+      pAvg: cleanZero(s.v * s.i), freqHz: null, dutyCyclePct: null, phaseDeg: null,
+    };
   }
 
-  let vMin = visibleSamples[0].v;
-  let vMax = visibleSamples[0].v;
-  let iMin = visibleSamples[0].i;
-  let iMax = visibleSamples[0].i;
-  let sumV2 = 0;
-  let sumI2 = 0;
-  let totalDt = 0;
-
-  for (let k = 0; k < visibleSamples.length; k++) {
+  let vMin = visibleSamples[0].v, vMax = visibleSamples[0].v;
+  let iMin = visibleSamples[0].i, iMax = visibleSamples[0].i;
+  for (let k = 1; k < visibleSamples.length; k++) {
     const s = visibleSamples[k];
     if (s.v < vMin) vMin = s.v;
     if (s.v > vMax) vMax = s.v;
     if (s.i < iMin) iMin = s.i;
     if (s.i > iMax) iMax = s.i;
-    if (k > 0) {
-      const dt = Math.max(0, s.t - visibleSamples[k - 1].t);
-      const vMid = 0.5 * (s.v + visibleSamples[k - 1].v);
-      const iMid = 0.5 * (s.i + visibleSamples[k - 1].i);
-      sumV2 += vMid * vMid * dt;
-      sumI2 += iMid * iMid * dt;
-      totalDt += dt;
+  }
+
+  let analysis = analyzeCrossings(visibleSamples);
+  let periodSource = visibleSamples;
+  if (analysis.crossings.length < 2 && freqFallbackSamples && freqFallbackSamples.length > visibleSamples.length) {
+    const fb = analyzeCrossings(freqFallbackSamples);
+    if (fb.crossings.length >= 2) {
+      analysis = fb;
+      periodSource = freqFallbackSamples;
     }
   }
 
-  const vRms =
-    totalDt > 0 ? Math.sqrt(sumV2 / totalDt) : Math.abs(visibleSamples[visibleSamples.length - 1].v);
-  const iRms =
-    totalDt > 0 ? Math.sqrt(sumI2 / totalDt) : Math.abs(visibleSamples[visibleSamples.length - 1].i);
-  const vPp = vMax - vMin;
+  const freqHz = computeFreqFromAnalysis(analysis);
+  const useWholeCycles = analysis.crossings.length >= 2;
+  const intStart = useWholeCycles ? analysis.crossings[0] : periodSource[0].t;
+  const intEnd = useWholeCycles
+    ? analysis.crossings[analysis.crossings.length - 1]
+    : periodSource[periodSource.length - 1].t;
+  const ints = integrateWindow(periodSource, intStart, intEnd);
 
-  let freqHz = estimateFreqFromSamples(visibleSamples);
-  if (freqHz === null && freqFallbackSamples && freqFallbackSamples.length > visibleSamples.length) {
-    freqHz = estimateFreqFromSamples(freqFallbackSamples);
-  }
-  return { vRms, vMax, vMin, vPp, iRms, iMax, iMin, freqHz };
+  const pick = (s: ScopeSample) => (analysis.useV ? s.v : s.i);
+  const dutyCyclePct = freqHz !== null ? computeDutyCyclePct(periodSource, analysis.crossings, analysis.mid, pick) : null;
+  const phaseDeg = freqHz !== null ? computePhaseDeg(periodSource, analysis.crossings, analysis, ints.vAvg, ints.iAvg) : null;
+
+  return {
+    vRms: ints.vRms, vAvg: ints.vAvg, vMax: cleanZero(vMax), vMin: cleanZero(vMin), vPp: cleanZero(vMax - vMin),
+    iRms: ints.iRms, iAvg: ints.iAvg, iMax: cleanZero(iMax), iMin: cleanZero(iMin), pAvg: ints.pAvg,
+    freqHz, dutyCyclePct, phaseDeg,
+  };
 }
 
 export function estimateFreqFromSamples(samples: ScopeSample[]): number | null {
-  if (samples.length < 6) return null;
-  let vMin = samples[0].v;
-  let vMax = samples[0].v;
-  let vAbs = Math.abs(samples[0].v);
-  let iMin = samples[0].i;
-  let iMax = samples[0].i;
-  let iAbs = Math.abs(samples[0].i);
+  return computeFreqFromAnalysis(analyzeCrossings(samples));
+}
 
+function analyzeCrossings(samples: ScopeSample[]): CrossingAnalysis {
+  if (samples.length < 6) {
+    return { crossings: [], mid: 0, useV: true, vPp: 0, vAbs: 0, iPp: 0, iAbs: 0 };
+  }
+  let vMin = samples[0].v, vMax = samples[0].v, vAbs = Math.abs(samples[0].v);
+  let iMin = samples[0].i, iMax = samples[0].i, iAbs = Math.abs(samples[0].i);
   for (let k = 1; k < samples.length; k++) {
     const s = samples[k];
     if (s.v < vMin) vMin = s.v;
@@ -79,26 +108,18 @@ export function estimateFreqFromSamples(samples: ScopeSample[]): number | null {
     if (s.i > iMax) iMax = s.i;
     if (Math.abs(s.i) > iAbs) iAbs = Math.abs(s.i);
   }
-
-  const vPp = vMax - vMin;
-  const iPp = iMax - iMin;
+  const vPp = vMax - vMin, iPp = iMax - iMin;
   const useV = vPp >= 1e-4 && (vAbs <= 1e-3 || vPp >= vAbs * 1e-3);
   const useI = !useV && iPp >= 1e-6 && (iAbs <= 1e-5 || iPp >= iAbs * 1e-3);
-  if (!useV && !useI) return null;
+  if (!useV && !useI) return { crossings: [], mid: 0, useV: true, vPp, vAbs, iPp, iAbs };
 
-  const minY = useV ? vMin : iMin;
-  const maxY = useV ? vMax : iMax;
-  const pp = useV ? vPp : iPp;
-  const mid = 0.5 * (minY + maxY);
-  const hyst = 0.08 * pp;
-
+  const minY = useV ? vMin : iMin, maxY = useV ? vMax : iMax, pp = useV ? vPp : iPp;
+  const mid = 0.5 * (minY + maxY), hyst = 0.08 * pp;
   const pick = (s: ScopeSample) => (useV ? s.v : s.i);
   let armed = pick(samples[0]) < mid - hyst;
   const crossings: number[] = [];
-
   for (let k = 1; k < samples.length; k++) {
-    const y0 = pick(samples[k - 1]);
-    const y1 = pick(samples[k]);
+    const y0 = pick(samples[k - 1]), y1 = pick(samples[k]);
     if (y1 < mid - hyst) armed = true;
     if (armed && y0 < mid && y1 >= mid) {
       const denom = y1 - y0;
@@ -107,31 +128,111 @@ export function estimateFreqFromSamples(samples: ScopeSample[]): number | null {
       armed = false;
     }
   }
+  return { crossings, mid, useV, vPp, vAbs, iPp, iAbs };
+}
 
-  if (crossings.length < 2) return null;
-  const span = crossings[crossings.length - 1] - crossings[0];
+function computeFreqFromAnalysis(a: CrossingAnalysis): number | null {
+  if (a.crossings.length < 2) return null;
+  const span = a.crossings[a.crossings.length - 1] - a.crossings[0];
   if (span <= 1e-6) return null;
-  const freq = (crossings.length - 1) / span;
+  const freq = (a.crossings.length - 1) / span;
   return freq > 0.05 && freq < 1e6 ? freq : null;
 }
 
-export function formatScopeVolt(v: number): string {
-  const n = Math.abs(v) < 1e-9 ? 0 : v;
-  const abs = Math.abs(n);
-  if (abs > 0 && abs < 0.1) return `${(n * 1000).toFixed(1)}mV`;
-  return `${n.toFixed(2)}V`;
+function buildClippedWindow(samples: ScopeSample[], tStart: number, tEnd: number): ScopeSample[] {
+  const pts: ScopeSample[] = [];
+  const interp = (a: ScopeSample, b: ScopeSample, t: number): ScopeSample => {
+    const dt = b.t - a.t;
+    const f = dt > 1e-12 ? Math.max(0, Math.min(1, (t - a.t) / dt)) : 0;
+    return { t, v: a.v + f * (b.v - a.v), i: a.i + f * (b.i - a.i) };
+  };
+  for (let k = 1; k < samples.length; k++) {
+    const a = samples[k - 1], b = samples[k];
+    if (b.t < tStart || a.t > tEnd) continue;
+    if (pts.length === 0) pts.push(a.t < tStart ? interp(a, b, tStart) : a);
+    if (b.t >= tEnd) { pts.push(b.t > tEnd ? interp(a, b, tEnd) : b); break; }
+    pts.push(b);
+  }
+  return pts;
 }
 
-export function formatScopeAmp(a: number): string {
-  const n = Math.abs(a) < 1e-12 ? 0 : a;
-  const abs = Math.abs(n);
-  if (abs > 0 && abs < 1e-3) return `${(n * 1e6).toFixed(1)}µA`;
-  if (abs > 0 && abs < 1) return `${(n * 1000).toFixed(2)}mA`;
-  return `${n.toFixed(3)}A`;
+function integrateWindow(samples: ScopeSample[], tStart: number, tEnd: number) {
+  const pts = buildClippedWindow(samples, tStart, tEnd);
+  if (pts.length < 2) {
+    const last = samples[samples.length - 1];
+    return { vRms: Math.abs(last.v), vAvg: cleanZero(last.v), iRms: Math.abs(last.i), iAvg: cleanZero(last.i), pAvg: cleanZero(last.v * last.i) };
+  }
+  let sV = 0, sV2 = 0, sI = 0, sI2 = 0, sP = 0, totalDt = 0;
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1], b = pts[k], dt = Math.max(0, b.t - a.t);
+    if (dt <= 0) continue;
+    sV += 0.5 * (a.v + b.v) * dt;
+    sV2 += 0.5 * (a.v * a.v + b.v * b.v) * dt;
+    sI += 0.5 * (a.i + b.i) * dt;
+    sI2 += 0.5 * (a.i * a.i + b.i * b.i) * dt;
+    sP += 0.5 * (a.v * a.i + b.v * b.i) * dt;
+    totalDt += dt;
+  }
+  if (totalDt <= 0) {
+    const last = pts[pts.length - 1];
+    return { vRms: Math.abs(last.v), vAvg: cleanZero(last.v), iRms: Math.abs(last.i), iAvg: cleanZero(last.i), pAvg: cleanZero(last.v * last.i) };
+  }
+  return {
+    vRms: Math.sqrt(Math.max(0, sV2 / totalDt)), vAvg: cleanZero(sV / totalDt),
+    iRms: Math.sqrt(Math.max(0, sI2 / totalDt)), iAvg: cleanZero(sI / totalDt), pAvg: cleanZero(sP / totalDt),
+  };
 }
 
-export function formatScopeFreq(hz: number | null): string {
-  if (hz === null) return 'DC';
-  if (hz >= 1000) return `${(hz / 1000).toFixed(2)}kHz`;
-  return `${hz.toFixed(1)}Hz`;
+function computeDutyCyclePct(
+  samples: ScopeSample[],
+  crossings: number[],
+  mid: number,
+  pick: (s: ScopeSample) => number
+): number | null {
+  if (crossings.length < 2) return null;
+  const pts = buildClippedWindow(samples, crossings[0], crossings[crossings.length - 1]);
+  if (pts.length < 2) return null;
+  let highDt = 0, totalDt = 0;
+  for (let k = 1; k < pts.length; k++) {
+    const dt = Math.max(0, pts[k].t - pts[k - 1].t);
+    if (dt <= 0) continue;
+    const y0 = pick(pts[k - 1]) - mid, y1 = pick(pts[k]) - mid;
+    totalDt += dt;
+    if (y0 >= 0 && y1 >= 0) highDt += dt;
+    else if (y0 >= 0 && y1 < 0) highDt += dt * (y0 / (y0 - y1));
+    else if (y0 < 0 && y1 >= 0) highDt += dt * (y1 / (y1 - y0));
+  }
+  return totalDt > 0 ? Math.min(100, Math.max(0, (highDt / totalDt) * 100)) : null;
+}
+
+function computePhaseDeg(
+  samples: ScopeSample[],
+  crossings: number[],
+  a: CrossingAnalysis,
+  vMean: number,
+  iMean: number
+): number | null {
+  if (crossings.length < 2 || a.vPp < 1e-4 || a.iPp < 1e-6) return null;
+  if ((a.vAbs > 1e-3 && a.vPp < a.vAbs * 1e-3) || (a.iAbs > 1e-5 && a.iPp < a.iAbs * 1e-3)) return null;
+  const t0 = crossings[0], t1 = crossings[crossings.length - 1], span = t1 - t0;
+  if (span <= 1e-6) return null;
+  const omega = (2 * Math.PI * (crossings.length - 1)) / span;
+  const pts = buildClippedWindow(samples, t0, t1);
+  if (pts.length < 4) return null;
+  let vCos = 0, vSin = 0, iCos = 0, iSin = 0;
+  for (let k = 1; k < pts.length; k++) {
+    const p0 = pts[k - 1], p1 = pts[k], dt = Math.max(0, p1.t - p0.t);
+    if (dt <= 0) continue;
+    const c0 = Math.cos(omega * p0.t), s0 = Math.sin(omega * p0.t);
+    const c1 = Math.cos(omega * p1.t), s1 = Math.sin(omega * p1.t);
+    vCos += 0.5 * ((p0.v - vMean) * c0 + (p1.v - vMean) * c1) * dt;
+    vSin += 0.5 * ((p0.v - vMean) * s0 + (p1.v - vMean) * s1) * dt;
+    iCos += 0.5 * ((p0.i - iMean) * c0 + (p1.i - iMean) * c1) * dt;
+    iSin += 0.5 * ((p0.i - iMean) * s0 + (p1.i - iMean) * s1) * dt;
+  }
+  if (Math.hypot(vCos, vSin) < 1e-9 || Math.hypot(iCos, iSin) < 1e-11) return null;
+  let deg = ((Math.atan2(vCos, vSin) - Math.atan2(iCos, iSin)) * 180) / Math.PI;
+  while (deg > 180) deg -= 360;
+  while (deg <= -180) deg += 360;
+  return Math.abs(deg) < 0.05 ? 0 : deg;
 }

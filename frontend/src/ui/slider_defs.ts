@@ -258,7 +258,9 @@ export function getSliderFallback(key: string, compType?: string): number {
 }
 
 export function formatNum(v: number, maxDec: number): string {
-  return Number(v.toFixed(maxDec)).toString();
+  const n = Math.abs(v) < 1e-12 ? 0 : v;
+  const out = Number(n.toFixed(maxDec));
+  return (Object.is(out, -0) ? 0 : out).toString();
 }
 
 function numProp(raw: unknown, fallback: number): number {

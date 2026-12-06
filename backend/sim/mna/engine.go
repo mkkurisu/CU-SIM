@@ -48,9 +48,10 @@ type Engine struct {
 	aBuf        []float64
 	zBuf        []float64
 	xBuf        []float64
-	stats       *rollingStats
-	CacheHits   uint64
-	FactorCount uint64
+	stats                *rollingStats
+	sourceCurrentPassive bool
+	CacheHits            uint64
+	FactorCount          uint64
 }
 
 // NewEngine creates an initialized MNA simulation engine.
@@ -185,11 +186,13 @@ func (e *Engine) Step(
 		}
 		totalStepDt += wDt
 		for i, el := range elems {
+			dispI := e.displayCompCurrent(el)
+			dispP := e.displayCompPower(el)
 			cSumV[i] += el.voltInst * wDt
 			cSumV2[i] += el.voltInst * el.voltInst * wDt
-			cSumI[i] += el.curInst * wDt
-			cSumI2[i] += el.curInst * el.curInst * wDt
-			cSumP[i] += el.powerInst * wDt
+			cSumI[i] += dispI * wDt
+			cSumI2[i] += dispI * dispI * wDt
+			cSumP[i] += dispP * wDt
 		}
 		if len(p.Wires) > 0 {
 			e.flow.computeWireCurrents(elems, wireInstI)

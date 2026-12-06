@@ -3,6 +3,7 @@ import {
   CloseTab,
   ConfigureScenario,
   ExportCanvas,
+  ExportScopeCSV,
   LoadProject,
   OpenLoadedTab,
   OpenTab,
@@ -12,6 +13,7 @@ import {
   SetComponentInput,
   SetLowSystemOptimization,
   SetScopeWatch,
+  SetSourceCurrentPassive,
   SetSwitchPosition,
   SetTabDirty,
   SimGetSnapshot,
@@ -43,6 +45,12 @@ export const api = {
 
   setScopeWatch: (tabId: string, enabled: boolean, targetKeys: string[]): Promise<void> =>
     SetScopeWatch(tabId, enabled, targetKeys),
+
+  setSourceCurrentPassive: (passive: boolean): Promise<void> =>
+    SetSourceCurrentPassive(passive),
+
+  exportScopeCSV: (defaultName: string, content: string): Promise<string> =>
+    ExportScopeCSV(defaultName, content),
 
   setTabDirty: (tabId: string, dirty: boolean): Promise<void> =>
     SetTabDirty(tabId, dirty),

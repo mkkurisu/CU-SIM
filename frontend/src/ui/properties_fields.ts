@@ -19,10 +19,10 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
           <label>Metin İçeriği</label>
           <input class="props-input" id="prop-text" type="text" value="${txt}" placeholder="Örn: Güç Devresi" />
         </div>
-        <div class="props-row">
+        <div class="props-row" data-tooltip="Yazı boyutunu tekerlek veya sürgü ile ayarla">
           <label>Yazı Boyutu (10px – 48px)</label>
           <div class="props-inline">
-            <input id="prop-font-range" type="range" min="10" max="48" step="1" value="${size}" style="flex:1" />
+            <input id="prop-font-range" type="range" min="10" max="48" step="1" data-wheel-step="2" data-wheel-fine="1" value="${size}" style="flex:1" />
             <input class="props-input" id="prop-font-size" type="number" min="10" max="48" step="1" value="${size}" style="width:72px" />
           </div>
         </div>
@@ -89,17 +89,17 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
       const c2 = standard === 'DIN' ? 'G' : 'C';
       return `
         <div class="props-inline">
-          <div class="props-row" style="flex:1"><label>Anma Akımı In</label>
+          <div class="props-row" style="flex:1"><label data-tooltip="Sigorta anma akımı In (A)">Anma Akımı In</label>
             <select class="props-select" id="prop-rated">
               ${FUSE_CURRENTS.map((a) => `<option value="${a}" ${rated === a ? 'selected' : ''}>${a} A</option>`).join('')}
             </select></div>
-          <div class="props-row" style="flex:1"><label>Açma Eğrisi</label>
+          <div class="props-row" style="flex:1"><label data-tooltip="Aşırı akım / manyetik açma karakteristiği">Açma Eğrisi</label>
             <select class="props-select" id="prop-curve">
               <option value="${c1}" ${!isDel ? 'selected' : ''}>${c1} (Hızlı)</option>
               <option value="${c2}" ${isDel ? 'selected' : ''}>${c2} (Gecikmeli)</option>
             </select></div>
         </div>
-        <div class="props-row"><label>Kesme Kapasitesi (Icn)</label>
+        <div class="props-row"><label data-tooltip="Kısa devre kesme kapasitesi (kA)">Kesme Kapasitesi (Icn)</label>
           <select class="props-select" id="prop-icn">
             <option value="4.5" ${icn === 4.5 ? 'selected' : ''}>4.5 kA</option>
             <option value="6" ${icn === 6 ? 'selected' : ''}>6 kA</option>
@@ -110,9 +110,9 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
     case 'thermal_relay': {
       const tc = String(p.tripClass || '10A');
       return `
-        <div class="props-row"><label>Ayarlanan Nominal Akım In (A)</label>
+        <div class="props-row"><label data-tooltip="Termik röle ayar akımı In (A)">Ayarlanan Nominal Akım In (A)</label>
           <input class="props-input" id="prop-in" type="number" step="0.1" min="0.1" value="${numVal(p.nominalCurrent, 4.8)}" /></div>
-        <div class="props-row"><label>Açma Sınıfı (IEC 60947-4-1)</label>
+        <div class="props-row"><label data-tooltip="IEC 60947-4-1 termik açma sınıfı">Açma Sınıfı (IEC 60947-4-1)</label>
           <select class="props-select" id="prop-trip-class">
             <option value="10A" ${tc === '10A' ? 'selected' : ''}>Class 10A (~6s @ 7.2×In)</option>
             <option value="10" ${tc === '10' ? 'selected' : ''}>Class 10 (~8s @ 7.2×In)</option>
@@ -123,7 +123,7 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
     case 'resistor': {
       const { val, unit } = pickResistorUnit(numVal(p.ohms, 1000));
       return `
-        <div class="props-row"><label>Direnç Değeri</label>
+        <div class="props-row"><label data-tooltip="Direnç değeri (mΩ / Ω / kΩ / MΩ)">Direnç Değeri</label>
           <div class="props-inline">
             <input class="props-input" id="prop-res-val" type="number" step="any" min="0.001" value="${val}" />
             <select class="props-select" id="prop-res-unit" style="width: 90px">
@@ -144,7 +144,7 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
     case 'timer_coil':
     case 'timer_tof_coil':
       return `
-        <div class="props-row"><label>Gecikme Süresi (sn)</label>
+        <div class="props-row"><label data-tooltip="Zaman rölesi çekme/bırakma gecikme süresi (sn)">Gecikme Süresi (sn)</label>
           <input class="props-input" id="prop-delay" type="number" step="0.1" min="0.1" value="${numVal(p.delaySec, 3)}" /></div>
         <div class="props-row"><label>Bobin Çalışma Gerilimi (V AC)</label>
           <input class="props-input" id="prop-coil-v" type="number" step="1" min="1" value="${numVal(p.coilVoltage, 220)}" /></div>`;

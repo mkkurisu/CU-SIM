@@ -1,3 +1,29 @@
+import type {
+  ScopeCanvasTagHit,
+  ScopeDefaults,
+  ScopeFloatingRect,
+  ScopeInfoFlags,
+  ScopeLayoutRow,
+  ScopeSample,
+  ScopeScaleMode,
+  ScopeSegment,
+  ScopeTraceItem,
+  ScopeTriggerMode,
+} from './scope';
+
+export type {
+  ScopeCanvasTagHit,
+  ScopeDefaults,
+  ScopeFloatingRect,
+  ScopeInfoFlags,
+  ScopeLayoutRow,
+  ScopeSample,
+  ScopeScaleMode,
+  ScopeSegment,
+  ScopeTraceItem,
+  ScopeTriggerMode,
+};
+
 export type ModuleId =
   | 'electromechanical'
   | 'electronics'
@@ -29,6 +55,7 @@ export interface AppSettings {
   accent: string;
   showCurrentFlow: boolean;
   voltageColoring: boolean;
+  sourceCurrentDirection: 'generator' | 'passive';
   muted: boolean;
   lowSystemOptimization: boolean;
 }
@@ -42,25 +69,6 @@ export interface PinnedSliderEntry {
 export interface LoadedProject {
   project: Project;
   path: string;
-}
-
-export interface ScopeSample {
-  t: number;
-  v: number;
-  i: number;
-}
-
-export interface ScopeSegment {
-  id: string;
-  targetKind: 'component' | 'wire';
-  targetId: string;
-  label: string;
-  color: string;
-  msPerDiv: number;
-  frozen: boolean;
-  showV?: boolean;
-  showI?: boolean;
-  samples: ScopeSample[];
 }
 
 export interface Point {

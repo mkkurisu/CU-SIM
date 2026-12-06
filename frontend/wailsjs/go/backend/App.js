@@ -18,6 +18,10 @@ export function ExportCanvas(arg1, arg2, arg3, arg4) {
   return window['go']['backend']['App']['ExportCanvas'](arg1, arg2, arg3, arg4);
 }
 
+export function ExportScopeCSV(arg1, arg2) {
+  return window['go']['backend']['App']['ExportScopeCSV'](arg1, arg2);
+}
+
 export function LoadProject() {
   return window['go']['backend']['App']['LoadProject']();
 }
@@ -52,6 +56,10 @@ export function SetLowSystemOptimization(arg1) {
 
 export function SetScopeWatch(arg1, arg2, arg3) {
   return window['go']['backend']['App']['SetScopeWatch'](arg1, arg2, arg3);
+}
+
+export function SetSourceCurrentPassive(arg1) {
+  return window['go']['backend']['App']['SetSourceCurrentPassive'](arg1);
 }
 
 export function SetSwitchPosition(arg1, arg2, arg3) {

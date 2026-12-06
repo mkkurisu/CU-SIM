@@ -144,7 +144,7 @@ export class MenuBar {
       <div class="menubar-left">
         <span class="menubar-brand">${APP_NAME}</span>
         <div class="menu-wrap">
-          <button type="button" class="btn menu-trigger" id="menu-file-btn">${l.fileMenu} ▾</button>
+          <button type="button" class="btn menu-trigger" id="menu-file-btn" data-tooltip="Dosya aç, kaydet ve devre görselini dışa aktar">${l.fileMenu} ▾</button>
           <div class="menu-dropdown" id="menu-file-drop" hidden>
             <button type="button" class="menu-item" id="mi-open">📂 ${l.openFile}</button>
             <button type="button" class="menu-item" id="mi-save" ${dis}>💾 ${l.saveFile}</button>
@@ -158,7 +158,7 @@ export class MenuBar {
           </div>
         </div>
         <div class="menu-wrap">
-          <button type="button" class="btn menu-trigger" id="menu-sim-btn">${l.simMenu} ▾</button>
+          <button type="button" class="btn menu-trigger" id="menu-sim-btn" data-tooltip="Simülasyon hızı, akım noktaları ve ses ayarları">${l.simMenu} ▾</button>
           <div class="menu-dropdown" id="menu-sim-drop" hidden>
             <div class="menu-subhead">${this.moduleId === 'electronics' ? 'Elektronik Zaman Ölçeği' : l.simSpeed}</div>
             ${
@@ -186,8 +186,8 @@ export class MenuBar {
         ${
           this.hasCircuit
             ? `<div class="menubar-divider"></div>
-               <button type="button" class="btn ${this.activeTool === 'select' ? 'btn-active' : ''}" id="mb-tool-select" title="ESC">↖ ${l.selectTool}</button>
-               <button type="button" class="btn ${this.activeTool === 'wire' ? 'btn-active' : ''}" id="mb-tool-wire" title="W">╱ ${l.wireTool}</button>`
+               <button type="button" class="btn ${this.activeTool === 'select' ? 'btn-active' : ''}" id="mb-tool-select" data-tooltip="Seçim Aracı (ESC) — Eleman seç, taşı veya pin uzat">↖ ${l.selectTool}</button>
+               <button type="button" class="btn ${this.activeTool === 'wire' ? 'btn-active' : ''}" id="mb-tool-wire" data-tooltip="Kablo Çizim Aracı (W) — İki pin arası iletken çek">╱ ${l.wireTool}</button>`
             : ''
         }
       </div>
@@ -195,22 +195,22 @@ export class MenuBar {
       ${
         this.hasCircuit
           ? `<div class="menubar-history">
-              <button type="button" class="btn menubar-history-btn" id="mb-undo" title="Geri Al (Ctrl+Z)" ${this.canUndo ? '' : 'disabled'}>↶ ${l.undoBtn}</button>
-              <button type="button" class="btn menubar-history-btn" id="mb-redo" title="İleri Al (Ctrl+Y)" ${this.canRedo ? '' : 'disabled'}>↷ ${l.redoBtn}</button>
+              <button type="button" class="btn menubar-history-btn" id="mb-undo" data-tooltip="Geri Al (Ctrl+Z)" ${this.canUndo ? '' : 'disabled'}>↶ ${l.undoBtn}</button>
+              <button type="button" class="btn menubar-history-btn" id="mb-redo" data-tooltip="İleri Al (Ctrl+Y)" ${this.canRedo ? '' : 'disabled'}>↷ ${l.redoBtn}</button>
             </div>
             <div class="menubar-center">
-              <button type="button" class="btn btn-primary" id="mb-start">▶ ${l.startSim}</button>
-              <button type="button" class="btn" id="mb-pause">⏸ ${l.pauseSim}</button>
-              <button type="button" class="btn" id="mb-step">⏭ ${l.stepSim}</button>
-              <button type="button" class="btn" id="mb-reset">↺ ${l.resetSim}</button>
+              <button type="button" class="btn btn-primary" id="mb-start" data-tooltip="Simülasyonu Başlat / Sürdür">▶ ${l.startSim}</button>
+              <button type="button" class="btn" id="mb-pause" data-tooltip="Simülasyonu Duraklat">⏸ ${l.pauseSim}</button>
+              <button type="button" class="btn" id="mb-step" data-tooltip="Tek Adım İlerle">⏭ ${l.stepSim}</button>
+              <button type="button" class="btn" id="mb-reset" data-tooltip="Simülasyonu Sıfırla (t = 0)">↺ ${l.resetSim}</button>
             </div>
             <div class="menubar-spacer-right"></div>`
           : '<div></div>'
       }
 
       <div class="menubar-right">
-        ${this.hasCircuit ? `<span class="sim-telemetry" id="sim-telemetry">${l.statusIdle} | T:0 | 0.00s</span>` : ''}
-        <button type="button" class="btn" id="mb-settings" title="${l.settingsBtn}">⚙ ${l.settingsBtn}</button>
+        ${this.hasCircuit ? `<span class="sim-telemetry" id="sim-telemetry" data-tooltip="Simülasyon durumu, adım sayısı ve sanal süre">${l.statusIdle} | T:0 | 0.00s</span>` : ''}
+        <button type="button" class="btn" id="mb-settings" data-tooltip="${l.settingsBtn} — Görünüm, simülasyon ve kısayollar">⚙ ${l.settingsBtn}</button>
       </div>
     `;
 

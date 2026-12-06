@@ -86,23 +86,26 @@ export function formatInd(h: number): string {
 }
 
 export function formatAmpShort(a: number): string {
-  const abs = Math.abs(a);
-  if (abs > 0 && abs < 1e-3) return `${(a * 1e6).toFixed(1)} µA`;
-  if (abs > 0 && abs < 1) return `${(a * 1e3).toFixed(2)} mA`;
-  return `${a.toFixed(3)} A`;
+  const n = Math.abs(a) < 1e-12 ? 0 : a;
+  const abs = Math.abs(n);
+  if (abs > 0 && abs < 1e-3) return `${cleanFixed(n * 1e6, 1)} µA`;
+  if (abs > 0 && abs < 1) return `${cleanFixed(n * 1e3, 2)} mA`;
+  return `${cleanFixed(n, 3)} A`;
 }
 
 export function formatVoltShort(v: number): string {
-  const abs = Math.abs(v);
-  if (abs > 0 && abs < 1) return `${(v * 1e3).toFixed(1)} mV`;
-  return `${v.toFixed(2)} V`;
+  const n = Math.abs(v) < 1e-12 ? 0 : v;
+  const abs = Math.abs(n);
+  if (abs > 0 && abs < 1) return `${cleanFixed(n * 1e3, 1)} mV`;
+  return `${cleanFixed(n, 2)} V`;
 }
 
 export function formatPowerShort(w: number): string {
-  const abs = Math.abs(w);
-  if (abs > 0 && abs < 1e-3) return `${(w * 1e6).toFixed(1)} µW`;
-  if (abs > 0 && abs < 1) return `${(w * 1e3).toFixed(2)} mW`;
-  return `${w.toFixed(2)} W`;
+  const n = Math.abs(w) < 1e-12 ? 0 : w;
+  const abs = Math.abs(n);
+  if (abs > 0 && abs < 1e-3) return `${cleanFixed(n * 1e6, 1)} µW`;
+  if (abs > 0 && abs < 1) return `${cleanFixed(n * 1e3, 2)} mW`;
+  return `${cleanFixed(n, 2)} W`;
 }
 
 export function formatOhmsShort(ohms: number): string {
@@ -117,6 +120,14 @@ function numProp(comp: Component, key: string, fallback: number): number {
   return typeof raw === 'number' && Number.isFinite(raw) ? raw : fallback;
 }
 
+function cleanFixed(v: number, dec: number): string {
+  const n = Math.abs(v) < 1e-12 ? 0 : v;
+  const s = n.toFixed(dec);
+  return /^-[0.]+$/.test(s) ? s.slice(1) : s;
+}
+
 function formatVal(v: number): string {
-  return Number(v.toFixed(2)).toString();
+  const n = Math.abs(v) < 1e-12 ? 0 : v;
+  const out = Number(n.toFixed(2));
+  return (Object.is(out, -0) ? 0 : out).toString();
 }
