@@ -88,6 +88,7 @@ export function formatInd(h: number): string {
 export function formatAmpShort(a: number): string {
   const n = Math.abs(a) < 1e-12 ? 0 : a;
   const abs = Math.abs(n);
+  if (abs >= 1e3) return `${cleanFixed(n / 1e3, 2)} kA`;
   if (abs > 0 && abs < 1e-3) return `${cleanFixed(n * 1e6, 1)} µA`;
   if (abs > 0 && abs < 1) return `${cleanFixed(n * 1e3, 2)} mA`;
   return `${cleanFixed(n, 3)} A`;
@@ -96,6 +97,8 @@ export function formatAmpShort(a: number): string {
 export function formatVoltShort(v: number): string {
   const n = Math.abs(v) < 1e-12 ? 0 : v;
   const abs = Math.abs(n);
+  if (abs >= 1e6) return `${cleanFixed(n / 1e6, 2)} MV`;
+  if (abs >= 1e3) return `${cleanFixed(n / 1e3, 2)} kV`;
   if (abs > 0 && abs < 1) return `${cleanFixed(n * 1e3, 1)} mV`;
   return `${cleanFixed(n, 2)} V`;
 }
@@ -103,6 +106,8 @@ export function formatVoltShort(v: number): string {
 export function formatPowerShort(w: number): string {
   const n = Math.abs(w) < 1e-12 ? 0 : w;
   const abs = Math.abs(n);
+  if (abs >= 1e6) return `${cleanFixed(n / 1e6, 2)} MW`;
+  if (abs >= 1e3) return `${cleanFixed(n / 1e3, 2)} kW`;
   if (abs > 0 && abs < 1e-3) return `${cleanFixed(n * 1e6, 1)} µW`;
   if (abs > 0 && abs < 1) return `${cleanFixed(n * 1e3, 2)} mW`;
   return `${cleanFixed(n, 2)} W`;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ScopeSample } from '../src/types/scope.ts';
+import type { ScopeBucket, ScopeSample } from '../src/types/scope.ts';
+import { MAX_BUCKETS, pushSampleToBuckets } from '../src/ui/oscilloscope_buckets.ts';
 import {
   formatScopeAmp,
   formatScopeDuty,
@@ -96,4 +97,30 @@ test('Phase angle measurement for resistive, inductive (+), and capacitive (-) l
   assert.equal(mDc.freqHz, null);
   assert.equal(mDc.dutyCyclePct, null);
   assert.equal(mDc.phaseDeg, null);
+});
+
+test('large kV/MV, kW/MW, kA unit scaling and 30s min/max bucket buffer', () => {
+  assert.equal(formatScopeVolt(6666666.67), '6.67MV');
+  assert.equal(formatScopeVolt(1250), '1.25kV');
+  assert.equal(formatScopeVolt(-1250), '-1.25kV');
+  assert.equal(formatScopePower(2500), '2.50kW');
+  assert.equal(formatScopePower(1500000), '1.50MW');
+  assert.equal(formatScopeAmp(1500), '1.50kA');
+
+  const buckets: ScopeBucket[] = [];
+  // Feed 31 seconds of 1ms samples (2 samples per 1ms bucket: -5V and +15V -> avg +5V)
+  for (let ms = 0; ms < 31000; ms++) {
+    const t0 = ms * 0.001 + 0.0001;
+    const t1 = ms * 0.001 + 0.0006;
+    pushSampleToBuckets(buckets, { t: t0, v: -5, i: -0.01 });
+    pushSampleToBuckets(buckets, { t: t1, v: 15, i: 0.03 });
+  }
+  assert.ok(buckets.length >= 29500 && buckets.length <= MAX_BUCKETS + 500, `got ${buckets.length} buckets`);
+  const last = buckets[buckets.length - 1];
+  assert.equal(last.vMin, -5);
+  assert.equal(last.vMax, 15);
+  assert.ok(Math.abs(last.vAvg - 5) < 1e-9);
+  assert.equal(last.iMin, -0.01);
+  assert.equal(last.iMax, 0.03);
+  assert.equal(last.count, 2);
 });

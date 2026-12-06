@@ -12,7 +12,7 @@ const (
 	diodeOnG       = 2.0
 	ledOnG         = 0.2
 	diodeOffG      = 1e-13
-	currentSourceG = 1e-9
+	currentSourceG = 1e-12
 )
 
 type elemMemory struct {
@@ -46,9 +46,10 @@ type Elem struct {
 	defaultClosed bool
 	prevV         float64
 	prevI         float64
-	conducting    bool
-	isolated      bool
-	openPin       bool
+	conducting           bool
+	openCircuit          bool
+	clampState           int8
+	isolated, openPin    bool
 	curInst       float64
 	voltInst      float64
 	powerInst     float64
@@ -203,7 +204,7 @@ func stampMatrix(a []float64, dim, numNodes int, elems []Elem, inputs map[string
 			stampConductance(a, dim, el.n0, el.n1, 1.0/rAW)
 			stampConductance(a, dim, el.n1, el.n2, 1.0/rWB)
 		case "dc_current_source":
-			stampConductance(a, dim, el.n0, el.n1, currentSourceG)
+			stampCurrentSourceMatrix(a, dim, el)
 		case "capacitor":
 			stampConductance(a, dim, el.n0, el.n1, el.cap/subDt)
 		case "inductor":
@@ -263,7 +264,7 @@ func stampRHS(z []float64, dim, numNodes int, elems []Elem, t, subDt float64) {
 		case "dc_source":
 			z[numNodes+el.vBranchIdx] = el.voltage
 		case "dc_current_source":
-			addCurrentSource(z, el.n0, el.n1, el.current)
+			stampCurrentSourceRHS(z, el)
 		case "ac_source":
 			z[numNodes+el.vBranchIdx] = el.vrms * math.Sqrt2 * math.Sin(2.0*math.Pi*el.freq*t+el.phaseRad)
 		case "pwm_source":

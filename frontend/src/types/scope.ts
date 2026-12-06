@@ -7,6 +7,20 @@ export interface ScopeSample {
   i: number;
 }
 
+export interface ScopeBucket {
+  t: number;
+  vMin: number;
+  vMax: number;
+  vAvg: number;
+  iMin: number;
+  iMax: number;
+  iAvg: number;
+  pMin: number;
+  pMax: number;
+  pAvg: number;
+  count: number;
+}
+
 export interface ScopeInfoFlags {
   vRms: boolean;
   vPp: boolean;
@@ -33,6 +47,7 @@ export interface ScopeTraceItem {
   showI: boolean;
   showP: boolean;
   samples: ScopeSample[];
+  buckets?: ScopeBucket[];
 }
 
 export interface ScopeFloatingRect {

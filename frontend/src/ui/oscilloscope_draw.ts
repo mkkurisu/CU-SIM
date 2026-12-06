@@ -1,5 +1,6 @@
 import {
   DEFAULT_SCOPE_INFO,
+  type ScopeBucket,
   type ScopeCanvasTagHit,
   type ScopeSample,
   type ScopeSegment,
@@ -7,8 +8,13 @@ import {
 } from '../types/scope';
 import { drawScopeCrosshair, type CrosshairTraceData } from './oscilloscope_cursor';
 import { formatScopeAmp, formatScopePower, formatScopeVolt } from './oscilloscope_format';
-import { computeScopeMetrics, type ScopeMetrics } from './oscilloscope_metrics';
-import { getSegmentTraceColors, getVisibleSlice, sliceByTimeWindow } from './oscilloscope_signal';
+import { type ScopeMetrics } from './oscilloscope_metrics';
+import {
+  getSegmentTraceColors,
+  getVisibleWindowBounds,
+  lowerBoundT,
+  upperBoundT,
+} from './oscilloscope_signal';
 
 export {
   assignCombinedTraceColors,
@@ -18,16 +24,22 @@ export {
   sampleComponentForScope,
 } from './oscilloscope_signal';
 
+interface TraceRange {
+  useBuckets: boolean;
+  s0: number;
+  s1: number;
+}
+
 export function drawScopeSegmentWaveform(
   canvas: HTMLCanvasElement,
   seg: ScopeSegment,
   panelTriggerMode: ScopeTriggerMode = 'free',
   hoverRatio: number | null = null,
-  cachedMetrics?: ScopeMetrics
+  metrics?: ScopeMetrics
 ): ScopeCanvasTagHit[] {
   const rect = canvas.getBoundingClientRect();
   const w = Math.max(120, Math.floor(rect.width));
-  const h = Math.max(54, Math.floor(rect.height));
+  const h = Math.max(44, Math.floor(rect.height));
   const dpr = window.devicePixelRatio || 1;
   if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
     canvas.width = Math.floor(w * dpr);
@@ -42,37 +54,48 @@ export function drawScopeSegmentWaveform(
   drawGraticule(ctx, w, h);
 
   const traces = seg.traces?.length ? seg.traces : [];
-  const primarySamples = traces[0]?.samples ?? seg.samples;
   const effTrigger = seg.triggerMode ?? panelTriggerMode;
   const winSec = Math.max(0.0002, (seg.msPerDiv / 1000) * 10);
-  const { slice: pSlice, tStart, tEnd, triggered } = getVisibleSlice(primarySamples, winSec, effTrigger);
-  if (pSlice.length < 2 && traces.every((t) => t.samples.length < 2)) return [];
+  const { tStart, tEnd, triggered } = getVisibleWindowBounds(traces[0], winSec, effTrigger);
+  if (traces.every((t) => t.samples.length < 2 && (t.buckets?.length ?? 0) < 2)) return [];
 
   if (triggered) {
     ctx.save();
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.moveTo(1.5, 0);
-    ctx.lineTo(1.5, h);
+    ctx.moveTo(1.5, 0); ctx.lineTo(1.5, h);
     ctx.stroke();
     ctx.restore();
   }
 
-  const slices = traces.map((tr, idx) => (idx === 0 ? pSlice : sliceByTimeWindow(tr.samples, tStart, tEnd)));
   let visMaxV = 0.05, visMaxI = 1e-4, visMaxP = 1e-4;
   let anyV = false, anyI = false, anyP = false;
-
-  traces.forEach((tr, idx) => {
+  const ranges: TraceRange[] = traces.map((tr) => {
     if (tr.showV) anyV = true;
     if (tr.showI) anyI = true;
     if (tr.showP) anyP = true;
-    for (const s of slices[idx]) {
+    const b = tr.buckets ?? [];
+    const useBuckets = b.length >= 2 && (tr.samples.length < 2 || tStart < tr.samples[0].t - 1e-6);
+    if (useBuckets) {
+      const s0 = lowerBoundT(b, tStart), s1 = upperBoundT(b, tEnd);
+      for (let k = s0; k <= s1; k++) {
+        const bk = b[k];
+        visMaxV = Math.max(visMaxV, Math.abs(bk.vMin), Math.abs(bk.vMax));
+        visMaxI = Math.max(visMaxI, Math.abs(bk.iMin), Math.abs(bk.iMax));
+        visMaxP = Math.max(visMaxP, Math.abs(bk.pMin), Math.abs(bk.pMax));
+      }
+      return { useBuckets: true, s0, s1 };
+    }
+    const s0 = lowerBoundT(tr.samples, tStart), s1 = upperBoundT(tr.samples, tEnd);
+    for (let k = s0; k <= s1; k++) {
+      const s = tr.samples[k];
       if (Math.abs(s.v) > visMaxV) visMaxV = Math.abs(s.v);
       if (Math.abs(s.i) > visMaxI) visMaxI = Math.abs(s.i);
-      const pAbs = Math.abs(s.v * s.i);
-      if (pAbs > visMaxP) visMaxP = pAbs;
+      const pa = Math.abs(s.v * s.i);
+      if (pa > visMaxP) visMaxP = pa;
     }
+    return { useBuckets: false, s0, s1 };
   });
 
   const scaleMode = seg.scaleMode ?? 'auto';
@@ -92,20 +115,24 @@ export function drawScopeSegmentWaveform(
 
   const chTraces: CrosshairTraceData[] = [];
   traces.forEach((tr, idx) => {
-    const sl = slices[idx];
-    if (sl.length < 2) return;
-    const stride = Math.max(1, Math.floor(sl.length / (w * 2)));
-    if (tr.showV) plotTrace(ctx, sl, stride, tStart, winSec, w, h, scaleV, tr.vColor, (s) => s.v, 2.0);
-    if (tr.showI) plotTrace(ctx, sl, stride, tStart, winSec, w, h, scaleI, tr.iColor, (s) => s.i, 1.6, [5, 3]);
-    if (tr.showP) plotTrace(ctx, sl, stride, tStart, winSec, w, h, scaleP, tr.pColor, (s) => s.v * s.i, 1.5, [2, 2]);
+    const rg = ranges[idx];
+    if (rg.s1 - rg.s0 < 1) return;
+    if (rg.useBuckets && tr.buckets) {
+      if (tr.showV) plotBucketsDecimated(ctx, tr.buckets, rg.s0, rg.s1, tStart, winSec, w, h, scaleV, tr.vColor, (b) => b.vMin, (b) => b.vMax, 2.0);
+      if (tr.showI) plotBucketsDecimated(ctx, tr.buckets, rg.s0, rg.s1, tStart, winSec, w, h, scaleI, tr.iColor, (b) => b.iMin, (b) => b.iMax, 1.6, [5, 3]);
+      if (tr.showP) plotBucketsDecimated(ctx, tr.buckets, rg.s0, rg.s1, tStart, winSec, w, h, scaleP, tr.pColor, (b) => b.pMin, (b) => b.pMax, 1.5, [2, 2]);
+    } else {
+      if (tr.showV) plotRawDecimated(ctx, tr.samples, rg.s0, rg.s1, tStart, winSec, w, h, scaleV, tr.vColor, (s) => s.v, 2.0);
+      if (tr.showI) plotRawDecimated(ctx, tr.samples, rg.s0, rg.s1, tStart, winSec, w, h, scaleI, tr.iColor, (s) => s.i, 1.6, [5, 3]);
+      if (tr.showP) plotRawDecimated(ctx, tr.samples, rg.s0, rg.s1, tStart, winSec, w, h, scaleP, tr.pColor, (s) => s.v * s.i, 1.5, [2, 2]);
+    }
     chTraces.push({
-      label: tr.label, slice: sl, scaleV, scaleI, scaleP,
-      showV: tr.showV, showI: tr.showI, showP: tr.showP,
+      label: tr.label, samples: tr.samples, buckets: tr.buckets,
+      scaleV, scaleI, scaleP, showV: tr.showV, showI: tr.showI, showP: tr.showP,
       vColor: tr.vColor, iColor: tr.iColor, pColor: tr.pColor,
     });
   });
 
-  const metrics = cachedMetrics ?? computeScopeMetrics(pSlice.length > 0 ? pSlice : primarySamples.slice(-64));
   const info = seg.info ?? DEFAULT_SCOPE_INFO;
   const tagHits: ScopeCanvasTagHit[] = [];
   const mainColors = traces[0] ?? getSegmentTraceColors(seg);
@@ -119,7 +146,7 @@ export function drawScopeSegmentWaveform(
       drawTag(ctx, tagHits, `V ±${formatScopeVolt(scaleV)}`, 6, topY, vCol, 'left', 'top', 'Gerilim dikey eksen ölçeği (±tepe değer)');
       topY += 13;
     }
-    if (info.vMaxMin) {
+    if (info.vMaxMin && metrics) {
       drawTag(ctx, tagHits, `Vmax ${formatScopeVolt(metrics.vMax)}`, 6, topY, vCol, 'left', 'top', 'Görünen penceredeki tepe maksimum gerilim (Vmax)');
       drawTag(ctx, tagHits, `Vmin ${formatScopeVolt(metrics.vMin)}`, 6, h - 6, vCol, 'left', 'bottom', 'Görünen penceredeki tepe minimum gerilim (Vmin)');
     }
@@ -130,7 +157,7 @@ export function drawScopeSegmentWaveform(
       drawTag(ctx, tagHits, `I ┄ ±${formatScopeAmp(scaleI)}`, w - 6, topY, iCol, 'right', 'top', 'Akım dikey eksen ölçeği (kesikli çizgi, ±tepe değer)');
       topY += 13;
     }
-    if (info.vMaxMin || info.iMaxMin) {
+    if ((info.vMaxMin || info.iMaxMin) && metrics) {
       drawTag(ctx, tagHits, `Imax ${formatScopeAmp(metrics.iMax)}`, w - 6, topY, iCol, 'right', 'top', 'Görünen penceredeki tepe maksimum akım (Imax)');
       drawTag(ctx, tagHits, `Imin ${formatScopeAmp(metrics.iMin)}`, w - 6, h - 6, iCol, 'right', 'bottom', 'Görünen penceredeki tepe minimum akım (Imin)');
     }
@@ -152,49 +179,88 @@ function drawGraticule(ctx: CanvasRenderingContext2D, w: number, h: number): voi
   for (let j = 1; j < 4; j++) { const y = (h / 4) * j; ctx.moveTo(0, y); ctx.lineTo(w, y); }
   ctx.stroke();
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-  ctx.beginPath();
-  ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
-  ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
 }
 
-function plotTrace(
-  ctx: CanvasRenderingContext2D, slice: ScopeSample[], stride: number,
+function plotRawDecimated(
+  ctx: CanvasRenderingContext2D, samples: ScopeSample[], s0: number, s1: number,
   tStart: number, winSec: number, w: number, h: number, maxAbs: number,
   color: string, pick: (s: ScopeSample) => number, lineWidth: number, dash?: number[]
 ): void {
   const halfH = h / 2 - 5;
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = lineWidth;
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = lineWidth;
   if (dash) ctx.setLineDash(dash);
   ctx.beginPath();
-  let started = false;
-  for (let idx = 0; idx < slice.length; idx += stride) {
-    const s = slice[idx];
-    const x = Math.max(0, Math.min(w, ((s.t - tStart) / winSec) * w));
-    const y = h / 2 - (pick(s) / maxAbs) * halfH;
-    if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+  if (s1 - s0 + 1 <= w * 1.5) {
+    for (let k = s0; k <= s1; k++) {
+      const s = samples[k];
+      const x = Math.max(0, Math.min(w, ((s.t - tStart) / winSec) * w));
+      const y = h / 2 - (pick(s) / maxAbs) * halfH;
+      if (k === s0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+  } else {
+    let curCol = -1, cFirst = 0, cMin = 0, cMax = 0, started = false;
+    const flush = () => {
+      if (curCol < 0) return;
+      const x = curCol + 0.5;
+      const aFirst = Math.abs(cFirst - cMin) <= Math.abs(cFirst - cMax) ? cMin : cMax;
+      const bSecond = aFirst === cMin ? cMax : cMin;
+      const y1 = h / 2 - (aFirst / maxAbs) * halfH;
+      if (!started) { ctx.moveTo(x, y1); started = true; } else ctx.lineTo(x, y1);
+      if (Math.abs(bSecond - aFirst) > 1e-12) ctx.lineTo(x, h / 2 - (bSecond / maxAbs) * halfH);
+    };
+    for (let k = s0; k <= s1; k++) {
+      const s = samples[k], val = pick(s);
+      const col = Math.max(0, Math.min(w - 1, Math.floor(((s.t - tStart) / winSec) * w)));
+      if (col !== curCol) { flush(); curCol = col; cFirst = val; cMin = val; cMax = val; }
+      else { if (val < cMin) cMin = val; if (val > cMax) cMax = val; }
+    }
+    flush();
   }
-  const last = slice[slice.length - 1];
-  ctx.lineTo(Math.max(0, Math.min(w, ((last.t - tStart) / winSec) * w)), h / 2 - (pick(last) / maxAbs) * halfH);
-  ctx.stroke();
-  ctx.restore();
+  ctx.stroke(); ctx.restore();
+}
+
+function plotBucketsDecimated(
+  ctx: CanvasRenderingContext2D, buckets: ScopeBucket[], s0: number, s1: number,
+  tStart: number, winSec: number, w: number, h: number, maxAbs: number,
+  color: string, pickMin: (b: ScopeBucket) => number, pickMax: (b: ScopeBucket) => number,
+  lineWidth: number, dash?: number[]
+): void {
+  const halfH = h / 2 - 5;
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = lineWidth;
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath();
+  let curCol = -1, cMin = 0, cMax = 0, prevVal = 0, started = false;
+  const flush = () => {
+    if (curCol < 0) return;
+    const x = curCol + 0.5;
+    const aFirst = Math.abs(prevVal - cMin) <= Math.abs(prevVal - cMax) ? cMin : cMax;
+    const bSecond = aFirst === cMin ? cMax : cMin;
+    const y1 = h / 2 - (aFirst / maxAbs) * halfH;
+    if (!started) { ctx.moveTo(x, y1); started = true; } else ctx.lineTo(x, y1);
+    if (Math.abs(bSecond - aFirst) > 1e-12) ctx.lineTo(x, h / 2 - (bSecond / maxAbs) * halfH);
+    prevVal = bSecond;
+  };
+  for (let k = s0; k <= s1; k++) {
+    const bk = buckets[k], mn = pickMin(bk), mx = pickMax(bk);
+    const col = Math.max(0, Math.min(w - 1, Math.floor(((bk.t - tStart) / winSec) * w)));
+    if (col !== curCol) { flush(); curCol = col; cMin = mn; cMax = mx; }
+    else { if (mn < cMin) cMin = mn; if (mx > cMax) cMax = mx; }
+  }
+  flush();
+  ctx.stroke(); ctx.restore();
 }
 
 function drawTag(
   ctx: CanvasRenderingContext2D, hits: ScopeCanvasTagHit[], text: string,
   x: number, y: number, color: string, align: CanvasTextAlign, edge: 'top' | 'bottom', tooltip: string
 ): void {
-  ctx.save();
-  ctx.font = '600 10px Consolas, monospace';
+  ctx.save(); ctx.font = '600 10px Consolas, monospace';
   const tw = ctx.measureText(text).width;
   const rx = align === 'right' ? x - tw - 4 : align === 'center' ? x - tw / 2 - 4 : x - 3;
   const ry = y - 10;
-  ctx.fillStyle = 'rgba(7, 12, 23, 0.72)';
-  ctx.fillRect(rx, ry, tw + 7, 13);
-  ctx.textAlign = align;
-  ctx.fillStyle = color;
-  ctx.fillText(text, x, y);
+  ctx.fillStyle = 'rgba(7, 12, 23, 0.72)'; ctx.fillRect(rx, ry, tw + 7, 13);
+  ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(text, x, y);
   ctx.restore();
   hits.push({ x: rx, y: ry, w: tw + 7, h: 13, tooltip, edge });
 }

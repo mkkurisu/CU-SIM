@@ -69,7 +69,7 @@ func commitSubstep(x []float64, numNodes int, elems []Elem, inputs map[string]bo
 			el.pinCur = [3]float64{iAW, iWB - iAW, -iWB}
 			continue
 		case "dc_current_source":
-			el.curInst = -el.current + v*currentSourceG
+			evalCurrentSource(el, v)
 		case "capacitor":
 			el.curInst = (el.cap / subDt) * (v - el.prevV)
 			if updateCompanion {

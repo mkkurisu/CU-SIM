@@ -1,10 +1,11 @@
 import {
   DEFAULT_SCOPE_INFO,
+  type ScopeBucket,
   type ScopeCanvasTagHit,
   type ScopeSegment,
   type ScopeTriggerMode,
 } from '../types/scope';
-import { drawScopeSegmentWaveform, escHtml, getVisibleSlice } from './oscilloscope_draw';
+import { drawScopeSegmentWaveform, escHtml } from './oscilloscope_draw';
 import {
   formatScopeAmp,
   formatScopeDuty,
@@ -13,8 +14,9 @@ import {
   formatScopePower,
   formatScopeVolt,
 } from './oscilloscope_format';
-import { computeScopeMetrics } from './oscilloscope_metrics';
+import { cleanZero, computeScopeMetrics, type ScopeMetrics } from './oscilloscope_metrics';
 import { formatMsPerDiv, normalizeSegmentTraces } from './oscilloscope_model';
+import { getVisibleWindowBounds, lowerBoundT, upperBoundT } from './oscilloscope_signal';
 import { tooltipManager } from './tooltip';
 
 export {
@@ -32,6 +34,10 @@ export {
 } from './oscilloscope_model';
 
 const canvasHits = new WeakMap<HTMLCanvasElement, ScopeCanvasTagHit[]>();
+const metricsCache = new WeakMap<
+  ScopeSegment,
+  { atMs: number; msDiv: number; rawLen: number; buckLen: number; frozen: boolean; m: ScopeMetrics }
+>();
 
 const METRIC_CHIPS: Array<{ key: string; tip: string }> = [
   { key: 'vRms', tip: 'Etkin Gerilim (Vrms) — AC/DC RMS gerilim değeri' },
@@ -129,9 +135,7 @@ export function buildScopeSegmentCard(seg: ScopeSegment, cb: SegmentCardCallback
     cb.onSelect();
   });
   card.addEventListener('contextmenu', (e) => {
-    e.preventDefault(); e.stopPropagation();
-    cb.onSelect();
-    cb.onContextMenu(e.clientX, e.clientY);
+    e.preventDefault(); e.stopPropagation(); cb.onSelect(); cb.onContextMenu(e.clientX, e.clientY);
   });
   card.querySelector('.scope-seg-dock')?.addEventListener('click', (e) => { e.stopPropagation(); cb.onDock?.(); });
   card.querySelector('.scope-seg-close')?.addEventListener('click', (e) => { e.stopPropagation(); cb.onClose(); });
@@ -159,12 +163,8 @@ export function drawScopeSegmentCard(
   normalizeSegmentTraces(seg);
   const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
   if (!canvas) return;
+  const m = getCachedMetrics(seg, panelTriggerMode);
   const p = seg.traces[0];
-  const winSec = Math.max(0.0002, (seg.msPerDiv / 1000) * 10);
-  const effTrig = seg.triggerMode ?? panelTriggerMode;
-  const { slice } = getVisibleSlice(p.samples, winSec, effTrig);
-  const wide = getVisibleSlice(p.samples, Math.max(winSec, 0.25), 'free').slice;
-  const m = computeScopeMetrics(slice.length > 0 ? slice : p.samples.slice(-64), wide);
   const info = seg.info ?? DEFAULT_SCOPE_INFO;
   const anyP = seg.traces.some((t) => t.showP);
 
@@ -188,4 +188,66 @@ export function drawScopeSegmentCard(
   });
 
   canvasHits.set(canvas, drawScopeSegmentWaveform(canvas, seg, panelTriggerMode, hoverRatio, m));
+}
+
+function getCachedMetrics(seg: ScopeSegment, panelTriggerMode: ScopeTriggerMode): ScopeMetrics {
+  const p = seg.traces[0];
+  const buckLen = p.buckets?.length ?? 0;
+  const rawLen = p.samples.length;
+  const now = performance.now();
+  const cached = metricsCache.get(seg);
+  if (
+    cached &&
+    cached.msDiv === seg.msPerDiv &&
+    cached.rawLen === rawLen &&
+    cached.buckLen === buckLen &&
+    cached.frozen === seg.frozen &&
+    (seg.frozen || now - cached.atMs < 90)
+  ) {
+    return cached.m;
+  }
+
+  const winSec = Math.max(0.0002, (seg.msPerDiv / 1000) * 10);
+  const effTrig = seg.triggerMode ?? panelTriggerMode;
+  const { tStart, tEnd, useBuckets } = getVisibleWindowBounds(p, winSec, effTrig);
+  const rawTail = rawLen > 2400 ? p.samples.slice(-2400) : p.samples;
+
+  let m: ScopeMetrics;
+  if (useBuckets && p.buckets && p.buckets.length >= 2) {
+    const base = computeScopeMetrics(rawTail);
+    m = mergeBucketExtremes(base, p.buckets, lowerBoundT(p.buckets, tStart), upperBoundT(p.buckets, tEnd));
+  } else {
+    const i0 = lowerBoundT(p.samples, tStart);
+    const i1 = upperBoundT(p.samples, tEnd);
+    const span = i1 >= i0 ? p.samples.slice(Math.max(i0, i1 - 2499), i1 + 1) : rawTail;
+    m = computeScopeMetrics(span.length > 0 ? span : rawTail, rawTail);
+  }
+  metricsCache.set(seg, { atMs: now, msDiv: seg.msPerDiv, rawLen, buckLen, frozen: seg.frozen, m });
+  return m;
+}
+
+function mergeBucketExtremes(base: ScopeMetrics, buckets: ScopeBucket[], b0: number, b1: number): ScopeMetrics {
+  if (b1 < b0 || buckets.length === 0) return base;
+  let vMin = buckets[b0].vMin, vMax = buckets[b0].vMax;
+  let iMin = buckets[b0].iMin, iMax = buckets[b0].iMax;
+  let sV = 0, sI = 0, sP = 0, cnt = 0;
+  for (let k = b0; k <= b1; k++) {
+    const b = buckets[k];
+    if (b.vMin < vMin) vMin = b.vMin;
+    if (b.vMax > vMax) vMax = b.vMax;
+    if (b.iMin < iMin) iMin = b.iMin;
+    if (b.iMax > iMax) iMax = b.iMax;
+    sV += b.vAvg * b.count;
+    sI += b.iAvg * b.count;
+    sP += b.pAvg * b.count;
+    cnt += b.count;
+  }
+  return {
+    ...base,
+    vMin: cleanZero(vMin), vMax: cleanZero(vMax), vPp: cleanZero(vMax - vMin),
+    iMin: cleanZero(iMin), iMax: cleanZero(iMax),
+    vAvg: cnt > 0 ? cleanZero(sV / cnt) : base.vAvg,
+    iAvg: cnt > 0 ? cleanZero(sI / cnt) : base.iAvg,
+    pAvg: cnt > 0 ? cleanZero(sP / cnt) : base.pAvg,
+  };
 }

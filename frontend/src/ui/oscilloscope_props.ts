@@ -56,11 +56,11 @@ export function openScopePropertiesModal(
       <div class="props-inline" id="sp-manual-row" ${scaleMode === 'manual' ? '' : 'style="opacity:0.55"'}>
         <div class="props-row" style="flex:1">
           <label data-tooltip="Manuel dikey eksen tepe gerilimi (±V)">Manuel Tepe V (±V)</label>
-          <input class="props-input" id="sp-man-v" type="number" step="0.1" min="0.01" value="${seg.manualMaxV ?? 12}" ${scaleMode === 'manual' ? '' : 'disabled'} />
+          <input class="props-input" id="sp-man-v" type="number" step="any" min="0.01" value="${seg.manualMaxV ?? 12}" ${scaleMode === 'manual' ? '' : 'disabled'} />
         </div>
         <div class="props-row" style="flex:1">
           <label data-tooltip="Manuel dikey eksen tepe akımı (±mA)">Manuel Tepe I (±mA)</label>
-          <input class="props-input" id="sp-man-i" type="number" step="0.1" min="0.01" value="${+((seg.manualMaxI ?? 0.05) * 1000).toFixed(2)}" ${scaleMode === 'manual' ? '' : 'disabled'} />
+          <input class="props-input" id="sp-man-i" type="number" step="any" min="0.01" value="${+((seg.manualMaxI ?? 0.05) * 1000).toFixed(2)}" ${scaleMode === 'manual' ? '' : 'disabled'} />
         </div>
       </div>
       <div class="props-row scope-props-slider-row" data-tooltip="Fare tekerleği ile ms/div zaman ölçeğini ayarla">

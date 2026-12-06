@@ -9,9 +9,9 @@ export function renderElectronicsFields(comp: Component): string | null {
       return `
         <div class="props-inline">
           <div class="props-row" style="flex:1"><label data-tooltip="Kaynağın yüksüz açık devre çıkış gerilimi (V)">DC Gerilim (V)</label>
-            <input class="props-input" id="prop-dc-v" type="number" step="0.1" value="${numVal(p.voltage, 5)}" /></div>
+            <input class="props-input" id="prop-dc-v" type="number" step="any" value="${numVal(p.voltage, 5)}" /></div>
           <div class="props-row" style="flex:1"><label data-tooltip="rInt: Kaynağın iç seri direnci (Ω); 0 ise ideal kaynak">İç Direnç rInt (Ω)</label>
-            <input class="props-input" id="prop-dc-rint" type="number" step="0.1" min="0" value="${numVal(p.rInt, 0)}" /></div>
+            <input class="props-input" id="prop-dc-rint" type="number" step="any" min="0" value="${numVal(p.rInt, 0)}" /></div>
         </div>`;
     case 'dc_current_source': {
       const curA = numVal(p.current, 0.01);
@@ -32,15 +32,15 @@ export function renderElectronicsFields(comp: Component): string | null {
       return `
         <div class="props-inline">
           <div class="props-row" style="flex:1"><label data-tooltip="PWM sinyalinin yüksek (ON) seviye gerilimi">Vhigh (V)</label>
-            <input class="props-input" id="prop-pwm-vh" type="number" step="0.1" value="${numVal(p.vHigh, 5)}" /></div>
+            <input class="props-input" id="prop-pwm-vh" type="number" step="any" value="${numVal(p.vHigh, 5)}" /></div>
           <div class="props-row" style="flex:1"><label data-tooltip="PWM sinyalinin düşük (OFF) seviye gerilimi">Vlow (V)</label>
-            <input class="props-input" id="prop-pwm-vl" type="number" step="0.1" value="${numVal(p.vLow, 0)}" /></div>
+            <input class="props-input" id="prop-pwm-vl" type="number" step="any" value="${numVal(p.vLow, 0)}" /></div>
         </div>
         <div class="props-inline">
           <div class="props-row" style="flex:1"><label data-tooltip="PWM kare dalga tekrar frekansı (Hz)">Frekans (Hz)</label>
-            <input class="props-input" id="prop-pwm-freq" type="number" step="1" min="0.1" value="${numVal(p.frequency, 100)}" /></div>
+            <input class="props-input" id="prop-pwm-freq" type="number" step="any" min="0.1" value="${numVal(p.frequency, 100)}" /></div>
           <div class="props-row" style="flex:1"><label data-tooltip="dutyCycle: Periyodun yüksek (Vhigh) kalma yüzdesi (%0–%100)">Görev Döngüsü (%)</label>
-            <input class="props-input" id="prop-pwm-duty" type="number" step="1" min="0" max="100" value="${numVal(p.dutyCycle, 50)}" /></div>
+            <input class="props-input" id="prop-pwm-duty" type="number" step="any" min="0" max="100" value="${numVal(p.dutyCycle, 50)}" /></div>
         </div>`;
     case 'potentiometer': {
       const { val, unit } = pickScaledUnit(numVal(p.ohms, 10000), [
@@ -64,20 +64,20 @@ export function renderElectronicsFields(comp: Component): string | null {
         <div class="props-row" data-tooltip="wiperPos: W orta ucu konumu • Fare tekerleği ile ayarla"><label>Sürgü Konumu (%0 – %100)</label>
           <div class="props-inline">
             <input id="prop-pot-wiper-range" type="range" min="0" max="100" step="1" data-wheel-step="5" data-wheel-fine="1" value="${pct}" style="flex:1" />
-            <input class="props-input" id="prop-pot-wiper" type="number" min="0" max="100" step="1" value="${pct}" style="width:72px" />
+            <input class="props-input" id="prop-pot-wiper" type="number" min="0" max="100" step="any" value="${pct}" style="width:72px" />
           </div>
         </div>`;
     }
     case 'ac_source':
       return `
         <div class="props-row"><label data-tooltip="Sinüs kaynağının etkin (RMS) gerilimi (Vpk = Vrms · √2)">Gerilim Etkin Değeri (Vrms)</label>
-          <input class="props-input" id="prop-ac-vrms" type="number" step="0.1" min="0.1" value="${numVal(p.voltageRms, 12)}" />
+          <input class="props-input" id="prop-ac-vrms" type="number" step="any" min="0.1" value="${numVal(p.voltageRms, 12)}" />
         </div>
         <div class="props-inline">
           <div class="props-row" style="flex:1"><label data-tooltip="Sinüs dalgasının frekansı (Hz)">Frekans (Hz)</label>
-            <input class="props-input" id="prop-ac-freq" type="number" step="1" min="0.1" value="${numVal(p.frequency, 50)}" /></div>
+            <input class="props-input" id="prop-ac-freq" type="number" step="any" min="0.1" value="${numVal(p.frequency, 50)}" /></div>
           <div class="props-row" style="flex:1"><label data-tooltip="Başlangıç faz açısı (derece)">Faz Açısı (°)</label>
-            <input class="props-input" id="prop-ac-phase" type="number" step="1" value="${numVal(p.phaseAngle, 0)}" /></div>
+            <input class="props-input" id="prop-ac-phase" type="number" step="any" value="${numVal(p.phaseAngle, 0)}" /></div>
         </div>`;
     case 'capacitor': {
       const { val, unit } = pickScaledUnit(numVal(p.capacitance, 100e-6), [
@@ -120,7 +120,7 @@ export function renderElectronicsFields(comp: Component): string | null {
     case 'diode':
       return `
         <div class="props-row"><label data-tooltip="Diyotun ileri iletime geçme eşik gerilimi (Vf)">İleri Eşik Gerilimi Vf (V)</label>
-          <input class="props-input" id="prop-vf" type="number" step="0.05" min="0.1" value="${numVal(p.forwardVoltage, 0.7)}" />
+          <input class="props-input" id="prop-vf" type="number" step="any" min="0.1" value="${numVal(p.forwardVoltage, 0.7)}" />
         </div>`;
     case 'led': {
       const col = String(p.color || 'red');
@@ -131,10 +131,10 @@ export function renderElectronicsFields(comp: Component): string | null {
               ${LED_COLORS.map((c) => `<option value="${c}" ${col === c ? 'selected' : ''}>${c.toUpperCase()}</option>`).join('')}
             </select></div>
           <div class="props-row" style="flex:1"><label data-tooltip="LED ileri iletim eşik gerilimi (Vf)">İleri Gerilim Vf (V)</label>
-            <input class="props-input" id="prop-vf" type="number" step="0.1" min="0.5" value="${numVal(p.forwardVoltage, 2.0)}" /></div>
+            <input class="props-input" id="prop-vf" type="number" step="any" min="0.5" value="${numVal(p.forwardVoltage, 2.0)}" /></div>
         </div>
         <div class="props-row"><label data-tooltip="Tam parlaklık (%100) referans akımı (mA)">Nominal Akım (mA)</label>
-          <input class="props-input" id="prop-led-ma" type="number" step="1" min="1" value="${+(numVal(p.nominalCurrent, 0.02) * 1000).toFixed(1)}" />
+          <input class="props-input" id="prop-led-ma" type="number" step="any" min="1" value="${+(numVal(p.nominalCurrent, 0.02) * 1000).toFixed(1)}" />
         </div>`;
     }
     case 'switch_spst': {

@@ -10,6 +10,8 @@ export function formatFixedClean(v: number, decimals: number): string {
 export function formatScopeVolt(v: number): string {
   const n = cleanZero(v, 1e-9);
   const abs = Math.abs(n);
+  if (abs >= 1e6) return `${formatFixedClean(n / 1e6, 2)}MV`;
+  if (abs >= 1e3) return `${formatFixedClean(n / 1e3, 2)}kV`;
   if (abs > 0 && abs < 0.1) return `${formatFixedClean(n * 1000, 1)}mV`;
   return `${formatFixedClean(n, 2)}V`;
 }
@@ -17,6 +19,7 @@ export function formatScopeVolt(v: number): string {
 export function formatScopeAmp(a: number): string {
   const n = cleanZero(a, 1e-12);
   const abs = Math.abs(n);
+  if (abs >= 1e3) return `${formatFixedClean(n / 1e3, 2)}kA`;
   if (abs > 0 && abs < 1e-3) return `${formatFixedClean(n * 1e6, 1)}µA`;
   if (abs > 0 && abs < 1) return `${formatFixedClean(n * 1000, 2)}mA`;
   return `${formatFixedClean(n, 3)}A`;
@@ -25,6 +28,8 @@ export function formatScopeAmp(a: number): string {
 export function formatScopePower(w: number): string {
   const n = cleanZero(w, 1e-12);
   const abs = Math.abs(n);
+  if (abs >= 1e6) return `${formatFixedClean(n / 1e6, 2)}MW`;
+  if (abs >= 1e3) return `${formatFixedClean(n / 1e3, 2)}kW`;
   if (abs > 0 && abs < 1e-3) return `${formatFixedClean(n * 1e6, 1)}µW`;
   if (abs > 0 && abs < 1) return `${formatFixedClean(n * 1000, 2)}mW`;
   return `${formatFixedClean(n, 2)}W`;

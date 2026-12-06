@@ -47,22 +47,57 @@ export function sampleComponentForScope(comp: Component, snap: TickSnapshot): { 
   return { v: snap.componentStates?.[comp.id] ? 1 : 0, cur: 0 };
 }
 
-function lowerBoundTime(samples: ScopeSample[], targetT: number): number {
-  let lo = 0, hi = samples.length - 1;
+export function lowerBoundT<T extends { t: number }>(arr: T[], targetT: number): number {
+  if (arr.length === 0) return 0;
+  let lo = 0, hi = arr.length - 1;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (samples[mid].t < targetT) lo = mid + 1;
+    if (arr[mid].t < targetT) lo = mid + 1;
     else hi = mid;
   }
   return lo > 0 ? lo - 1 : 0;
 }
 
-export function sliceByTimeWindow(samples: ScopeSample[], tStart: number, tEnd: number): ScopeSample[] {
-  if (samples.length === 0) return [];
-  const startIdx = lowerBoundTime(samples, tStart);
-  const out: ScopeSample[] = [];
-  for (let k = startIdx; k < samples.length && samples[k].t <= tEnd + 1e-9; k++) out.push(samples[k]);
-  return out;
+export function upperBoundT<T extends { t: number }>(arr: T[], targetT: number): number {
+  if (arr.length === 0) return -1;
+  let lo = 0, hi = arr.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (arr[mid].t <= targetT + 1e-9) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo < arr.length - 1 ? lo + 1 : arr.length - 1;
+}
+
+export function getVisibleWindowBounds(
+  tr: ScopeTraceItem | undefined,
+  winSec: number,
+  triggerMode: ScopeTriggerMode = 'free'
+): { tStart: number; tEnd: number; triggered: boolean; useBuckets: boolean } {
+  if (!tr) return { tStart: 0, tEnd: winSec, triggered: false, useBuckets: false };
+  const samples = tr.samples;
+  const buckets = tr.buckets ?? [];
+  const latestT =
+    samples.length > 0
+      ? samples[samples.length - 1].t
+      : buckets.length > 0
+      ? buckets[buckets.length - 1].t
+      : 0;
+  if (samples.length === 0 && buckets.length === 0) {
+    return { tStart: 0, tEnd: winSec, triggered: false, useBuckets: false };
+  }
+
+  const rawSpan = samples.length >= 2 ? samples[samples.length - 1].t - samples[0].t : 0;
+  if (triggerMode === 'trigger' && samples.length >= 6 && winSec <= rawSpan + 1e-6) {
+    const tTrig = findLatestRisingTrigger(samples, latestT, winSec);
+    if (tTrig !== null) {
+      return { tStart: tTrig, tEnd: tTrig + winSec, triggered: true, useBuckets: false };
+    }
+  }
+
+  const tStart = latestT - winSec;
+  const useBuckets = buckets.length >= 2 && (samples.length < 2 || tStart < samples[0].t - 1e-6);
+  return { tStart, tEnd: latestT, triggered: false, useBuckets };
 }
 
 export function getVisibleSlice(
@@ -76,17 +111,18 @@ export function getVisibleSlice(
     const tTrig = findLatestRisingTrigger(samples, latestT, winSec);
     if (tTrig !== null) {
       const tEnd = tTrig + winSec;
-      const slice = sliceByTimeWindow(samples, tTrig, tEnd);
+      const i0 = lowerBoundT(samples, tTrig), i1 = upperBoundT(samples, tEnd);
+      const slice = samples.slice(i0, i1 + 1);
       if (slice.length >= 2) return { slice, tStart: tTrig, tEnd, triggered: true };
     }
   }
   const tStart = latestT - winSec;
-  return { slice: samples.slice(lowerBoundTime(samples, tStart)), tStart, tEnd: latestT, triggered: false };
+  return { slice: samples.slice(lowerBoundT(samples, tStart)), tStart, tEnd: latestT, triggered: false };
 }
 
 function findLatestRisingTrigger(samples: ScopeSample[], latestT: number, winSec: number): number | null {
   const searchStart = latestT - Math.max(winSec * 3.5, 0.08);
-  const idx0 = lowerBoundTime(samples, searchStart);
+  const idx0 = lowerBoundT(samples, searchStart);
   let vMin = samples[idx0].v, vMax = samples[idx0].v;
   let iMin = samples[idx0].i, iMax = samples[idx0].i;
   for (let k = idx0 + 1; k < samples.length; k++) {

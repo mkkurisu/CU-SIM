@@ -45,6 +45,12 @@ function applyThemeAndAccent(s: AppSettings): void {
 
 initGlobalTooltips();
 installGlobalSliderWheel();
+window.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false, capture: true });
+window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && (['+', '-', '=', '_', '0'].includes(e.key) || ['NumpadAdd', 'NumpadSubtract', 'Numpad0', 'Equal', 'Minus', 'Digit0'].includes(e.code))) {
+    e.preventDefault();
+  }
+}, { capture: true });
 applyThemeAndAccent(settings);
 audioEngine.setMuted(settings.muted);
 void api.setLowSystemOptimization(settings.lowSystemOptimization);

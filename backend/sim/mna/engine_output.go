@@ -279,6 +279,16 @@ func buildStateKey(topoKey string, elems []Elem, inputs map[string]bool) string 
 			} else {
 				b.WriteByte('d')
 			}
+		case "dc_current_source":
+			if el.openCircuit {
+				b.WriteByte('O')
+			} else if el.clampState > 0 {
+				b.WriteByte('+')
+			} else if el.clampState < 0 {
+				b.WriteByte('-')
+			} else {
+				b.WriteByte('C')
+			}
 		}
 	}
 	return b.String()

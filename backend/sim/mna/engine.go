@@ -117,6 +117,7 @@ func (e *Engine) Step(
 		e.flowSig = sig
 	}
 	elems, numBranches := buildElements(p, nl, e.elemMem)
+	updateCurrentSourceOpenState(elems, inputs)
 	e.elems = elems
 	e.numBranches = numBranches
 	for _, el := range elems {
@@ -257,7 +258,9 @@ func (e *Engine) solveSubstep(topoKey string, dim int, inputs map[string]bool, s
 		}
 		stampRHS(e.zBuf, dim, e.netlist.NumNodes, e.elems, e.simTime, subDt)
 		e.lu.Solve(e.zBuf, e.xBuf)
-		if !checkDiodeTransitions(e.xBuf, e.elems) {
+		dCh := checkDiodeTransitions(e.xBuf, e.elems)
+		cCh := checkCurrentSourceCompliance(e.xBuf, e.elems)
+		if !dCh && !cCh {
 			break
 		}
 	}

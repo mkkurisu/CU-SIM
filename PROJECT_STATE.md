@@ -1,6 +1,6 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.1r4 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Kapsamlı Tooltip, Slider Tekerlek, Sürükle-Bırak Osiloskop Yerleşimi, Birleştir/Undock & Gelişmiş Ölçümler TAMAMLANDI  
+**Güncel Durum:** FAZ 3.1r5 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Uzun Süreli Osiloskop Min/Max Çizimi (60 FPS), Renk Seçici Düzeltmesi, WebView2 Zoom Kilidi & Açık Devre Akım Kaynağı TAMAMLANDI  
 **Sonraki Aşama:** FAZ 3.2 — Yarı İletkenler, Güç Elektroniği, Trafo & 1~ Motor; ardından FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
 
 ---
@@ -54,11 +54,13 @@ Project_CU-SIM/
 │       ├── lead_geometry.go
 │       ├── meters.go
 │       ├── mna/
+│       │   ├── current_source.go
 │       │   ├── engine.go
 │       │   ├── engine_output.go
 │       │   ├── faz31r2_test.go
 │       │   ├── faz31r3_test.go
 │       │   ├── faz31r4_test.go
+│       │   ├── faz31r5_test.go
 │       │   ├── freq.go
 │       │   ├── freq_test.go
 │       │   ├── geometry.go
@@ -155,6 +157,7 @@ Project_CU-SIM/
         │   ├── menubar.ts
         │   ├── new_tab_modal.ts
         │   ├── oscilloscope.ts
+        │   ├── oscilloscope_buckets.ts
         │   ├── oscilloscope_cursor.ts
         │   ├── oscilloscope_drag.ts
         │   ├── oscilloscope_draw.ts
@@ -314,6 +317,10 @@ Project_CU-SIM/
   - **Temiz Başlık, Kenar Ölçümleri, Güç Kanalı (`P`) & Müfredat Ölçümleri (`oscilloscope_draw.ts`, `oscilloscope_metrics.ts`):** Taşmayan tek satır başlık, sol/sağ canvas içi yarı saydam `Vmax/Vmin` ve `Imax/Imin` etiketleri, anlık güç (`P`) kanalı + `Pavg`, tam periyot integralli `Vavg/Iavg`, `Duty Cycle %` ve `Faz Açısı (°)` eklendi.
   - **Sağ Tık Bağlam Menüsü, `Birleştir`, `CSV` & `Özellikler...` (`oscilloscope_menu.ts`, `oscilloscope_props.ts`):** Alt menülü `Birleştir (Combine)` + `Segmentleri Ayır`, `Dikey Ölçek (Auto / Max Scale / Manual)`, `Sıfırla`, Wails/tarayıcı `CSV Dışa Aktar...` ve `Varsayılan Olarak Kaydet` destekli `Özellikler...` modalı eklendi.
   - **Merkezi Özel Tooltip & Global Slider Tekerlek (`tooltip.ts`, `sliders.ts`):** Tarayıcı `title` baloncukları kaldırılarak koyu/açık temalı merkezi `TooltipManager` (`data-tooltip` + canvas kenar etiketi manual tooltip) ve tüm `<input type="range">` sürgülerinde `Shift + Tekerlek` hassas adımlı tekerlek kontrolü aktif edildi.
+- **FAZ 3.1r5 Düzeltmeleri (Uzun Geçmiş Min/Max Osiloskop, Renk Seçici, Zoom Kilidi & Açık Devre Akım Kaynağı):**
+  - **Çift Katmanlı Osiloskop Tamponu & 60 FPS Piksel Sütunu Seyreltme (`oscilloscope_buckets.ts`, `oscilloscope_draw.ts`, `oscilloscope_segment.ts`):** Son `8000` ham örneğe ek olarak `30 s` (`30.000` adet `1 ms` kova) `min/max/avg` özet tamponu ve piksel sütunu başına en fazla 2 (`min/max`) tepe çizen seyreltme ile `500 ms/div` ölçekte dahi kesintisiz ve 60 FPS çizim sağlandı; metrik hesapları 10 Hz önbelleğe alındı.
+  - **Açık Devre & Compliance `dc_current_source` + Büyük Birimler (`current_source.go`, `oscilloscope_format.ts`, `symbols_elec_label.ts`):** Açık uçlu akım kaynağında yapay sızıntı/megavolt patlaması giderildi (`V=0, I=0`), yüksek yüklerde `±100 V` uygunluk gerilimi (compliance) sınırlaması ve `kV/MV/kW/MW/kA` birim ölçeklemesi eklendi.
+  - **Kararlılık & Arayüz Düzeltmeleri (`settings_modal.ts`, `main.ts`, `main.go`, `scope_ux.css`, `properties_*.ts`):** Özel vurgu rengi seçicisine `Uygula` butonu eklenerek sürüklemede WebView2 çökmesi giderildi; `main.ts` + `windows.Options` ile WebView2 sayfa zoom'u kilitlendi (`Ctrl+Wheel` tuval/osiloskop zoom'u korunarak); yan yana segment başlıkları taşma/çakışma yapmayacak şekilde esnek sarıldı ve tüm sayısal `<input type="number">` alanlarına `step="any"` uygulandı.
 
 ---
 

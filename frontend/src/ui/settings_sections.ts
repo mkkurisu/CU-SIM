@@ -84,7 +84,9 @@ export function renderSettingsContent(
                 ${ACCENTS.map(
                   (c) => `<button type="button" class="accent-swatch ${settings.accent === c ? 'active' : ''}" data-accent="${c}" style="background:${c}"></button>`
                 ).join('')}
-                <input type="color" id="sm-accent-custom" value="${settings.accent}" data-tooltip="Özel Vurgu Rengi Seç" />
+                <input type="color" id="sm-accent-custom" value="${settings.accent}" data-tooltip="Özel vurgu rengi seçin, ardından Uygula butonuna basın" />
+                <span class="accent-draft-preview" id="sm-accent-preview" style="background:${settings.accent}" data-tooltip="Seçilen taslak renk önizlemesi"></span>
+                <button type="button" class="btn btn-primary accent-apply-btn" id="sm-accent-apply" data-tooltip="Özel vurgu rengini uygula ve kaydet">Uygula</button>
               </div>
             </div>`
           : ''

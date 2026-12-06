@@ -22,15 +22,15 @@ export function renderMotorFields(comp: Component): string {
     </div>
     <div class="props-inline">
       <div class="props-row" style="flex:1"><label>Nominal Akım (A)</label>
-        <input class="props-input" id="prop-amp" type="number" step="0.1" min="0.1" value="${numVal(p.nominalCurrent, 4.8)}" /></div>
+        <input class="props-input" id="prop-amp" type="number" step="any" min="0.1" value="${numVal(p.nominalCurrent, 4.8)}" /></div>
       <div class="props-row" style="flex:1"><label>Güç (kW)</label>
-        <input class="props-input" id="prop-kw" type="number" step="0.1" min="0.1" value="${numVal(p.powerKw, 2.2)}" /></div>
+        <input class="props-input" id="prop-kw" type="number" step="any" min="0.1" value="${numVal(p.powerKw, 2.2)}" /></div>
     </div>
     <div class="props-inline">
       <div class="props-row" style="flex:1"><label>Güç Katsayısı (cos φ)</label>
-        <input class="props-input" id="prop-cosphi" type="number" step="0.01" min="0.1" max="1" value="${numVal(p.cosPhi, 0.83)}" /></div>
+        <input class="props-input" id="prop-cosphi" type="number" step="any" min="0.1" max="1" value="${numVal(p.cosPhi, 0.83)}" /></div>
       <div class="props-row" style="flex:1"><label>Mekanik Yük (%)</label>
-        <input class="props-input" id="prop-load" type="number" step="5" min="0" max="100" value="${loadPct}" /></div>
+        <input class="props-input" id="prop-load" type="number" step="any" min="0" max="100" value="${loadPct}" /></div>
     </div>
     <div class="props-row">
       <label class="sa-check">

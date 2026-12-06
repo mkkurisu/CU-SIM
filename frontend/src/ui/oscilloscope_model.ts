@@ -13,6 +13,15 @@ import {
   sampleComponentForScope,
 } from './oscilloscope_signal';
 
+import {
+  BUCKET_DT,
+  MAX_BUCKETS,
+  MAX_RAW_SAMPLES,
+  pushSampleToBuckets,
+} from './oscilloscope_buckets';
+
+export { BUCKET_DT, MAX_BUCKETS, MAX_RAW_SAMPLES, pushSampleToBuckets };
+
 const SEGMENT_COLORS = ['#38bdf8', '#22c55e', '#f59e0b', '#a855f7', '#fb7185', '#2dd4bf'];
 
 export function createScopeSegment(
@@ -27,7 +36,7 @@ export function createScopeSegment(
   const samples: ScopeSample[] = [];
   const trace: ScopeTraceItem = {
     targetKind, targetId, label, vColor: color, iColor, pColor: '#c084fc',
-    showV: def.showV, showI: def.showI, showP: def.showP, samples,
+    showV: def.showV, showI: def.showI, showP: def.showP, samples, buckets: [],
   };
   return {
     id: `${targetKind === 'component' ? 'seg_c_' : 'seg_w_'}${targetId}_${Date.now().toString(36)}`,
@@ -48,8 +57,11 @@ export function normalizeSegmentTraces(seg: ScopeSegment): void {
       targetKind: seg.targetKind, targetId: seg.targetId, label: seg.label,
       vColor, iColor, pColor,
       showV: seg.showV !== false, showI: seg.showI !== false, showP: Boolean(seg.showP),
-      samples,
+      samples, buckets: [],
     }];
+  }
+  for (const tr of seg.traces) {
+    if (!Array.isArray(tr.buckets)) tr.buckets = [];
   }
   const p = seg.traces[0];
   seg.targetKind = p.targetKind;
@@ -98,12 +110,12 @@ export function appendSegmentTickSamples(
   compMap: Map<string, Component>,
   wireMap: Map<string, Wire>,
   snap: TickSnapshot,
-  maxSamples: number
+  maxSamples = MAX_RAW_SAMPLES
 ): void {
   normalizeSegmentTraces(seg);
   if (seg.frozen) return;
   if (snap.status === 'idle' && snap.tick === 0) {
-    for (const tr of seg.traces) tr.samples = [];
+    for (const tr of seg.traces) { tr.samples = []; tr.buckets = []; }
     seg.samples = seg.traces[0].samples;
     seg.peakMaxV = 0; seg.peakMaxI = 0; seg.peakMaxP = 0;
     return;
@@ -111,14 +123,19 @@ export function appendSegmentTickSamples(
   if (snap.status !== 'running' && snap.status !== 'paused') return;
 
   for (const tr of seg.traces) {
+    if (!tr.buckets) tr.buckets = [];
     const key = `${tr.targetKind === 'component' ? 'c' : 'w'}:${tr.targetId}`;
     const batch = snap.scopeSamples?.[key];
     if (batch && batch.length > 0) {
       let lastT = tr.samples.length > 0 ? tr.samples[tr.samples.length - 1].t : -1;
       for (const pt of batch) {
-        if (pt.t > lastT) { tr.samples.push(pt); lastT = pt.t; }
+        if (pt.t > lastT) {
+          tr.samples.push(pt);
+          pushSampleToBuckets(tr.buckets, pt);
+          lastT = pt.t;
+        }
       }
-      if (tr.samples.length > maxSamples) tr.samples.splice(0, tr.samples.length - maxSamples);
+      if (tr.samples.length > maxSamples + 400) tr.samples.splice(0, tr.samples.length - maxSamples);
       continue;
     }
     let v = 0, cur = 0;
@@ -131,8 +148,10 @@ export function appendSegmentTickSamples(
     }
     const last = tr.samples[tr.samples.length - 1];
     if (!last || snap.simTime > last.t) {
-      tr.samples.push({ t: snap.simTime, v, i: cur });
-      if (tr.samples.length > maxSamples) tr.samples.shift();
+      const pt = { t: snap.simTime, v, i: cur };
+      tr.samples.push(pt);
+      pushSampleToBuckets(tr.buckets, pt);
+      if (tr.samples.length > maxSamples + 400) tr.samples.splice(0, tr.samples.length - maxSamples);
     }
   }
   seg.samples = seg.traces[0].samples;
@@ -146,7 +165,7 @@ export function combineScopeSegments(target: ScopeSegment, source: ScopeSegment)
     const k = `${tr.targetKind}:${tr.targetId}`;
     if (!existing.has(k)) {
       existing.add(k);
-      target.traces.push({ ...tr, samples: tr.samples });
+      target.traces.push({ ...tr, samples: tr.samples, buckets: tr.buckets ?? [] });
     }
   }
   assignCombinedTraceColors(target.traces);
@@ -169,7 +188,7 @@ export function splitScopeSegment(seg: ScopeSegment): ScopeSegment[] {
     const created = createScopeSegment(tr.targetKind, tr.targetId, tr.label, idx + 1);
     const pal = getSegmentTraceColors(created);
     created.msPerDiv = seg.msPerDiv;
-    created.traces[0] = { ...tr, vColor: pal.vColor, iColor: pal.iColor, pColor: pal.pColor };
+    created.traces[0] = { ...tr, vColor: pal.vColor, iColor: pal.iColor, pColor: pal.pColor, buckets: tr.buckets ?? [] };
     created.samples = created.traces[0].samples;
     created.showV = tr.showV; created.showI = tr.showI; created.showP = tr.showP;
     return created;
@@ -178,7 +197,7 @@ export function splitScopeSegment(seg: ScopeSegment): ScopeSegment[] {
 
 export function resetScopeSegment(seg: ScopeSegment): void {
   normalizeSegmentTraces(seg);
-  for (const tr of seg.traces) tr.samples = [];
+  for (const tr of seg.traces) { tr.samples = []; tr.buckets = []; }
   seg.samples = seg.traces[0].samples;
   seg.peakMaxV = 0; seg.peakMaxI = 0; seg.peakMaxP = 0;
 }

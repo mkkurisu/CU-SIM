@@ -10,6 +10,7 @@ export function openSettingsModal(
   document.querySelector('.settings-backdrop')?.remove();
 
   let settings: AppSettings = { ...initial };
+  let draftAccent = settings.accent;
   let activeCat: SettingsCategoryId = 'general';
   let search = '';
 
@@ -123,14 +124,24 @@ export function openSettingsModal(
       btn.addEventListener('click', () => {
         if (btn.dataset.accent) {
           settings.accent = btn.dataset.accent;
+          draftAccent = btn.dataset.accent;
           emitChange();
           renderBody();
         }
       });
     });
-    modal.querySelector('#sm-accent-custom')?.addEventListener('input', (e) => {
-      settings.accent = (e.target as HTMLInputElement).value;
+    const customColorEl = modal.querySelector('#sm-accent-custom') as HTMLInputElement | null;
+    const previewEl = modal.querySelector('#sm-accent-preview') as HTMLElement | null;
+    if (customColorEl) customColorEl.value = draftAccent;
+    if (previewEl) previewEl.style.background = draftAccent;
+    customColorEl?.addEventListener('input', () => {
+      draftAccent = customColorEl.value;
+      if (previewEl) previewEl.style.background = draftAccent;
+    });
+    modal.querySelector('#sm-accent-apply')?.addEventListener('click', () => {
+      settings.accent = draftAccent;
       emitChange();
+      renderBody();
     });
     modal.querySelector('#sm-vcolor')?.addEventListener('change', (e) => {
       settings.voltageColoring = (e.target as HTMLInputElement).checked;

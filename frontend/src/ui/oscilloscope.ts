@@ -13,7 +13,7 @@ import {
 } from './oscilloscope_segment';
 import { tooltipManager } from './tooltip';
 
-const MAX_SAMPLES = 20000;
+const MAX_SAMPLES = 8000;
 
 export class OscilloscopePanel {
   private root: HTMLElement;

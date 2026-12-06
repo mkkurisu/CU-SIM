@@ -23,7 +23,7 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
           <label>Yazı Boyutu (10px – 48px)</label>
           <div class="props-inline">
             <input id="prop-font-range" type="range" min="10" max="48" step="1" data-wheel-step="2" data-wheel-fine="1" value="${size}" style="flex:1" />
-            <input class="props-input" id="prop-font-size" type="number" min="10" max="48" step="1" value="${size}" style="width:72px" />
+            <input class="props-input" id="prop-font-size" type="number" min="10" max="48" step="any" value="${size}" style="width:72px" />
           </div>
         </div>
         <div class="props-row">
@@ -43,29 +43,29 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
       return `
         <div class="props-row">
           <label>Gerilim Etkin Değeri (V RMS)</label>
-          <input class="props-input" id="prop-vrms" type="number" step="1" min="1" value="${numVal(p.voltageRms, 220)}" />
+          <input class="props-input" id="prop-vrms" type="number" step="any" min="1" value="${numVal(p.voltageRms, 220)}" />
         </div>
         <div class="props-inline">
           <div class="props-row" style="flex:1"><label>Frekans (Hz)</label>
-            <input class="props-input" id="prop-freq" type="number" step="1" min="1" value="${numVal(p.frequency, 50)}" /></div>
+            <input class="props-input" id="prop-freq" type="number" step="any" min="1" value="${numVal(p.frequency, 50)}" /></div>
           <div class="props-row" style="flex:1"><label>Faz Açısı (°)</label>
-            <input class="props-input" id="prop-angle" type="number" step="1" value="${numVal(p.phaseAngle, defAngle)}" /></div>
+            <input class="props-input" id="prop-angle" type="number" step="any" value="${numVal(p.phaseAngle, defAngle)}" /></div>
         </div>`;
     }
     case 'src_3ph':
       return `
         <div class="props-inline">
           <div class="props-row" style="flex:1"><label>Gerilim (V RMS)</label>
-            <input class="props-input" id="prop-vrms" type="number" step="1" min="1" value="${numVal(p.voltageRms, 220)}" /></div>
+            <input class="props-input" id="prop-vrms" type="number" step="any" min="1" value="${numVal(p.voltageRms, 220)}" /></div>
           <div class="props-row" style="flex:1"><label>Frekans (Hz)</label>
-            <input class="props-input" id="prop-freq" type="number" step="1" min="1" value="${numVal(p.frequency, 50)}" /></div>
+            <input class="props-input" id="prop-freq" type="number" step="any" min="1" value="${numVal(p.frequency, 50)}" /></div>
         </div>
         <div class="props-row">
           <label>Faz Açıları L1 / L2 / L3 (°)</label>
           <div class="props-inline">
-            <input class="props-input" id="prop-ang1" type="number" step="1" value="${numVal(p.phaseAngleL1, 0)}" />
-            <input class="props-input" id="prop-ang2" type="number" step="1" value="${numVal(p.phaseAngleL2, -120)}" />
-            <input class="props-input" id="prop-ang3" type="number" step="1" value="${numVal(p.phaseAngleL3, 120)}" />
+            <input class="props-input" id="prop-ang1" type="number" step="any" value="${numVal(p.phaseAngleL1, 0)}" />
+            <input class="props-input" id="prop-ang2" type="number" step="any" value="${numVal(p.phaseAngleL2, -120)}" />
+            <input class="props-input" id="prop-ang3" type="number" step="any" value="${numVal(p.phaseAngleL3, 120)}" />
           </div>
         </div>`;
     case 'signal_lamp': {
@@ -111,7 +111,7 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
       const tc = String(p.tripClass || '10A');
       return `
         <div class="props-row"><label data-tooltip="Termik röle ayar akımı In (A)">Ayarlanan Nominal Akım In (A)</label>
-          <input class="props-input" id="prop-in" type="number" step="0.1" min="0.1" value="${numVal(p.nominalCurrent, 4.8)}" /></div>
+          <input class="props-input" id="prop-in" type="number" step="any" min="0.1" value="${numVal(p.nominalCurrent, 4.8)}" /></div>
         <div class="props-row"><label data-tooltip="IEC 60947-4-1 termik açma sınıfı">Açma Sınıfı (IEC 60947-4-1)</label>
           <select class="props-select" id="prop-trip-class">
             <option value="10A" ${tc === '10A' ? 'selected' : ''}>Class 10A (~6s @ 7.2×In)</option>
@@ -140,14 +140,14 @@ export function renderSpecificFields(comp: Component, standard: SymbolStandard):
     }
     case 'contactor_coil':
       return `<div class="props-row"><label>Bobin Çalışma Gerilimi (V AC)</label>
-        <input class="props-input" id="prop-coil-v" type="number" step="1" min="1" value="${numVal(p.coilVoltage, 220)}" /></div>`;
+        <input class="props-input" id="prop-coil-v" type="number" step="any" min="1" value="${numVal(p.coilVoltage, 220)}" /></div>`;
     case 'timer_coil':
     case 'timer_tof_coil':
       return `
         <div class="props-row"><label data-tooltip="Zaman rölesi çekme/bırakma gecikme süresi (sn)">Gecikme Süresi (sn)</label>
-          <input class="props-input" id="prop-delay" type="number" step="0.1" min="0.1" value="${numVal(p.delaySec, 3)}" /></div>
+          <input class="props-input" id="prop-delay" type="number" step="any" min="0.1" value="${numVal(p.delaySec, 3)}" /></div>
         <div class="props-row"><label>Bobin Çalışma Gerilimi (V AC)</label>
-          <input class="props-input" id="prop-coil-v" type="number" step="1" min="1" value="${numVal(p.coilVoltage, 220)}" /></div>`;
+          <input class="props-input" id="prop-coil-v" type="number" step="any" min="1" value="${numVal(p.coilVoltage, 220)}" /></div>`;
     case 'motor_3ph':
     case 'motor_3ph_6pin':
       return renderMotorFields(comp);
