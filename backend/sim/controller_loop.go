@@ -1,7 +1,6 @@
 package sim
 
 import (
-	"math"
 	"time"
 
 	"github.com/mkkurisu/cu-sim/backend/models"
@@ -30,36 +29,9 @@ func (c *Controller) runLoop(stopCh <-chan struct{}, doneCh chan<- struct{}) {
 		case <-stopCh:
 			return
 		case now := <-ticker.C:
-			wallDt := math.Min(0.1, math.Max(0, now.Sub(lastWall).Seconds()))
-			lastWall = now
-
-			c.mu.Lock()
-			if c.status != models.SimRunning {
-				c.mu.Unlock()
+			if c.runLoopTickSafe(now, &lastWall, &simAccum) {
 				return
 			}
-			simAccum += wallDt * c.speed
-			stepDt := baseDt
-			if c.isElectronicsLocked() {
-				stepDt = baseDt * c.speed
-			}
-			stepped := false
-			for steps := 0; simAccum >= stepDt && steps < 20; steps++ {
-				simAccum -= stepDt
-				c.advanceTickLocked(stepDt)
-				stepped = true
-				if c.hasFaultLocked() {
-					c.status = models.SimError
-					snap := c.snapshotWithScopeLocked()
-					c.emitLocked(snap, true)
-					c.mu.Unlock()
-					return
-				}
-			}
-			if stepped {
-				c.maybeEmitLoopLocked()
-			}
-			c.mu.Unlock()
 		}
 	}
 }
@@ -80,7 +52,7 @@ func (c *Controller) hasFaultLocked() bool {
 	return c.hasShortLocked() || c.scenario.HasFault()
 }
 
-func (c *Controller) finishMutateLocked() models.TickSnapshot {
+func (c *Controller) finishMutateStateLocked() (models.TickSnapshot, bool) {
 	shouldStop := false
 	if c.hasFaultLocked() && c.status == models.SimRunning {
 		c.status = models.SimError
@@ -88,6 +60,11 @@ func (c *Controller) finishMutateLocked() models.TickSnapshot {
 	}
 	snap := c.snapshotWithScopeLocked()
 	c.emitLocked(snap, true)
+	return snap, shouldStop
+}
+
+func (c *Controller) finishMutateLocked() models.TickSnapshot {
+	snap, shouldStop := c.finishMutateStateLocked()
 	c.mu.Unlock()
 	if shouldStop {
 		c.stopLoop()

@@ -27,17 +27,27 @@ func (e *Engine) solveSubstep(topoKey string, dim int, inputs map[string]bool, s
 	}
 
 	key := buildStateKey(topoKey, e.elems, inputs)
-	for iter := 0; iter < 60; iter++ {
+	for iter := 0; iter < 120; iter++ {
 		if iter == 0 && e.nlFactorValid && key == e.matKey && e.lu.valid {
 			e.CacheHits++
 		} else {
 			stampMatrix(e.aBuf, dim, e.netlist.NumNodes, e.elems, inputs, subDt, nodeGMin)
+			if iter >= 80 && iter < 100 {
+				boost := 1e-5 * math.Pow(10.0, -float64(iter-80)/5.0)
+				for ni := 0; ni < e.netlist.NumNodes; ni++ {
+					e.aBuf[ni*dim+ni] += boost
+				}
+			}
 			if err := e.lu.Factorize(e.aBuf, dim); err != nil {
 				e.matKey = ""
 				e.nlFactorValid = false
 				return err
 			}
-			e.matKey = key
+			if iter >= 80 && iter < 100 {
+				e.matKey = ""
+			} else {
+				e.matKey = key
+			}
 			e.nlFactorValid = true
 			e.FactorCount++
 		}
@@ -49,9 +59,9 @@ func (e *Engine) solveSubstep(topoKey string, dim int, inputs map[string]bool, s
 				return ErrSingularMatrix
 			}
 		}
-		nlCh := checkNonlinearTransitions(e.xBuf, e.elems)
+		nlCh := checkNonlinearTransitions(e.xBuf, e.elems, iter)
 		cCh := checkCurrentSourceCompliance(e.xBuf, e.elems)
-		if !nlCh && !cCh {
+		if !nlCh && !cCh && (iter < 80 || iter >= 100) {
 			break
 		}
 		e.nlFactorValid = false

@@ -8,12 +8,14 @@ export interface WireJumpResult {
 }
 
 function toWorldLocal(c: Component, lx: number, ly: number): Point {
+  const sx = c.props?.flipX ? -lx : lx;
+  const sy = c.props?.flipY ? -ly : ly;
   const rot = ((c.rotation % 360) + 360) % 360;
   const rad = (rot * Math.PI) / 180;
   const isOrtho = Math.abs(rot % 90) < 1e-4;
   const cos = isOrtho ? Math.round(Math.cos(rad)) : Math.cos(rad);
   const sin = isOrtho ? Math.round(Math.sin(rad)) : Math.sin(rad);
-  return { x: c.x + lx * cos - ly * sin, y: c.y + lx * sin + ly * cos };
+  return { x: c.x + sx * cos - sy * sin, y: c.y + sx * sin + sy * cos };
 }
 
 export function getComponentLeadSegments(components: Component[]): LeadSegment[] {

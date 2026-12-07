@@ -23,21 +23,21 @@ func hasNonlinearElements(elems []Elem) bool {
 	return false
 }
 
-func checkNonlinearTransitions(x []float64, elems []Elem) bool {
+func checkNonlinearTransitions(x []float64, elems []Elem, iter int) bool {
 	changed := false
 	for i := range elems {
 		el := &elems[i]
 		switch el.compType {
 		case "diode", "led", "zener_diode":
-			if updateDiodeZenerNR(x, el) {
+			if updateDiodeZenerNR(x, el, iter) {
 				changed = true
 			}
 		case "bjt_npn", "bjt_pnp":
-			if updateBJTNR(x, el) {
+			if updateBJTNR(x, el, iter) {
 				changed = true
 			}
 		case "jfet_n", "jfet_p", "mosfet_n", "mosfet_p":
-			if updateFETNR(x, el) {
+			if updateFETNR(x, el, iter) {
 				changed = true
 			}
 		}

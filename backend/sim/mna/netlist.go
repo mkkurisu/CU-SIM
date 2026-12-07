@@ -44,14 +44,15 @@ type pinEntry struct {
 
 // Netlist holds mapped MNA node indices (0 = ground, 1..NumNodes = ungrounded nets) and copper IDs.
 type Netlist struct {
-	NumNodes    int
-	Warning     string
-	WireNodeIdx map[string]int
-	PinNodeIdx  map[string][]int
-	WireNodeIDs map[string]string
-	PinNodeIDs  map[string][]string
-	PinWorldPos map[string][][2]float64
-	LeadSegs    map[string][]leadSeg
+	NumNodes          int
+	Warning           string
+	WireNodeIdx       map[string]int
+	PinNodeIdx        map[string][]int
+	WireNodeIDs       map[string]string
+	PinNodeIDs        map[string][]string
+	ExplicitGndNetIDs map[string]bool
+	PinWorldPos       map[string][][2]float64
+	LeadSegs          map[string][]leadSeg
 }
 
 type leadSeg struct {
@@ -137,29 +138,21 @@ func buildNetlist(p models.Project) *Netlist {
 		wireNodeIDs[w.ID] = fmt.Sprintf("n_%d", uf.find(i))
 	}
 	pinNodeIDs := make(map[string][]string, len(p.Components))
+	explicitGndNetIDs := make(map[string]bool, len(gndRoots))
 	for _, c := range p.Components {
 		idxs := compPinIdx[c.ID]
 		list := make([]string, len(idxs))
 		for j, idx := range idxs {
-			list[j] = fmt.Sprintf("n_%d", uf.find(idx))
+			netID := fmt.Sprintf("n_%d", uf.find(idx))
+			list[j] = netID
+			if c.Type == "gnd" || c.Type == "ground_pe" {
+				explicitGndNetIDs[netID] = true
+			}
 		}
 		pinNodeIDs[c.ID] = list
 	}
 
-	for i := 1; i < len(gndRoots); i++ {
-		uf.union(gndRoots[0], gndRoots[i])
-	}
-	gndRoot := -1
-	if len(gndRoots) > 0 {
-		gndRoot = uf.find(gndRoots[0])
-	} else if len(pins) > 0 {
-		gndRoot = pickFallbackGroundRoot(p, compPinIdx, uf)
-	}
-
-	rootToNode := make(map[int]int)
-	if gndRoot >= 0 {
-		rootToNode[gndRoot] = 0
-	}
+	rootToNode := assignIslandGrounds(p, compPinIdx, uf, gndRoots)
 	nextNode := 1
 	mapRoot := func(r int) int {
 		if idx, ok := rootToNode[r]; ok {
@@ -186,44 +179,17 @@ func buildNetlist(p models.Project) *Netlist {
 	}
 
 	return &Netlist{
-		NumNodes:    nextNode - 1,
-		WireNodeIdx: wireNodeIdx,
-		PinNodeIdx:  pinNodeIdx,
-		WireNodeIDs: wireNodeIDs,
-		PinNodeIDs:  pinNodeIDs,
-		PinWorldPos: pinWorld,
-		LeadSegs:    leadMap,
+		NumNodes:          nextNode - 1,
+		WireNodeIdx:       wireNodeIdx,
+		PinNodeIdx:        pinNodeIdx,
+		WireNodeIDs:       wireNodeIDs,
+		PinNodeIDs:        pinNodeIDs,
+		ExplicitGndNetIDs: explicitGndNetIDs,
+		PinWorldPos:       pinWorld,
+		LeadSegs:          leadMap,
 	}
 }
 
 func isSourceCompType(t string) bool {
 	return t == "dc_source" || t == "ac_source" || t == "pwm_source" || t == "dc_current_source"
-}
-
-func pickFallbackGroundRoot(p models.Project, compPinIdx map[string][]int, uf *dsu) int {
-	posRoots := make(map[int]bool)
-	for _, c := range p.Components {
-		if isSourceCompType(c.Type) && len(compPinIdx[c.ID]) >= 1 {
-			posRoots[uf.find(compPinIdx[c.ID][0])] = true
-		}
-	}
-	for _, c := range p.Components {
-		if isSourceCompType(c.Type) && len(compPinIdx[c.ID]) >= 2 {
-			neg := uf.find(compPinIdx[c.ID][1])
-			if !posRoots[neg] {
-				return neg
-			}
-		}
-	}
-	for _, c := range p.Components {
-		if isSourceCompType(c.Type) && len(compPinIdx[c.ID]) >= 2 {
-			return uf.find(compPinIdx[c.ID][1])
-		}
-	}
-	for _, c := range p.Components {
-		if idxs := compPinIdx[c.ID]; len(idxs) > 0 {
-			return uf.find(idxs[len(idxs)-1])
-		}
-	}
-	return -1
 }

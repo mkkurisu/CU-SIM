@@ -163,7 +163,7 @@ func stampDiodeZenerRHS(z []float64, el Elem) {
 	addCurrentSource(z, el.n0, el.n1, g*el.v1Op-i0)
 }
 
-func updateDiodeZenerNR(x []float64, el *Elem) bool {
+func updateDiodeZenerNR(x []float64, el *Elem, iter int) bool {
 	if el.isolated || el.openPin {
 		changed := el.conducting || el.v1Op != 0
 		el.conducting = false
@@ -175,7 +175,14 @@ func updateDiodeZenerNR(x []float64, el *Elem) bool {
 	if el.compType == "diode" && el.diodeModel == "shockley" {
 		nVt := math.Max(1e-3, el.eta) * vtThermal
 		vCrit := nVt * math.Log(nVt/(math.Sqrt2*math.Max(1e-20, el.satCur)))
-		vNew := pnjlim(vRaw, el.v1Op, nVt, vCrit)
+		vLim := pnjlim(vRaw, el.v1Op, nVt, vCrit)
+		alpha := 1.0
+		if iter >= 50 {
+			alpha = 0.25
+		} else if iter >= 20 {
+			alpha = 0.5
+		}
+		vNew := el.v1Op + alpha*(vLim-el.v1Op)
 		changed := math.Abs(vNew-el.v1Op) > 1e-6 || math.Abs(vRaw-vNew) > 1e-6
 		el.v1Op = vNew
 		i, _, reg := evalDiodeIV(*el, vNew)

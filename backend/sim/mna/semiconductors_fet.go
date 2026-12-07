@@ -147,20 +147,28 @@ func clampDelta(vNew, vOld, maxStep float64) float64 {
 	return vNew
 }
 
-func updateFETNR(x []float64, el *Elem) bool {
+func updateFETNR(x []float64, el *Elem, iter int) bool {
 	if el.isolated {
 		el.v1Op, el.v2Op = 0, 0
 		return false
 	}
 	vgsRaw := el.pol * (nodeVolt(x, el.n0) - nodeVolt(x, el.n2))
 	vdsRaw := el.pol * (nodeVolt(x, el.n1) - nodeVolt(x, el.n2))
-	vgsNew := clampDelta(vgsRaw, el.v1Op, 2.0)
-	vdsNew := clampDelta(vdsRaw, el.v2Op, 5.0)
+	vgsLim := clampDelta(vgsRaw, el.v1Op, 2.0)
+	vdsLim := clampDelta(vdsRaw, el.v2Op, 5.0)
 	if el.bodyDiode && -vdsRaw > 0.5 {
 		vCrit := vtThermal * math.Log(vtThermal/(math.Sqrt2*defaultIsSi))
 		vBodyNew := pnjlim(-vdsRaw, -el.v2Op, vtThermal, vCrit)
-		vdsNew = -vBodyNew
+		vdsLim = -vBodyNew
 	}
+	alpha := 1.0
+	if iter >= 50 {
+		alpha = 0.25
+	} else if iter >= 20 {
+		alpha = 0.5
+	}
+	vgsNew := el.v1Op + alpha*(vgsLim-el.v1Op)
+	vdsNew := el.v2Op + alpha*(vdsLim-el.v2Op)
 	changed := math.Abs(vgsNew-el.v1Op) > 1e-6 || math.Abs(vdsNew-el.v2Op) > 1e-6 ||
 		math.Abs(vgsRaw-vgsNew) > 1e-6 || math.Abs(vdsRaw-vdsNew) > 1e-6
 	el.v1Op = vgsNew

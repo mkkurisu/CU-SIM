@@ -661,15 +661,6 @@
   stroke: var(--accent);
 }
 
-.palette-star-rank {
-  position: absolute;
-  font-size: 9.5px;
-  font-weight: 800;
-  color: #0b1120;
-  line-height: 1;
-  top: 7px;
-}
-
 .palette-drag-handle {
   font-family: Consolas, monospace;
   font-size: 11px;

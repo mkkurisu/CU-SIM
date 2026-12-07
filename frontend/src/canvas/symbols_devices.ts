@@ -8,10 +8,13 @@ export function drawUprightText(
   rotationDeg: number,
   font: string,
   color: string,
-  align: CanvasTextAlign = 'center'
+  align: CanvasTextAlign = 'center',
+  flipX = false,
+  flipY = false
 ): void {
   ctx.save();
   ctx.translate(x, y);
+  if (flipX || flipY) ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
   ctx.rotate((-rotationDeg * Math.PI) / 180);
   ctx.fillStyle = color;
   ctx.font = font;

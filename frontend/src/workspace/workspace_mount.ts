@@ -6,6 +6,7 @@ import type { AppSettings, TickSnapshot, ToolMode } from '../types/circuit';
 import { closeContextMenu } from '../ui/context_menu';
 import { OscilloscopePanel } from '../ui/oscilloscope';
 import { Sidebar } from '../ui/sidebar';
+import { SliderPropDispatcher } from '../ui/slider_throttle';
 import { removePinnedSlider } from '../ui/sliders';
 import { HoverTooltip } from '../ui/tooltip';
 import type { TabSession } from './tab_session';
@@ -137,6 +138,11 @@ export function mountCircuitWorkspace(
     }
   };
 
+  const sliderDispatcher = new SliderPropDispatcher(
+    (compId, key, val) => api.updateComponentProp(session.id, compId, key, val).then(applySnapshot),
+    40
+  );
+
   const markDirty = () => {
     if (!state.isDirty) {
       state.isDirty = true;
@@ -235,7 +241,7 @@ export function mountCircuitWorkspace(
         comp.props[key] = val;
       }
       markDirty();
-      void api.updateComponentProp(session.id, compId, key, val).then(applySnapshot);
+      sliderDispatcher.schedule(compId, key, val);
     },
     onSliderRemove: (compId, key) => {
       const comp = state.project.components.find((c) => c.id === compId);
@@ -275,6 +281,7 @@ export function mountCircuitWorkspace(
       session.scopeLayoutRows = st.layoutRows;
       session.scopeTriggerMode = st.triggerMode;
       rightPanels.destroy();
+      sliderDispatcher.destroy();
       closeContextMenu();
       audioEngine.stopImmediate();
       scopePanel.destroy();

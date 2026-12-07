@@ -131,6 +131,10 @@ export function applyTwoPinDrag(
   comp.x = (p0.x + p1.x) / 2;
   comp.y = (p0.y + p1.y) / 2;
   comp.rotation = snapAngleNearOrtho((Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180) / Math.PI);
+  if (comp.props) {
+    delete comp.props.flipX;
+    delete comp.props.flipY;
+  }
   comp.pins[0].relX = -dist / 2;
   comp.pins[0].relY = 0;
   comp.pins[1].relX = dist / 2;

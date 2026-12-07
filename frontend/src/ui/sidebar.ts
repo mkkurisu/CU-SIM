@@ -34,7 +34,7 @@ export class Sidebar {
   private activeTab: 'palette' | 'sliders' = 'palette';
   private searchQuery = '';
   private category: PaletteCategory = 'all';
-  private favorites: string[] = loadFavorites();
+  private favorites: string[] = [];
   private dragFavType: string | null = null;
 
   constructor(
@@ -47,6 +47,7 @@ export class Sidebar {
     this.root = root;
     this.expandBtn = expandBtn;
     this.moduleId = moduleId;
+    this.favorites = loadFavorites(moduleId);
     this.settings = { ...initialSettings };
     this.callbacks = callbacks;
 
@@ -171,7 +172,6 @@ export class Sidebar {
               <svg viewBox="0 0 24 24" class="palette-star-svg" aria-hidden="true">
                 <path d="M12 2.2l2.9 6 6.6.9-4.8 4.6 1.2 6.6L12 17.2l-5.9 3.1 1.2-6.6L2.5 9.1l6.6-.9z"/>
               </svg>
-              ${isFav ? `<span class="palette-star-rank">${favIdx + 1}</span>` : ''}
             </button>
             ${
               isFavView
@@ -183,7 +183,7 @@ export class Sidebar {
 
         el.querySelector('.palette-star')?.addEventListener('click', (e) => {
           e.stopPropagation();
-          this.favorites = toggleFavorite(this.favorites, item.type);
+          this.favorites = toggleFavorite(this.moduleId, this.favorites, item.type);
           renderList();
         });
 
@@ -214,7 +214,7 @@ export class Sidebar {
             el.classList.remove('drag-over');
             if (!this.dragFavType || this.dragFavType === item.type) return;
             e.preventDefault();
-            this.favorites = reorderFavorite(this.favorites, this.dragFavType, item.type);
+            this.favorites = reorderFavorite(this.moduleId, this.favorites, this.dragFavType, item.type);
             this.dragFavType = null;
             renderList();
           });

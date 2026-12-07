@@ -11,6 +11,7 @@ import (
 
 // SetScopeWatch configures which component/wire targets are buffered for live oscilloscope streaming.
 func (a *App) SetScopeWatch(tabID string, enabled bool, targetKeys []string) {
+	defer recoverApp("SetScopeWatch")
 	if ctrl := a.tabs.Get(tabID); ctrl != nil {
 		ctrl.SetScopeWatch(enabled, targetKeys)
 	}
@@ -18,6 +19,7 @@ func (a *App) SetScopeWatch(tabID string, enabled bool, targetKeys []string) {
 
 // GetScopePreRoll returns recent background scope history for electronics targets.
 func (a *App) GetScopePreRoll(tabID string, targetKeys []string) map[string][]models.ScopeSample {
+	defer recoverApp("GetScopePreRoll")
 	if ctrl := a.tabs.Get(tabID); ctrl != nil {
 		return ctrl.GetScopePreRoll(targetKeys)
 	}
@@ -26,6 +28,7 @@ func (a *App) GetScopePreRoll(tabID string, targetKeys []string) map[string][]mo
 
 // SetSourceCurrentPassive toggles whether independent sources report current in SPICE passive sign convention.
 func (a *App) SetSourceCurrentPassive(passive bool) {
+	defer recoverApp("SetSourceCurrentPassive")
 	a.tabs.SetSourceCurrentPassive(passive)
 }
 

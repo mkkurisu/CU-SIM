@@ -27,7 +27,7 @@ export function drawElectronicsSymbol(
   const hl = opts.halfLen;
   switch (comp.type) {
     case 'dc_source':
-      drawDcSource(ctx, comp.rotation, standard, opts.isLight, hl);
+      drawDcSource(ctx, comp, standard, opts.isLight, hl);
       return true;
     case 'ac_source':
       drawAcSource(ctx, comp.rotation, opts.isLight, hl);
@@ -66,7 +66,7 @@ export function drawElectronicsSymbol(
 
 function drawDcSource(
   ctx: CanvasRenderingContext2D,
-  rot: number,
+  comp: Component,
   standard: SymbolStandard,
   isLight: boolean,
   hl: number
@@ -93,8 +93,10 @@ function drawDcSource(
     ctx.lineTo(5, 5);
     ctx.stroke();
   }
-  drawUprightText(ctx, '+', -8, 0, rot, '700 13px Consolas, monospace', plusCol);
-  drawUprightText(ctx, '−', 8, 0, rot, '700 13px Consolas, monospace', minCol);
+  const fx = Boolean(comp.props?.flipX);
+  const fy = Boolean(comp.props?.flipY);
+  drawUprightText(ctx, '+', -9, -7, comp.rotation, '700 12px Consolas, monospace', plusCol, 'center', fx, fy);
+  drawUprightText(ctx, '−', 9, -7, comp.rotation, '700 12px Consolas, monospace', minCol, 'center', fx, fy);
 }
 
 function drawAcSource(ctx: CanvasRenderingContext2D, rot: number, isLight: boolean, hl: number): void {

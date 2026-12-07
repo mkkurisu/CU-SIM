@@ -1,6 +1,8 @@
 package mna
 
 import (
+	"sync"
+
 	"github.com/mkkurisu/cu-sim/backend/models"
 )
 
@@ -34,6 +36,7 @@ type StepResult struct {
 
 // Engine executes pure Go Modified Nodal Analysis with LU caching and transient companion models.
 type Engine struct {
+	mu          sync.Mutex
 	simTime     float64
 	netlist     *Netlist
 	flow        *flowSolver
@@ -64,18 +67,39 @@ func NewEngine() *Engine {
 }
 
 // SetSimTime sets the engine's monotonic simulation clock.
-func (e *Engine) SetSimTime(t float64) { e.simTime = t }
+func (e *Engine) SetSimTime(t float64) {
+	e.mu.Lock()
+	e.simTime = t
+	e.mu.Unlock()
+}
 
 // SimTime returns the engine's current simulation clock.
-func (e *Engine) SimTime() float64 { return e.simTime }
+func (e *Engine) SimTime() float64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.simTime
+}
 
 // PreRoll returns recent background scope history for the requested target keys.
 func (e *Engine) PreRoll(keys []string) map[string][]models.ScopeSample {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	return e.preRoll.snapshotKeys(keys)
+}
+
+// InvalidateFactor marks cached nonlinear and LU factors stale (e.g. live slider edit).
+func (e *Engine) InvalidateFactor() {
+	e.mu.Lock()
+	e.lu.Invalidate()
+	e.matKey = ""
+	e.nlFactorValid = false
+	e.mu.Unlock()
 }
 
 // Reset clears transient capacitor/inductor/diode memory, simulation time, and LU cache.
 func (e *Engine) Reset() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.simTime = 0
 	e.elemMem = make(map[string]elemMemory)
 	e.lu.Invalidate()
@@ -91,6 +115,8 @@ func (e *Engine) Reset() {
 
 // PruneMissing drops transient memory for deleted components.
 func (e *Engine) PruneMissing(p models.Project) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	cPresent := make(map[string]bool, len(p.Components))
 	for _, c := range p.Components {
 		cPresent[c.ID] = true
@@ -125,6 +151,8 @@ func (e *Engine) Step(
 	activeSim bool,
 	watchKeys map[string]bool,
 ) StepResult {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	nl := buildNetlist(p)
 	e.netlist = nl
 	sig := buildFlowSig(p, nl)

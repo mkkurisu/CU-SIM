@@ -1,6 +1,6 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.2a TAMAMLANDI (FAZ 3.2b'YE HAZIR) — Diyot Fizik Düzeltmesi (Shockley/Pratik/İdeal/Komple), Zener Diyot, BJT, JFET, D/E-MOSFET, Katalog Önayarları & Osiloskop X–Y (Curve Tracer) Modu TAMAMLANDI  
+**Güncel Durum:** FAZ 3.2a-r1 TAMAMLANDI (FAZ 3.2b'YE HAZIR) — Modül Bazlı Favoriler, Çoklu Ada Topraklama, PNP BJT Yakınsama, Slider Çökme Koruması, Akım Noktası Yönü ve Etiket Denetimi TAMAMLANDI  
 **Sonraki Aşama:** FAZ 3.2b — Güç Elektroniği (IGBT, SCR/TRIAC, Optokuplör, 78XX/LM317), 1~ Trafo & 1~ Motor + FFT Spektrum; ardından FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
 
 ---
@@ -24,10 +24,13 @@ Project_CU-SIM/
 ├── backend/
 │   ├── app.go
 │   ├── app_files.go
+│   ├── app_race_test.go
+│   ├── app_safe.go
 │   ├── app_scenario.go
 │   ├── app_scope.go
 │   ├── models/
 │   │   ├── circuit.go
+│   │   ├── clone.go
 │   │   ├── scenario.go
 │   │   └── simulation.go
 │   ├── project/
@@ -43,6 +46,7 @@ Project_CU-SIM/
 │       ├── controller_loop.go
 │       ├── controller_mna.go
 │       ├── controller_mna_test.go
+│       ├── controller_safe.go
 │       ├── controller_test.go
 │       ├── electromech.go
 │       ├── electromech_test.go
@@ -66,12 +70,14 @@ Project_CU-SIM/
 │       │   ├── faz31r7_test.go
 │       │   ├── faz32a_diode_test.go
 │       │   ├── faz32a_transistor_test.go
+│       │   ├── faz32ar1_test.go
 │       │   ├── freq.go
 │       │   ├── freq_test.go
 │       │   ├── geometry.go
 │       │   ├── matrix.go
 │       │   ├── mna_test.go
 │       │   ├── netlist.go
+│       │   ├── netlist_islands.go
 │       │   ├── preroll.go
 │       │   ├── scope_capture.go
 │       │   ├── semiconductors_bjt.go
@@ -136,6 +142,7 @@ Project_CU-SIM/
         │   ├── symbols_electronics.ts
         │   ├── symbols_electronics_extra.ts
         │   ├── symbols_iec.ts
+        │   ├── symbols_labels.ts
         │   ├── symbols_limit.ts
         │   ├── symbols_new.ts
         │   ├── symbols_semiconductors.ts
@@ -200,6 +207,7 @@ Project_CU-SIM/
         │   ├── sidebar.ts
         │   ├── slider_add_popup.ts
         │   ├── slider_defs.ts
+        │   ├── slider_throttle.ts
         │   ├── sliders.ts
         │   ├── tabbar.ts
         │   ├── toast.ts
@@ -356,6 +364,11 @@ Project_CU-SIM/
   - **Doğrusal Olmayan BJT & FET MNA Çözücüsü (`semiconductors_bjt.go`, `semiconductors_fet.go`, `engine_solve.go`):** `bjt_npn` / `bjt_pnp` (Ebers-Moll + `pnjlim`, `Kesim`/`Aktif`/`Doyum`), `jfet_n` / `jfet_p` (Shockley + Shichman-Hodges) ve `mosfet_n` / `mosfet_p` (`E-MOSFET` / `D-MOSFET` + opsiyonel gövde diyotu) eklendi; canlı çalışma bölgesi, `Vbe`/`Vce`/`Ib`/`Ic`/`Ie`/`Vgs`/`Vds`/`Id`/`gm` (`mS`) değerleri `SemiState` üzerinden `elec_hud_semi.ts` kutusuna aktarıldı.
   - **Katalog Önayarları, Semboller & Ayna (`semiconductor_presets.ts`, `symbols_semiconductors.ts`, `interaction_helpers.ts`):** Tüm yarı iletkenler için katalog önayar açılır listesi (`1N4007`, `1N4148`, `1N4733A`, `BC547B`, `2N2222A`, `2N5457`, `IRFZ44N` vb.), standart 2D Canvas semboller ve `X` / `Y` ekseninde yatay/dikey ayna (`flipX`/`flipY`) eklendi.
   - **Osiloskop X–Y Modu (Curve Tracer) & Yüzen Sürükleme Temizliği (`oscilloscope_xy.ts`, `oscilloscope_drag.ts`, `oscilloscope.ts`):** Dört bölgeli `(0,0)` merkezli `V–I` karakteristik çizimi + Q-noktası göstergesi, iki izli `İz 1 vs İz 2` X–Y modu ve yüzen pencere taşınır/boyutlandırılırken alttaki sabit segment crosshair/tooltip temizliği eklendi.
+- **FAZ 3.2a-r1 Düzeltmeleri (Modül Bazlı Favoriler, Çoklu Ada Topraklama, PNP BJT Yakınsama, Slider Çökme Koruması, Akım Noktası Yönü & Etiket Denetimi):**
+  - **Modül Bazlı İzole Favoriler (`favorites_store.ts`, `sidebar.ts`, `ui_faz235.css`):** Favoriler `cu-ecad:favorites:v2` anahtarında `ModuleId` bazında (`favoritesByMode`) izole edildi, eski ortak `v1` anahtarı temizlendi ve yıldız simgesi üzerindeki sayı (`15`) rozeti kaldırıldı.
+  - **Çoklu Ada Topraklama & PNP BJT Yakınsama (`netlist_islands.go`, `netlist.go`, `stamps.go`, `semiconductors_bjt.go`, `engine_solve.go`):** `GND` bulunmayan her bağımsız devre adasına kendi geçici `0 V` referans düğümü atandı ve açık-uçlu kontrolleri bakır düğüm bazında ayrıştırıldı; BJT Newton-Raphson çözücüsüne çift yönlü `limitBJTJunction`, yineleme bazlı sönümleme (under-relaxation) ve `120` iterasyon desteği eklenerek saf DC'deki PNP salınımı giderildi.
+  - **Eşzamanlılık Koruması, Derin Kopya & Sürgü Throttle (`models/clone.go`, `app_safe.go`, `app.go`, `sim/controller_safe.go`, `mna/engine.go`, `ui/slider_throttle.ts`):** `Project.Clone()` derin kopyası, `App.mu` / `mna.Engine.mu` kilitleri ve tüm simülasyon/Wails metodlarında `recover()` koruması ile hızlı canlı sürgü değişimlerinde yaşanan eşzamanlı map çökmesi engellendi; frontend'de `40 ms` `SliderPropDispatcher` + `inFlight` kilidi eklendi.
+  - **Akım Noktası Yönü & Etiket Konumu Denetimi (`engine_output.go`, `current_flow.ts`, `pin_drag.ts`, `wire_jumps.ts`, `symbols_electronics.ts`, `symbols_labels.ts`):** Kaynak içi akım noktaları üreteç modunda `[1, 0]` (`-` → `+`) olarak hizalandı, `+`/`−` glifleri akım yolu ekseninden temizlenip kırmızı çakışma giderildi, yalnızca `VAC` hatların AC salınımı yapması sağlandı; tüm elektronik/elektromekanik eleman etiket ve alt değerleri (özellikle 3 pinli yarı iletkenlerde `x + r + 8`) dönme ve ayna yönlerine göre pin/gövde dışına alındı.
 
 ---
 

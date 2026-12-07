@@ -67,8 +67,15 @@ export class CurrentFlowAnimator {
         const inst = snap.componentCurrents?.[compId] ?? 0;
         const rms = snap.compCurrentsRms?.[compId] ?? Math.abs(inst);
         if (comp.type !== 'gnd' && rms <= 1e-7 && Math.abs(inst) <= 1e-7) continue;
-        const isRect = comp.type === 'diode' || comp.type === 'led';
-        const netHint = isRect ? 'VPOS' : acFreq > 0 ? 'VAC' : 'VPOS';
+        const wireTypeHint = resolveCompNetType(comp, snap);
+        const netHint =
+          comp.type === 'dc_source' ||
+          comp.type === 'dc_current_source' ||
+          comp.type === 'diode' ||
+          comp.type === 'zener_diode' ||
+          comp.type === 'led'
+            ? 'VPOS'
+            : wireTypeHint;
         const vel =
           comp.type === 'gnd'
             ? 32
@@ -80,6 +87,7 @@ export class CurrentFlowAnimator {
           off = (((off + vel * flowScale * dtFrame) % SPACING) + SPACING) % SPACING;
           this.compOffsets.set(compId, off);
         }
+        ctx.fillStyle = accentColor;
         drawCompPathDots(ctx, state, comp, seq, off);
       }
     }
@@ -129,6 +137,17 @@ export class CurrentFlowAnimator {
   }
 }
 
+function resolveCompNetType(comp: Component, snap: TickSnapshot): string {
+  if (comp.type === 'ac_source') return 'VAC';
+  const pinNets = snap.pinNodeIds?.[comp.id];
+  if (pinNets && snap.wireNodeIds && snap.wireTypes) {
+    for (const [wireId, netId] of Object.entries(snap.wireNodeIds)) {
+      if (pinNets.includes(netId) && snap.wireTypes[wireId] === 'VAC') return 'VAC';
+    }
+  }
+  return 'VPOS';
+}
+
 function computeElectronicVelocity(
   inst: number,
   rms: number,
@@ -138,19 +157,19 @@ function computeElectronicVelocity(
   netType: string,
   fallbackDir: number
 ): number | null {
-  const slowOrDc = acFreq === 0 || acFreq * simSpeed <= 4;
+  const slowOrDc = acFreq === 0 || acFreq * simSpeed <= 4 || netType !== 'VAC';
   if (slowOrDc) {
-    if (Math.abs(inst) < 1e-7) return null;
-    const speedPx = Math.min(150, Math.max(12, 34 * Math.log10(1 + Math.abs(inst) / 1e-4)));
-    return (inst >= 0 ? 1 : -1) * speedPx;
+    const dirVal = Math.abs(inst) >= 1e-7 ? inst : fallbackDir;
+    if (Math.abs(inst) < 1e-7 && rms < 1e-7) return null;
+    const mag = Math.max(Math.abs(inst), rms);
+    if (mag < 1e-7) return null;
+    const speedPx = Math.min(150, Math.max(12, 34 * Math.log10(1 + mag / 1e-4)));
+    return (dirVal >= 0 ? 1 : -1) * speedPx;
   }
 
   const mag = Math.max(Math.abs(inst), rms);
   if (mag < 1e-7) return null;
   const speedPx = Math.min(150, Math.max(12, 34 * Math.log10(1 + mag / 1e-4)));
-  if (netType === 'VPOS' || netType === 'VNEG') {
-    return (fallbackDir >= 0 ? 1 : -1) * speedPx;
-  }
   const visFreq = Math.min(7, Math.max(2, 2 + 2.5 * Math.log10(Math.max(1, (acFreq * simSpeed) / 4))));
   return Math.sin(2 * Math.PI * visFreq * wallTimeSec) * speedPx;
 }

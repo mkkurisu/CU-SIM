@@ -37,10 +37,12 @@ func (a *App) SaveProject(tabID string, p models.Project, currentPath string, sa
 	if err := project.SaveToPath(path, p); err != nil {
 		return "", err
 	}
-	a.projects[tabID] = p
+	a.mu.Lock()
+	a.projects[tabID] = p.Clone()
 	delete(a.dirtyTabs, tabID)
+	a.mu.Unlock()
 	if ctrl := a.tabs.Get(tabID); ctrl != nil {
-		ctrl.SetProject(p)
+		ctrl.SetProject(p.Clone())
 	}
 	return path, nil
 }

@@ -103,7 +103,11 @@ func (e *Engine) populateResults(
 				res.ActiveCompPaths[el.compID] = seq
 			}
 		} else if st.rmsI > 1e-7 || math.Abs(el.curInst) > 1e-7 {
-			res.ActiveCompPaths[el.compID] = []int{0, 1}
+			if isSourceCompType(el.compType) && !e.sourceCurrentPassive {
+				res.ActiveCompPaths[el.compID] = []int{1, 0}
+			} else {
+				res.ActiveCompPaths[el.compID] = []int{0, 1}
+			}
 		}
 	}
 	for _, c := range p.Components {
@@ -115,7 +119,8 @@ func (e *Engine) populateResults(
 		res.PinVoltages[c.ID] = pv
 	}
 
-	gndActive := false
+	activeCopperNets := make(map[string]bool)
+	anyExplicitGndActive := false
 	for _, w := range p.Wires {
 		nIdx := e.netlist.WireNodeIdx[w.ID]
 		st := e.stats.pushWire(w.ID, signalBucket{
@@ -144,14 +149,21 @@ func (e *Engine) populateResults(
 				dir = -1
 			}
 			res.ActiveWires[w.ID] = dir
-			if nIdx == 0 {
-				gndActive = true
+			wNet := e.netlist.WireNodeIDs[w.ID]
+			if wNet != "" {
+				activeCopperNets[wNet] = true
+				if e.netlist.ExplicitGndNetIDs[wNet] {
+					anyExplicitGndActive = true
+				}
 			}
 		}
 	}
 	for _, c := range p.Components {
-		if (c.Type == "gnd" || c.Type == "ground_pe") && len(e.netlist.PinNodeIdx[c.ID]) > 0 && gndActive {
-			res.ActiveCompPaths[c.ID] = []int{-1, 0}
+		if (c.Type == "gnd" || c.Type == "ground_pe") && len(e.netlist.PinNodeIDs[c.ID]) > 0 {
+			pinNet := e.netlist.PinNodeIDs[c.ID][0]
+			if activeCopperNets[pinNet] || anyExplicitGndActive {
+				res.ActiveCompPaths[c.ID] = []int{-1, 0}
+			}
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"math"
 	"sync"
 	"time"
 
@@ -81,105 +82,89 @@ func (c *Controller) Status() models.SimStatus {
 	return c.status
 }
 
-// SetProject stores the active circuit model and immediately updates topology/colors.
-func (c *Controller) SetProject(p models.Project) models.TickSnapshot {
-	c.mu.Lock()
-	c.project = p
-	pruneMissingBoolMaps(p, c.inputs, c.prevScenarioLimits)
-	c.electro.PruneMissing(p)
-	if c.isElectronicsLocked() {
-		if !c.elecSpeedInit {
-			c.speed = defaultElecSpeed
-			c.elecSpeedInit = true
-		}
-		c.mna.PruneMissing(p)
-	}
-	c.analyzeLocked(0)
-	hasFault := c.hasFaultLocked()
-	if !hasFault && c.status == models.SimError {
-		c.status = models.SimIdle
-	}
-	return c.finishMutateLocked()
-}
-
-// SetComponentInput updates an interactive element's state (e.g., pressed button).
-func (c *Controller) SetComponentInput(id string, active bool) models.TickSnapshot {
-	c.mu.Lock()
-	c.inputs[id] = active
-	c.analyzeLocked(0)
-	return c.finishMutateLocked()
-}
-
-// SetSwitchPosition updates a multi-position switch (e.g., cam switch 0/1/2) during simulation.
-func (c *Controller) SetSwitchPosition(id string, pos int) models.TickSnapshot {
-	c.mu.Lock()
-	c.electro.SwitchPositions[id] = pos
-	c.analyzeLocked(0)
-	return c.finishMutateLocked()
-}
-
-// UpdateComponentProp updates a single numeric property live (e.g., from Sliders) and re-evaluates.
-func (c *Controller) UpdateComponentProp(id string, key string, value float64) models.TickSnapshot {
-	c.mu.Lock()
-	for i := range c.project.Components {
-		if c.project.Components[i].ID == id {
-			if c.project.Components[i].Props == nil {
-				c.project.Components[i].Props = make(map[string]any)
+// SetProject stores a deep copy of the active circuit model and immediately updates topology/colors.
+func (c *Controller) SetProject(p models.Project) (snap models.TickSnapshot) {
+	defer c.recoverSafe("SetProject", &snap)
+	cp := p.Clone()
+	var shouldStop bool
+	c.withMu(func() {
+		c.project = cp
+		pruneMissingBoolMaps(cp, c.inputs, c.prevScenarioLimits)
+		c.electro.PruneMissing(cp)
+		if c.isElectronicsLocked() {
+			if !c.elecSpeedInit {
+				c.speed = defaultElecSpeed
+				c.elecSpeedInit = true
 			}
-			c.project.Components[i].Props[key] = value
-			break
+			c.mna.PruneMissing(cp)
 		}
-	}
-	c.analyzeLocked(0)
-	return c.finishMutateLocked()
-}
-
-// ResetDevice resets a tripped fuse or thermal relay during simulation.
-func (c *Controller) ResetDevice(id string) models.TickSnapshot {
-	c.mu.Lock()
-	c.electro.Protection.ResetDevice(c.project, id)
-	c.analyzeLocked(0)
-	if !c.hasFaultLocked() && c.status == models.SimError {
-		c.status = models.SimPaused
-	}
-	snap := c.snapshotWithScopeLocked()
-	c.emitLocked(snap, true)
-	c.mu.Unlock()
-	return snap
-}
-
-// ConfigureScenario updates Virtual Plant scenario selection, enable state, and tag bindings.
-func (c *Controller) ConfigureScenario(cfg models.ScenarioConfig) models.TickSnapshot {
-	c.mu.Lock()
-	c.scenario.Configure(cfg)
-	c.analyzeLocked(0)
-	shouldStop := false
-	if c.hasFaultLocked() && c.status == models.SimRunning {
-		c.status = models.SimError
-		shouldStop = true
-	} else if !c.hasFaultLocked() && c.status == models.SimError {
-		c.status = models.SimPaused
-	}
-	snap := c.snapshotWithScopeLocked()
-	c.emitLocked(snap, true)
-	c.mu.Unlock()
+		c.analyzeLocked(0)
+		if !c.hasFaultLocked() && c.status == models.SimError {
+			c.status = models.SimIdle
+		}
+		snap, shouldStop = c.finishMutateStateLocked()
+	})
 	if shouldStop {
 		c.stopLoop()
 	}
 	return snap
 }
 
-// ScenarioAction applies a Virtual Plant control action (reset_box, set_obstacle, set_drain).
-func (c *Controller) ScenarioAction(action string, value float64) models.TickSnapshot {
-	c.mu.Lock()
-	c.scenario.ApplyAction(action, value)
-	c.analyzeLocked(0)
-	if action == "reset_box" && !c.hasFaultLocked() && c.status == models.SimError {
-		c.status = models.SimPaused
+// SetComponentInput updates an interactive element's state (e.g., pressed button).
+func (c *Controller) SetComponentInput(id string, active bool) (snap models.TickSnapshot) {
+	defer c.recoverSafe("SetComponentInput", &snap)
+	var shouldStop bool
+	c.withMu(func() {
+		c.inputs[id] = active
+		c.analyzeLocked(0)
+		snap, shouldStop = c.finishMutateStateLocked()
+	})
+	if shouldStop {
+		c.stopLoop()
 	}
-	snap := c.snapshotWithScopeLocked()
-	c.emitLocked(snap, true)
-	c.mu.Unlock()
+	return snap
+}
+
+// SetSwitchPosition updates a multi-position switch (e.g., cam switch 0/1/2) during simulation.
+func (c *Controller) SetSwitchPosition(id string, pos int) (snap models.TickSnapshot) {
+	defer c.recoverSafe("SetSwitchPosition", &snap)
+	var shouldStop bool
+	c.withMu(func() {
+		c.electro.SwitchPositions[id] = pos
+		c.analyzeLocked(0)
+		snap, shouldStop = c.finishMutateStateLocked()
+	})
+	if shouldStop {
+		c.stopLoop()
+	}
+	return snap
+}
+
+// UpdateComponentProp updates a single numeric property live (e.g., from Sliders) and re-evaluates.
+func (c *Controller) UpdateComponentProp(id string, key string, value float64) (snap models.TickSnapshot) {
+	defer c.recoverSafe("UpdateComponentProp", &snap)
+	var shouldStop bool
+	c.withMu(func() {
+		if !math.IsNaN(value) && !math.IsInf(value, 0) {
+			for i := range c.project.Components {
+				if c.project.Components[i].ID == id {
+					if c.project.Components[i].Props == nil {
+						c.project.Components[i].Props = make(map[string]any)
+					}
+					c.project.Components[i].Props[key] = value
+					break
+				}
+			}
+			if c.isElectronicsLocked() {
+				c.mna.InvalidateFactor()
+			}
+		}
+		c.analyzeLocked(0)
+		snap, shouldStop = c.finishMutateStateLocked()
+	})
+	if shouldStop {
+		c.stopLoop()
+	}
 	return snap
 }
 
@@ -231,37 +216,39 @@ func (c *Controller) Pause() models.TickSnapshot {
 }
 
 // Step advances the simulation by one speed-scaled tick (dt = baseDt * speed).
-func (c *Controller) Step() models.TickSnapshot {
+func (c *Controller) Step() (snap models.TickSnapshot) {
+	defer c.recoverSafe("Step", &snap)
 	c.stopLoop()
-	c.mu.Lock()
-	c.status = models.SimPaused
-	c.advanceTickLocked(baseDt * c.speed)
-	if c.hasFaultLocked() {
-		c.status = models.SimError
-	}
-	snap := c.snapshotWithScopeLocked()
-	c.emitLocked(snap, true)
-	c.mu.Unlock()
+	c.withMu(func() {
+		c.status = models.SimPaused
+		c.advanceTickLocked(baseDt * c.speed)
+		if c.hasFaultLocked() {
+			c.status = models.SimError
+		}
+		snap = c.snapshotWithScopeLocked()
+		c.emitLocked(snap, true)
+	})
 	return snap
 }
 
 // Reset stops the simulation, clears interactive inputs, coils, timers, and trips.
-func (c *Controller) Reset() models.TickSnapshot {
+func (c *Controller) Reset() (snap models.TickSnapshot) {
+	defer c.recoverSafe("Reset", &snap)
 	c.stopLoop()
-	c.mu.Lock()
-	c.status = models.SimIdle
-	c.tick = 0
-	c.simTime = 0
-	c.inputs = make(map[string]bool)
-	c.prevScenarioLimits = make(map[string]bool)
-	c.electro.Reset()
-	c.mna.Reset()
-	c.scopeBuf = make(map[string][]models.ScopeSample)
-	c.scenario.ResetState()
-	c.analyzeLocked(0)
-	snap := c.snapshotLocked()
-	c.emitLocked(snap, true)
-	c.mu.Unlock()
+	c.withMu(func() {
+		c.status = models.SimIdle
+		c.tick = 0
+		c.simTime = 0
+		c.inputs = make(map[string]bool)
+		c.prevScenarioLimits = make(map[string]bool)
+		c.electro.Reset()
+		c.mna.Reset()
+		c.scopeBuf = make(map[string][]models.ScopeSample)
+		c.scenario.ResetState()
+		c.analyzeLocked(0)
+		snap = c.snapshotLocked()
+		c.emitLocked(snap, true)
+	})
 	return snap
 }
 

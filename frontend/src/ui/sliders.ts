@@ -50,7 +50,9 @@ export function installGlobalSliderWheel(): void {
 
       range.value = String(next);
       range.dispatchEvent(new Event('input', { bubbles: true }));
-      range.dispatchEvent(new Event('change', { bubbles: true }));
+      if (!range.classList.contains('slider-range')) {
+        range.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     },
     { passive: false }
   );

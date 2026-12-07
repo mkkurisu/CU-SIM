@@ -79,14 +79,26 @@ type Elem struct {
 	semiState     models.SemiState
 }
 
-func countNodeComponents(p models.Project, nl *Netlist) map[int]int {
-	counts := make(map[int]int)
+func pinNetKey(nl *Netlist, compID string, pinIdx int) string {
+	if list := nl.PinNodeIDs[compID]; pinIdx >= 0 && pinIdx < len(list) {
+		id := list[pinIdx]
+		if nl.ExplicitGndNetIDs[id] {
+			return "__gnd__"
+		}
+		return id
+	}
+	return ""
+}
+
+func countNodeComponents(p models.Project, nl *Netlist) map[string]int {
+	counts := make(map[string]int)
 	for _, c := range p.Components {
-		seen := make(map[int]bool, len(c.Pins))
-		for _, ni := range nl.PinNodeIdx[c.ID] {
-			if !seen[ni] {
-				seen[ni] = true
-				counts[ni]++
+		seen := make(map[string]bool, len(c.Pins))
+		for j := range c.Pins {
+			k := pinNetKey(nl, c.ID, j)
+			if k != "" && !seen[k] {
+				seen[k] = true
+				counts[k]++
 			}
 		}
 	}
@@ -185,13 +197,16 @@ func buildElements(p models.Project, nl *Netlist, mem map[string]elemMemory) ([]
 		case "switch_spst":
 			el.defaultClosed = propBool(c, "closed", false)
 		}
+		k0 := pinNetKey(nl, c.ID, 0)
+		k1 := pinNetKey(nl, c.ID, 1)
+		k2 := pinNetKey(nl, c.ID, 2)
 		if el.numPins >= 3 {
-			el.isolated = nc[el.n0] <= 1 && nc[el.n1] <= 1 && nc[el.n2] <= 1
+			el.isolated = nc[k0] <= 1 && nc[k1] <= 1 && nc[k2] <= 1
 		} else if !isSourceCompType(c.Type) {
-			el.isolated = nc[el.n0] <= 1 && nc[el.n1] <= 1
+			el.isolated = nc[k0] <= 1 && nc[k1] <= 1
 		}
 		if c.Type == "diode" || c.Type == "led" || c.Type == "zener_diode" {
-			el.openPin = nc[el.n0] <= 1 || nc[el.n1] <= 1
+			el.openPin = nc[k0] <= 1 || nc[k1] <= 1
 		}
 		if el.isolated || el.openPin {
 			el.conducting = false

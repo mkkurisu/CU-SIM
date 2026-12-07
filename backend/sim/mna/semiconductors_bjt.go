@@ -107,7 +107,21 @@ func stampBJTRHS(z []float64, el Elem) {
 	addNodeRHS(z, el.n2, iEqE)
 }
 
-func updateBJTNR(x []float64, el *Elem) bool {
+func limitBJTJunction(vRaw, vOld, vt, vCrit float64) float64 {
+	if math.IsNaN(vRaw) || math.IsInf(vRaw, 0) {
+		return vOld
+	}
+	vLim := pnjlim(vRaw, vOld, vt, vCrit)
+	if vOld < vCrit-4.0*vt && vLim > vCrit+2.0*vt {
+		vLim = vCrit + 2.0*vt
+	}
+	if vOld > 0.15 && vLim < vOld-0.15 {
+		return vOld - 0.15
+	}
+	return clampDelta(vLim, vOld, 5.0)
+}
+
+func updateBJTNR(x []float64, el *Elem, iter int) bool {
 	if el.isolated {
 		el.v1Op, el.v2Op = 0, 0
 		return false
@@ -117,9 +131,19 @@ func updateBJTNR(x []float64, el *Elem) bool {
 	iSF, iSR := bjtTransportIs(*el)
 	vCritF := vtThermal * math.Log(vtThermal/(math.Sqrt2*iSF))
 	vCritR := vtThermal * math.Log(vtThermal/(math.Sqrt2*iSR))
-	vbeNew := pnjlim(vbeRaw, el.v1Op, vtThermal, vCritF)
-	vbcNew := pnjlim(vbcRaw, el.v2Op, vtThermal, vCritR)
-	changed := math.Abs(vbeNew-el.v1Op) > 1e-6 || math.Abs(vbcNew-el.v2Op) > 1e-6 ||
+	vbeLim := limitBJTJunction(vbeRaw, el.v1Op, vtThermal, vCritF)
+	vbcLim := limitBJTJunction(vbcRaw, el.v2Op, vtThermal, vCritR)
+
+	alpha := 1.0
+	if iter >= 40 {
+		alpha = 0.25
+	} else if iter >= 12 {
+		alpha = 0.5
+	}
+	vbeNew := el.v1Op + alpha*(vbeLim-el.v1Op)
+	vbcNew := el.v2Op + alpha*(vbcLim-el.v2Op)
+
+	changed := math.Abs(vbeNew-el.v1Op) > 1e-7 || math.Abs(vbcNew-el.v2Op) > 1e-7 ||
 		math.Abs(vbeRaw-vbeNew) > 1e-6 || math.Abs(vbcRaw-vbcNew) > 1e-6
 	el.v1Op = vbeNew
 	el.v2Op = vbcNew
@@ -131,8 +155,24 @@ func commitBJT(x []float64, el *Elem) {
 	vbePol := el.pol * (vB - vE)
 	vbcPol := el.pol * (vB - vC)
 	vcePol := el.pol * (vC - vE)
-	el.v1Op = vbePol
-	el.v2Op = vbcPol
+	if !math.IsNaN(vbePol) && !math.IsInf(vbePol, 0) {
+		if math.Abs(vbePol-el.v1Op) <= 0.05 {
+			el.v1Op = vbePol
+		} else {
+			iSF, _ := bjtTransportIs(*el)
+			vCritF := vtThermal * math.Log(vtThermal/(math.Sqrt2*iSF))
+			el.v1Op = limitBJTJunction(vbePol, el.v1Op, vtThermal, vCritF)
+		}
+	}
+	if !math.IsNaN(vbcPol) && !math.IsInf(vbcPol, 0) {
+		if math.Abs(vbcPol-el.v2Op) <= 0.05 {
+			el.v2Op = vbcPol
+		} else {
+			_, iSR := bjtTransportIs(*el)
+			vCritR := vtThermal * math.Log(vtThermal/(math.Sqrt2*iSR))
+			el.v2Op = limitBJTJunction(vbcPol, el.v2Op, vtThermal, vCritR)
+		}
+	}
 
 	iB, iC, iE, _, _, _, _ := evalBJT(*el, vbePol, vbcPol)
 	vbe := vB - vE
