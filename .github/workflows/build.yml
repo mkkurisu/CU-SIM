@@ -35,7 +35,11 @@ jobs:
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
 
       - name: Run Go Tests
-        run: go test -v ./backend/...
+        shell: pwsh
+        run: |
+          if (Test-Path "C:\msys64\mingw64\bin") { $env:PATH = "C:\msys64\mingw64\bin;$env:PATH" }
+          $env:CGO_ENABLED = "1"
+          go test -race -v ./backend/...
 
       - name: Build Windows App (Wails)
         run: wails build -platform windows/amd64

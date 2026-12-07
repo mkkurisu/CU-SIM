@@ -176,29 +176,30 @@ func (c *Controller) Snapshot() models.TickSnapshot {
 }
 
 // Start begins or resumes the simulation loop unless a short circuit is active.
-func (c *Controller) Start() models.TickSnapshot {
-	c.mu.Lock()
-	if c.status == models.SimRunning {
-		snap := c.snapshotLocked()
-		c.mu.Unlock()
-		return snap
-	}
-	c.status = models.SimRunning
-	c.analyzeLocked(0)
-	if c.hasFaultLocked() {
-		c.status = models.SimError
-		snap := c.snapshotLocked()
+func (c *Controller) Start() (snap models.TickSnapshot) {
+	defer c.recoverSafe("Start", &snap)
+	var stopCh, doneCh chan struct{}
+	c.withMu(func() {
+		if c.status == models.SimRunning {
+			snap = c.snapshotLocked()
+			return
+		}
+		c.status = models.SimRunning
+		c.analyzeLocked(0)
+		if c.hasFaultLocked() {
+			c.status = models.SimError
+			snap = c.snapshotLocked()
+			c.emitLocked(snap, true)
+			return
+		}
+		stopCh, doneCh = make(chan struct{}), make(chan struct{})
+		c.stopCh, c.doneCh = stopCh, doneCh
+		snap = c.snapshotLocked()
 		c.emitLocked(snap, true)
-		c.mu.Unlock()
-		return snap
+	})
+	if stopCh != nil {
+		go c.runLoop(stopCh, doneCh)
 	}
-	stopCh, doneCh := make(chan struct{}), make(chan struct{})
-	c.stopCh, c.doneCh = stopCh, doneCh
-	snap := c.snapshotLocked()
-	c.emitLocked(snap, true)
-	c.mu.Unlock()
-
-	go c.runLoop(stopCh, doneCh)
 	return snap
 }
 
