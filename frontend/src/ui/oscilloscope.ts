@@ -1,6 +1,5 @@
 import type { Component, TickSnapshot, Wire } from '../types/circuit';
 import type { ScopeLayoutRow, ScopeSample, ScopeSegment, ScopeTriggerMode } from '../types/scope';
-import { MAX_RAW_SAMPLES } from './oscilloscope_buckets';
 import {
   applyDockDrop, buildScopeShellHtml, dockSegment, renderScopeSegmentsLayout,
   startSegmentDrag, syncLayoutRows, syncScopeToolbarDom, undockSegment, type DropZone,
@@ -138,7 +137,7 @@ export class OscilloscopePanel {
     this.pruneMissingTargets(components, wires);
     const compMap = new Map(components.map((c) => [c.id, c]));
     const wireMap = new Map(wires.map((w) => [w.id, w]));
-    for (const seg of this.segments) appendSegmentTickSamples(seg, compMap, wireMap, snap, MAX_RAW_SAMPLES);
+    for (const seg of this.segments) appendSegmentTickSamples(seg, compMap, wireMap, snap);
     this.syncToolbar(); this.drawAllSegments();
   }
 

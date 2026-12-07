@@ -1,6 +1,6 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.1r6 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Osiloskop Viewport (İmlece Zoom + Orta Tuşla Pan), Tek Monoton Saat, Boşlukta Kalem Kaldırma & Arka Plan Ön-Tampon (Pre-Roll) TAMAMLANDI  
+**Güncel Durum:** FAZ 3.1r7 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Tek Dairesel Tamponlu Osiloskop (65.536 Örnek / Gerçek Alt-Adım Akışı) & T-Düğümü Kablo Akımı Düzeltmesi TAMAMLANDI  
 **Sonraki Aşama:** FAZ 3.2 — Yarı İletkenler, Güç Elektroniği, Trafo & 1~ Motor; ardından FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
 
 ---
@@ -62,6 +62,7 @@ Project_CU-SIM/
 │       │   ├── faz31r3_test.go
 │       │   ├── faz31r4_test.go
 │       │   ├── faz31r5_test.go
+│       │   ├── faz31r7_test.go
 │       │   ├── freq.go
 │       │   ├── freq_test.go
 │       │   ├── geometry.go
@@ -69,6 +70,7 @@ Project_CU-SIM/
 │       │   ├── mna_test.go
 │       │   ├── netlist.go
 │       │   ├── preroll.go
+│       │   ├── scope_capture.go
 │       │   ├── source_sign.go
 │       │   ├── stamps.go
 │       │   ├── stamps_eval.go
@@ -160,7 +162,6 @@ Project_CU-SIM/
         │   ├── menubar.ts
         │   ├── new_tab_modal.ts
         │   ├── oscilloscope.ts
-        │   ├── oscilloscope_buckets.ts
         │   ├── oscilloscope_cursor.ts
         │   ├── oscilloscope_drag.ts
         │   ├── oscilloscope_draw.ts
@@ -171,6 +172,7 @@ Project_CU-SIM/
         │   ├── oscilloscope_model.ts
         │   ├── oscilloscope_plot.ts
         │   ├── oscilloscope_props.ts
+        │   ├── oscilloscope_ring.ts
         │   ├── oscilloscope_segment.ts
         │   ├── oscilloscope_signal.ts
         │   ├── oscilloscope_viewport.ts
@@ -331,6 +333,10 @@ Project_CU-SIM/
   - **Boşlukta Kalem Kaldırma & Kusursuz Birleşim (`oscilloscope_plot.ts`, `oscilloscope_draw.ts`):** Yalnızca gerçek veri `[tFirst, tLast]` aralığı çizilir, boşluklarda (`dt > max(window*0.05, medianDt*8)`) `moveTo()` ile kalem kaldırılarak sahte düz/çapraz çizgiler önlendi ve pencere geriye taştığında `bucket` ile `highRes` tek yol olarak birleştirildi.
   - **Gerçek Viewport Modeli (`oscilloscope_viewport.ts`, `oscilloscope_drag.ts`, `oscilloscope_segment.ts`):** `Ctrl+Tekerlek` (`Ctrl+Shift+Tekerlek` ince) imlecin altındaki `tCursor` zamanını piksel oranında korur; orta tuş sürükleme (ve duraklatılmışken `Alt+Sol Tık`) ile manuel pan yapılır ve geçmişe bakarken `⏭ Canlı` rozeti görünür.
   - **Arka Plan Pre-Roll, Roll Modu & Kararlı Tetikleme (`mna/preroll.go`, `app_scope.go`, `oscilloscope.ts`):** `electronics` devresi çalışırken her eleman/kablo için son `2s` (`≤2000` örnek) arka planda biriktirilerek `Osiloskopta İzle` tıklandığında geçmişle anında açılır; ilk dolumda soldan sağa roll akışı uygulanır; DC/tekil RC eğrilerinde `Auto-Fallback` ve manuel pan modunda tetikleme kilidi korunur.
+- **FAZ 3.1r7 Düzeltmeleri (Tek Dairesel Tamponlu Osiloskop, Kenar Koruyucu Alt-Adım Akışı & T-Düğümü Kablo Akımı):**
+  - **Kenar Koruyucu Alt-Adım Akışı (`mna/scope_capture.go`, `mna/engine.go`, `mna/preroll.go`, `controller_mna.go`):** `bucket` yama mimarisi ve naive decimation kaldırıldı; `substeps ≤ 256` iken tüm MNA alt adımları doğrudan, `> 256` iken her aralıkta kronolojik `(min, max)` çifti + PWM kenar geçişleri gönderilerek `3950 Hz` `%50` kare dalgada aliasing önlendi; pre-roll adımı yüksek frekansa uyarlandı (`1/(20·fMax)`).
+  - **Tek `Float64Array` Dairesel Tampon & 60 FPS Çizim (`oscilloscope_ring.ts`, `oscilloscope_plot.ts`, `oscilloscope_draw.ts`, `oscilloscope_viewport.ts`):** Her iz için `65.536` örnek kapasiteli tek `ScopeRingBuffer` kullanıldı; `> 2·plotWidth` örnekte yalnızca çizim anında 1 px yatay sütun başına `min/max` aralığı çizilerek mor blok/kesik geçiş sorunu çözüldü, `followLive` sağ kenardan Falstad akışına alındı ve zoom-out üst sınırı ile `[tFirst, tLatest]` kelepçeleme eklendi.
+  - **T-Düğümü ve Çoklu Kol Kablo Akımı (`mna/wire_flow.go`, `mna/wire_flow_mesh.go`, `mna/geometry.go`):** Bacak (`lead`) T-bağlantılarındaki erken `islandUF` atlama hatası giderilerek tüm bacak/kablo T-kavşakları eksiksiz bölündü ve `Spanning-Tree / BFS post-order KCL` + Laplacian çözücü ile `C3 || L2` ↔ `R3` birleşimindeki kabloların gerçek akımı (`0.000 A` olmadan) doğrulandı.
 
 ---
 

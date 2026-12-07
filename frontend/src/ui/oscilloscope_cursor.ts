@@ -1,10 +1,9 @@
-import type { ScopeBucket, ScopeSample } from '../types/scope';
+import type { ScopeRingLike } from '../types/scope';
 import { formatScopeAmp, formatScopePower, formatScopeVolt } from './oscilloscope_format';
 
 export interface CrosshairTraceData {
   label: string;
-  samples: ScopeSample[];
-  buckets?: ScopeBucket[];
+  ring: ScopeRingLike;
   scaleV: number;
   scaleI: number;
   scaleP: number;
@@ -14,51 +13,6 @@ export interface CrosshairTraceData {
   vColor: string;
   iColor: string;
   pColor: string;
-}
-
-export function sampleAtTime(slice: ScopeSample[], targetT: number): { v: number; i: number } | null {
-  if (slice.length === 0) return null;
-  if (targetT < slice[0].t - 1e-9 || targetT > slice[slice.length - 1].t + 1e-9) return null;
-  if (targetT <= slice[0].t) return { v: slice[0].v, i: slice[0].i };
-  const last = slice[slice.length - 1];
-  if (targetT >= last.t) return { v: last.v, i: last.i };
-
-  let lo = 0, hi = slice.length - 1;
-  while (lo + 1 < hi) {
-    const mid = (lo + hi) >> 1;
-    if (slice[mid].t <= targetT) lo = mid;
-    else hi = mid;
-  }
-  const a = slice[lo], b = slice[hi];
-  const dt = b.t - a.t;
-  const f = dt > 1e-12 ? (targetT - a.t) / dt : 0;
-  return { v: a.v + f * (b.v - a.v), i: a.i + f * (b.i - a.i) };
-}
-
-export function sampleTraceAtTime(
-  samples: ScopeSample[],
-  buckets: ScopeBucket[] | undefined,
-  targetT: number
-): { v: number; i: number } | null {
-  if (samples.length > 0 && targetT >= samples[0].t - 1e-9 && targetT <= samples[samples.length - 1].t + 1e-9) {
-    return sampleAtTime(samples, targetT);
-  }
-  if (!buckets || buckets.length === 0) return null;
-  if (targetT < buckets[0].t - 1e-9 || targetT > buckets[buckets.length - 1].t + 1e-9) return null;
-  if (targetT <= buckets[0].t) return { v: buckets[0].vAvg, i: buckets[0].iAvg };
-  const last = buckets[buckets.length - 1];
-  if (targetT >= last.t) return { v: last.vAvg, i: last.iAvg };
-
-  let lo = 0, hi = buckets.length - 1;
-  while (lo + 1 < hi) {
-    const mid = (lo + hi) >> 1;
-    if (buckets[mid].t <= targetT) lo = mid;
-    else hi = mid;
-  }
-  const a = buckets[lo], b = buckets[hi];
-  const dt = b.t - a.t;
-  const f = dt > 1e-12 ? (targetT - a.t) / dt : 0;
-  return { v: a.vAvg + f * (b.vAvg - a.vAvg), i: a.iAvg + f * (b.iAvg - a.iAvg) };
 }
 
 export function drawScopeCrosshair(
@@ -89,7 +43,7 @@ export function drawScopeCrosshair(
   const multi = traces.length > 1;
 
   for (const tr of traces) {
-    const pt = sampleTraceAtTime(tr.samples, tr.buckets, tCursor);
+    const pt = tr.ring.sampleAtTime(tCursor);
     if (!pt) continue;
     const prefix = multi ? `${tr.label} ` : '';
     if (tr.showV) {

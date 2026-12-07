@@ -28,17 +28,21 @@ func wiresConnect(a, b models.Wire) bool {
 }
 
 func pointOnSegment(px, py, x1, y1, x2, y2 float64) bool {
-	minX, maxX := math.Min(x1, x2)-geomEps, math.Max(x1, x2)+geomEps
-	minY, maxY := math.Min(y1, y2)-geomEps, math.Max(y1, y2)+geomEps
+	return pointOnSegmentEps(px, py, x1, y1, x2, y2, geomEps)
+}
+
+func pointOnSegmentEps(px, py, x1, y1, x2, y2, eps float64) bool {
+	minX, maxX := math.Min(x1, x2)-eps, math.Max(x1, x2)+eps
+	minY, maxY := math.Min(y1, y2)-eps, math.Max(y1, y2)+eps
 	if px < minX || px > maxX || py < minY || py > maxY {
 		return false
 	}
 	dx, dy := x2-x1, y2-y1
 	length := math.Hypot(dx, dy)
-	if length <= geomEps {
-		return math.Hypot(px-x1, py-y1) <= geomEps
+	if length <= eps {
+		return math.Hypot(px-x1, py-y1) <= eps
 	}
-	return (math.Abs((px-x1)*dy-(py-y1)*dx) / length) <= geomEps
+	return (math.Abs((px-x1)*dy-(py-y1)*dx) / length) <= eps
 }
 
 func computeLeadSeg(c models.Component, pinIdx int) leadSeg {

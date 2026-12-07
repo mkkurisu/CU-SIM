@@ -110,7 +110,7 @@ func buildNetFlowGraph(
 		}
 		var onWire []proj
 		for i, q := range pts {
-			if pointOnSegment(q.x, q.y, w.X1, w.Y1, w.X2, w.Y2) {
+			if pointOnSegmentEps(q.x, q.y, w.X1, w.Y1, w.X2, w.Y2, geomEps+0.25) {
 				t := ((q.x-w.X1)*dx + (q.y-w.Y1)*dy) / (wLen * wLen)
 				onWire = append(onWire, proj{idx: i, t: t})
 			}
@@ -120,14 +120,14 @@ func buildNetFlowGraph(
 			u, v := onWire[k].idx, onWire[k+1].idx
 			if u != v {
 				segLen := math.Hypot(pts[v].x-pts[u].x, pts[v].y-pts[u].y)
-				g := 1.0 / math.Max(1.0, segLen*0.01)
+				g := 100.0 / math.Max(1.0, segLen)
 				edges = append(edges, netEdge{u: u, v: v, wireID: w.ID, g: g})
 				islandUF.union(u, v)
 			}
 		}
 	}
 
-	// Virtual zero-resistance edges linking component pins to disconnected T-junctions on their lead segment.
+	// Subdivide component lead segments [tip, inner] so lead T-junctions always conduct full KCL current.
 	for _, pe := range pins {
 		segs := leadSegs[pe.compID]
 		if pe.pinIdx >= len(segs) || !segs[pe.pinIdx].valid {
@@ -135,12 +135,42 @@ func buildNetFlowGraph(
 		}
 		s := segs[pe.pinIdx]
 		u := pinVerts[pe.compID][pe.pinIdx]
+		ldx, ldy := s.innerX-s.tipX, s.innerY-s.tipY
+		lLenSq := ldx*ldx + ldy*ldy
+		if lLenSq < 1e-6 {
+			continue
+		}
+		type lproj struct {
+			idx int
+			t   float64
+		}
+		onLead := []lproj{{idx: u, t: 0}}
 		for v, q := range pts {
-			if v != u && pointOnSegment(q.x, q.y, s.tipX, s.tipY, s.innerX, s.innerY) {
-				if islandUF.find(u) != islandUF.find(v) {
-					edges = append(edges, netEdge{u: u, v: v, g: 1e4})
-					islandUF.union(u, v)
+			if v != u && pointOnSegmentEps(q.x, q.y, s.tipX, s.tipY, s.innerX, s.innerY, geomEps+0.25) {
+				t := ((q.x-s.tipX)*ldx + (q.y-s.tipY)*ldy) / lLenSq
+				onLead = append(onLead, lproj{idx: v, t: t})
+			}
+		}
+		if len(onLead) > 1 {
+			sort.Slice(onLead, func(a, b int) bool { return onLead[a].t < onLead[b].t })
+			for k := 0; k+1 < len(onLead); k++ {
+				a, b := onLead[k].idx, onLead[k+1].idx
+				if a != b {
+					edges = append(edges, netEdge{u: a, v: b, g: 1e4})
+					islandUF.union(a, b)
 				}
+			}
+		}
+	}
+
+	// Link coincident pin vertices that remained distinct due to insertion order.
+	for i := 0; i < len(pins); i++ {
+		v1 := pinVerts[pins[i].compID][pins[i].pinIdx]
+		for j := i + 1; j < len(pins); j++ {
+			v2 := pinVerts[pins[j].compID][pins[j].pinIdx]
+			if v1 != v2 && math.Abs(pins[i].x-pins[j].x) <= geomEps && math.Abs(pins[i].y-pins[j].y) <= geomEps {
+				edges = append(edges, netEdge{u: v1, v: v2, g: 1e4})
+				islandUF.union(v1, v2)
 			}
 		}
 	}

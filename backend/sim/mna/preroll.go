@@ -150,11 +150,15 @@ func (e *Engine) recordPreRoll(p models.Project, elems []Elem, wireInstI map[str
 	}
 }
 
-func computePreRollStride(dt, subDt float64, substeps int) int {
-	if dt <= preRollTargetDt {
+func computePreRollStride(fMax, dt, subDt float64, substeps int) int {
+	targetDt := preRollTargetDt
+	if fMax > 150 {
+		targetDt = math.Min(targetDt, 1.0/(20.0*fMax))
+	}
+	if dt <= targetDt {
 		return substeps
 	}
-	stride := int(math.Round(preRollTargetDt / math.Max(1e-9, subDt)))
+	stride := int(math.Round(targetDt / math.Max(1e-9, subDt)))
 	if stride < 1 {
 		return 1
 	}

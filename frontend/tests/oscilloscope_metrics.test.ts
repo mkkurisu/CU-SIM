@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ScopeBucket, ScopeSample } from '../src/types/scope.ts';
-import { MAX_BUCKETS, pushSampleToBuckets } from '../src/ui/oscilloscope_buckets.ts';
+import type { ScopeSample } from '../src/types/scope.ts';
+import { RING_CAPACITY, ScopeRingBuffer } from '../src/ui/oscilloscope_ring.ts';
 import {
   formatScopeAmp,
   formatScopeDuty,
@@ -99,7 +99,7 @@ test('Phase angle measurement for resistive, inductive (+), and capacitive (-) l
   assert.equal(mDc.phaseDeg, null);
 });
 
-test('large kV/MV, kW/MW, kA unit scaling and 30s min/max bucket buffer', () => {
+test('large kV/MV, kW/MW, kA unit scaling and 65536-sample ring buffer stats', () => {
   assert.equal(formatScopeVolt(6666666.67), '6.67MV');
   assert.equal(formatScopeVolt(1250), '1.25kV');
   assert.equal(formatScopeVolt(-1250), '-1.25kV');
@@ -107,20 +107,23 @@ test('large kV/MV, kW/MW, kA unit scaling and 30s min/max bucket buffer', () => 
   assert.equal(formatScopePower(1500000), '1.50MW');
   assert.equal(formatScopeAmp(1500), '1.50kA');
 
-  const buckets: ScopeBucket[] = [];
-  // Feed 31 seconds of 1ms samples (2 samples per 1ms bucket: -5V and +15V -> avg +5V)
-  for (let ms = 0; ms < 31000; ms++) {
-    const t0 = ms * 0.001 + 0.0001;
-    const t1 = ms * 0.001 + 0.0006;
-    pushSampleToBuckets(buckets, { t: t0, v: -5, i: -0.01 });
-    pushSampleToBuckets(buckets, { t: t1, v: 15, i: 0.03 });
+  assert.equal(RING_CAPACITY, 65536);
+  const ring = new ScopeRingBuffer(1000);
+  // Feed 1500 samples (-5V and +15V alternating) to test circular wraparound and exact stats.
+  for (let k = 0; k < 1500; k++) {
+    const v = k % 2 === 0 ? -5 : 15;
+    const i = k % 2 === 0 ? -0.01 : 0.03;
+    ring.push(k * 0.001, v, i);
   }
-  assert.ok(buckets.length >= 29500 && buckets.length <= MAX_BUCKETS + 500, `got ${buckets.length} buckets`);
-  const last = buckets[buckets.length - 1];
-  assert.equal(last.vMin, -5);
-  assert.equal(last.vMax, 15);
-  assert.ok(Math.abs(last.vAvg - 5) < 1e-9);
-  assert.equal(last.iMin, -0.01);
-  assert.equal(last.iMax, 0.03);
-  assert.equal(last.count, 2);
+  assert.equal(ring.length, 1000);
+  assert.ok(Math.abs((ring.firstT() ?? -1) - 0.5) < 1e-9);
+  assert.ok(Math.abs((ring.lastT() ?? -1) - 1.499) < 1e-9);
+  const st = ring.computeWindowStats(0, ring.length - 1);
+  assert.ok(st !== null);
+  assert.equal(st.vMin, -5);
+  assert.equal(st.vMax, 15);
+  assert.ok(Math.abs(st.vAvg - 5) < 1e-9);
+  assert.equal(st.iMin, -0.01);
+  assert.equal(st.iMax, 0.03);
+  assert.equal(st.count, 1000);
 });

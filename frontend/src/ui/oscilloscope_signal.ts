@@ -1,19 +1,23 @@
 import type { Component, TickSnapshot } from '../types/circuit';
 import type { ScopeSample, ScopeSegment, ScopeTraceItem, ScopeTriggerMode } from '../types/scope';
-import { MAX_RAW_SAMPLES, prependPreRollSamples } from './oscilloscope_buckets';
 import {
-  findStableRisingTrigger,
-  lowerBoundT,
+  computeMaxZoomSpan,
   panViewport,
   resolveSegmentViewport,
-  upperBoundT,
   zoomAtCursor,
 } from './oscilloscope_viewport';
 
-export { lowerBoundT, upperBoundT };
-
 export const MS_PER_DIV_STEPS = [
-  0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 300, 500, 1000, 2000, 3000,
+  0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200,
+];
+
+export const TRACE_PALETTE: Array<{ v: string; i: string; p: string }> = [
+  { v: '#38bdf8', i: '#f59e0b', p: '#c084fc' },
+  { v: '#22c55e', i: '#fb7185', p: '#fde047' },
+  { v: '#60a5fa', i: '#f97316', p: '#2dd4bf' },
+  { v: '#e879f9', i: '#34d399', p: '#fbbf24' },
+  { v: '#f43f5e', i: '#38bdf8', p: '#a3e635' },
+  { v: '#2dd4bf', i: '#eab308', p: '#f472b6' },
 ];
 
 export function stepMsPerDiv(current: number, dir: -1 | 1): number {
@@ -24,7 +28,7 @@ export function stepMsPerDiv(current: number, dir: -1 | 1): number {
 
 export function stepMsPerDivFine(current: number, dir: -1 | 1): number {
   const factor = dir < 0 ? 0.85 : 1.18;
-  const raw = Math.min(3000, Math.max(0.02, current * factor));
+  const raw = Math.min(200, Math.max(0.02, current * factor));
   return raw < 1 ? +raw.toFixed(2) : raw < 10 ? +raw.toFixed(1) : Math.round(raw);
 }
 
@@ -36,11 +40,15 @@ export function applySegmentZoom(
   panelTriggerMode: ScopeTriggerMode
 ): void {
   const vp = resolveSegmentViewport(seg, panelTriggerMode);
-  const nextMs = fine ? stepMsPerDivFine(seg.msPerDiv, dir) : stepMsPerDiv(seg.msPerDiv, dir);
+  let nextMs = fine ? stepMsPerDivFine(seg.msPerDiv, dir) : stepMsPerDiv(seg.msPerDiv, dir);
+  if (dir > 0 && vp.tFirst !== null && vp.tLatest !== null) {
+    const maxMs = computeMaxZoomSpan(vp.tFirst, vp.tLatest) * 100;
+    nextMs = Math.min(nextMs, Math.max(seg.msPerDiv, maxMs));
+  }
   const newSpan = Math.max(0.0002, (nextMs / 1000) * 10);
   const zoomed = zoomAtCursor(
     { viewStart: vp.viewStart, viewEnd: vp.viewEnd, followLive: seg.followLive !== false, frozen: seg.frozen },
-    newSpan, cursorRatio, vp.tLatest
+    newSpan, cursorRatio, vp.tFirst, vp.tLatest
   );
   seg.msPerDiv = nextMs;
   seg.followLive = zoomed.followLive;
@@ -75,28 +83,11 @@ export function applySegmentPreRoll(seg: ScopeSegment, key: string, batch: Scope
   if (batch.length === 0 || seg.frozen) return false;
   const tr = seg.traces.find((t) => `${t.targetKind === 'component' ? 'c' : 'w'}:${t.targetId}` === key);
   if (!tr) return false;
-  prependPreRollSamples(tr, batch, MAX_RAW_SAMPLES);
-  seg.samples = seg.traces[0].samples;
-  if (seg.followLive !== false && tr.samples.length > 0) {
-    seg.viewEnd = tr.samples[tr.samples.length - 1].t;
+  tr.ring.prependPreRoll(batch);
+  if (seg.followLive !== false) {
+    seg.viewEnd = tr.ring.lastT() ?? seg.viewEnd;
   }
   return true;
-}
-
-export const TRACE_PALETTE: Array<{ v: string; i: string; p: string }> = [
-  { v: '#38bdf8', i: '#f59e0b', p: '#c084fc' },
-  { v: '#22c55e', i: '#fb7185', p: '#fde047' },
-  { v: '#60a5fa', i: '#f97316', p: '#2dd4bf' },
-  { v: '#e879f9', i: '#34d399', p: '#fbbf24' },
-  { v: '#f43f5e', i: '#38bdf8', p: '#a3e635' },
-  { v: '#2dd4bf', i: '#eab308', p: '#f472b6' },
-];
-
-export interface ScopeWindowSlice {
-  slice: ScopeSample[];
-  tStart: number;
-  tEnd: number;
-  triggered: boolean;
 }
 
 export function getSegmentTraceColors(seg: ScopeSegment): { vColor: string; iColor: string; pColor: string } {
@@ -125,24 +116,4 @@ export function sampleComponentForScope(comp: Component, snap: TickSnapshot): { 
     return { v: snap.componentVoltages[comp.id] ?? 0, cur: snap.componentCurrents?.[comp.id] ?? 0 };
   }
   return { v: snap.componentStates?.[comp.id] ? 1 : 0, cur: 0 };
-}
-
-export function getVisibleSlice(
-  samples: ScopeSample[],
-  winSec: number,
-  triggerMode: ScopeTriggerMode = 'free'
-): ScopeWindowSlice {
-  if (samples.length === 0) return { slice: [], tStart: 0, tEnd: winSec, triggered: false };
-  const latestT = samples[samples.length - 1].t;
-  if (triggerMode === 'trigger' && samples.length >= 6) {
-    const tTrig = findStableRisingTrigger(samples, latestT, winSec);
-    if (tTrig !== null) {
-      const tEnd = tTrig + winSec;
-      const i0 = lowerBoundT(samples, tTrig), i1 = upperBoundT(samples, tEnd);
-      const slice = samples.slice(i0, i1 + 1);
-      if (slice.length >= 2) return { slice, tStart: tTrig, tEnd, triggered: true };
-    }
-  }
-  const tStart = latestT - winSec;
-  return { slice: samples.slice(lowerBoundT(samples, tStart)), tStart, tEnd: latestT, triggered: false };
 }

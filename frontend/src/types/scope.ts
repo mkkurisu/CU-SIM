@@ -7,18 +7,38 @@ export interface ScopeSample {
   i: number;
 }
 
-export interface ScopeBucket {
-  t: number;
+export interface ScopeWindowStats {
   vMin: number;
   vMax: number;
   vAvg: number;
   iMin: number;
   iMax: number;
   iAvg: number;
-  pMin: number;
-  pMax: number;
   pAvg: number;
   count: number;
+}
+
+export interface ScopeRingLike {
+  readonly capacity: number;
+  readonly length: number;
+  tAt(idx: number): number;
+  vAt(idx: number): number;
+  iAt(idx: number): number;
+  pAt(idx: number): number;
+  firstT(): number | null;
+  lastT(): number | null;
+  clear(): void;
+  push(t: number, v: number, i: number): boolean;
+  ingestBatch(incoming: ScopeSample[]): boolean;
+  prependPreRoll(preRoll: ScopeSample[]): void;
+  firstIndexAtOrAfter(targetT: number): number;
+  lastIndexAtOrBefore(targetT: number): number;
+  lowerBound(targetT: number): number;
+  upperBound(targetT: number): number;
+  sampleAtTime(targetT: number): { v: number; i: number } | null;
+  extractSlice(i0: number, i1: number, maxPoints?: number): ScopeSample[];
+  toArray(): ScopeSample[];
+  computeWindowStats(i0: number, i1: number): ScopeWindowStats | null;
 }
 
 export interface ScopeInfoFlags {
@@ -46,8 +66,7 @@ export interface ScopeTraceItem {
   showV: boolean;
   showI: boolean;
   showP: boolean;
-  samples: ScopeSample[];
-  buckets?: ScopeBucket[];
+  ring: ScopeRingLike;
 }
 
 export interface ScopeFloatingRect {
@@ -83,7 +102,6 @@ export interface ScopeSegment {
   undocked?: boolean;
   floatRect?: ScopeFloatingRect;
   traces: ScopeTraceItem[];
-  samples: ScopeSample[];
 }
 
 export interface ScopeLayoutRow {

@@ -175,13 +175,8 @@ func (e *Engine) Step(
 	wSumV, wSumV2, wSumI, wSumI2 := make(map[string]float64, len(p.Wires)), make(map[string]float64, len(p.Wires)), make(map[string]float64, len(p.Wires)), make(map[string]float64, len(p.Wires))
 	wireInstI := make(map[string]float64, len(p.Wires))
 
-	sampleStride := 1
-	if len(watchKeys) > 0 {
-		sampleStride = computeScopeStride(maxSourceFreq(elems), dt, subDt, substeps)
-		res.ScopeSamples = make(map[string][]models.ScopeSample, len(watchKeys))
-	}
-
-	preRollStride := computePreRollStride(dt, subDt, substeps)
+	sc := newScopeCapture(watchKeys, substeps)
+	preRollStride := computePreRollStride(maxSourceFreq(elems), dt, subDt, substeps)
 	prevPwm := pwmStateHash(elems, e.simTime, subDt)
 	totalStepDt := 0.0
 	for s := 0; s < substeps; s++ {
@@ -229,10 +224,13 @@ func (e *Engine) Step(
 			e.recordPreRoll(p, elems, wireInstI)
 		}
 		curPwm := pwmStateHash(elems, e.simTime, subDt)
-		if len(watchKeys) > 0 && ((sampleStride == substeps && s == substeps-1) || (sampleStride < substeps && (s%sampleStride == 0 || s == substeps-1)) || curPwm != prevPwm) {
-			e.appendScopeSamples(p, elems, wireInstI, watchKeys, res.ScopeSamples)
+		if sc != nil {
+			sc.recordSubstep(s, s == substeps-1, e.simTime, p, elems, e.xBuf, nl.WireNodeIdx, wireInstI, e.displayCompCurrent, curPwm != prevPwm)
 		}
 		prevPwm = curPwm
+	}
+	if sc != nil {
+		res.ScopeSamples = sc.finish()
 	}
 
 	for _, el := range elems {

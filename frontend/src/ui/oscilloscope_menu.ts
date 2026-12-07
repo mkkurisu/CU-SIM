@@ -1,6 +1,5 @@
 import { api } from '../services/api';
 import type { ScopeScaleMode, ScopeSegment } from '../types/scope';
-import { sampleAtTime } from './oscilloscope_cursor';
 import { escHtml } from './oscilloscope_draw';
 import { showToast } from './toast';
 
@@ -151,8 +150,9 @@ export function openScopeContextMenu(
 
 export function buildScopeCSV(seg: ScopeSegment): string {
   const traces = seg.traces?.length ? seg.traces : [];
-  if (traces.length <= 1) {
-    const samples = traces[0]?.samples ?? seg.samples;
+  if (traces.length === 0) return 'time_s,V,I,P\n';
+  if (traces.length === 1) {
+    const samples = traces[0].ring.toArray();
     const rows = ['time_s,V,I,P'];
     for (const s of samples) {
       rows.push(`${s.t},${s.v},${s.i},${s.v * s.i}`);
@@ -166,11 +166,11 @@ export function buildScopeCSV(seg: ScopeSegment): string {
     headers.push(`${safe}_V`, `${safe}_I`, `${safe}_P`);
   }
   const rows = [headers.join(',')];
-  const baseSamples = traces[0].samples;
+  const baseSamples = traces[0].ring.toArray();
   for (const s of baseSamples) {
     const cols = [String(s.t), String(s.v), String(s.i), String(s.v * s.i)];
     for (let k = 1; k < traces.length; k++) {
-      const pt = sampleAtTime(traces[k].samples, s.t);
+      const pt = traces[k].ring.sampleAtTime(s.t);
       const v = pt?.v ?? 0;
       const i = pt?.i ?? 0;
       cols.push(String(v), String(i), String(v * i));

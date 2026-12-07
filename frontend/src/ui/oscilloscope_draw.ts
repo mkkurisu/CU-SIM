@@ -7,14 +7,13 @@ import {
 import { drawScopeCrosshair, type CrosshairTraceData } from './oscilloscope_cursor';
 import { formatScopeAmp, formatScopePower, formatScopeVolt } from './oscilloscope_format';
 import { type ScopeMetrics } from './oscilloscope_metrics';
-import { findFirstAtOrAfter, findLastAtOrBefore, traceStitchedWaveform } from './oscilloscope_plot';
+import { traceRingWaveform } from './oscilloscope_plot';
 import { getSegmentTraceColors } from './oscilloscope_signal';
 import { resolveSegmentViewport, type ResolvedViewport } from './oscilloscope_viewport';
 
 export {
   assignCombinedTraceColors,
   getSegmentTraceColors,
-  getVisibleSlice,
   MS_PER_DIV_STEPS,
   sampleComponentForScope,
 } from './oscilloscope_signal';
@@ -45,7 +44,7 @@ export function drawScopeSegmentWaveform(
 
   const traces = seg.traces?.length ? seg.traces : [];
   const vp = resolvedVp ?? resolveSegmentViewport(seg, panelTriggerMode);
-  if (vp.tFirst === null || vp.tLatest === null || traces.every((t) => t.samples.length < 2 && (t.buckets?.length ?? 0) < 2)) {
+  if (vp.tFirst === null || vp.tLatest === null || traces.every((t) => t.ring.length < 2)) {
     return [];
   }
 
@@ -65,28 +64,13 @@ export function drawScopeSegmentWaveform(
     if (tr.showV) anyV = true;
     if (tr.showI) anyI = true;
     if (tr.showP) anyP = true;
-    const highResFirst = tr.samples.length > 0 ? tr.samples[0].t : Infinity;
-    const b = tr.buckets ?? [];
-    if (b.length > 0 && vp.viewStart < highResFirst - 1e-9) {
-      const b0 = findFirstAtOrAfter(b, vp.viewStart);
-      const b1 = findLastAtOrBefore(b, Math.min(vp.viewEnd, highResFirst - 1e-12));
-      for (let k = b0; k <= b1; k++) {
-        const bk = b[k];
-        visMaxV = Math.max(visMaxV, Math.abs(bk.vMin), Math.abs(bk.vMax));
-        visMaxI = Math.max(visMaxI, Math.abs(bk.iMin), Math.abs(bk.iMax));
-        visMaxP = Math.max(visMaxP, Math.abs(bk.pMin), Math.abs(bk.pMax));
-      }
-    }
-    if (tr.samples.length > 0 && vp.viewEnd >= highResFirst - 1e-9) {
-      const r0 = findFirstAtOrAfter(tr.samples, Math.max(vp.viewStart, highResFirst));
-      const r1 = findLastAtOrBefore(tr.samples, vp.viewEnd);
-      for (let k = r0; k <= r1; k++) {
-        const s = tr.samples[k];
-        if (Math.abs(s.v) > visMaxV) visMaxV = Math.abs(s.v);
-        if (Math.abs(s.i) > visMaxI) visMaxI = Math.abs(s.i);
-        const pa = Math.abs(s.v * s.i);
-        if (pa > visMaxP) visMaxP = pa;
-      }
+    const r0 = tr.ring.lowerBound(vp.viewStart);
+    const r1 = tr.ring.upperBound(vp.viewEnd);
+    const st = r1 >= r0 ? tr.ring.computeWindowStats(r0, r1) : null;
+    if (st) {
+      visMaxV = Math.max(visMaxV, Math.abs(st.vMin), Math.abs(st.vMax));
+      visMaxI = Math.max(visMaxI, Math.abs(st.iMin), Math.abs(st.iMax));
+      visMaxP = Math.max(visMaxP, Math.abs(st.vMin * st.iMin), Math.abs(st.vMax * st.iMax), Math.abs(st.vMin * st.iMax), Math.abs(st.vMax * st.iMin));
     }
   }
 
@@ -106,10 +90,7 @@ export function drawScopeSegmentWaveform(
   }
 
   const chTraces: CrosshairTraceData[] = [];
-  const strokeCh = (
-    color: string, lineWidth: number, dash: number[] | undefined,
-    drawFn: () => void
-  ) => {
+  const strokeCh = (color: string, lineWidth: number, dash: number[] | undefined, drawFn: () => void) => {
     ctx.save();
     ctx.strokeStyle = color;
     ctx.lineWidth = lineWidth;
@@ -121,23 +102,11 @@ export function drawScopeSegmentWaveform(
   };
 
   for (const tr of traces) {
-    if (tr.showV) {
-      strokeCh(tr.vColor, 2.0, undefined, () =>
-        traceStitchedWaveform(ctx, tr.samples, tr.buckets, vp.viewStart, vp.viewEnd, w, h, scaleV, (s) => s.v, (b) => b.vMin, (b) => b.vMax)
-      );
-    }
-    if (tr.showI) {
-      strokeCh(tr.iColor, 1.6, [5, 3], () =>
-        traceStitchedWaveform(ctx, tr.samples, tr.buckets, vp.viewStart, vp.viewEnd, w, h, scaleI, (s) => s.i, (b) => b.iMin, (b) => b.iMax)
-      );
-    }
-    if (tr.showP) {
-      strokeCh(tr.pColor, 1.5, [2, 2], () =>
-        traceStitchedWaveform(ctx, tr.samples, tr.buckets, vp.viewStart, vp.viewEnd, w, h, scaleP, (s) => s.v * s.i, (b) => b.pMin, (b) => b.pMax)
-      );
-    }
+    if (tr.showV) strokeCh(tr.vColor, 2.0, undefined, () => traceRingWaveform(ctx, tr.ring, vp.viewStart, vp.viewEnd, w, h, scaleV, 'v'));
+    if (tr.showI) strokeCh(tr.iColor, 1.6, [5, 3], () => traceRingWaveform(ctx, tr.ring, vp.viewStart, vp.viewEnd, w, h, scaleI, 'i'));
+    if (tr.showP) strokeCh(tr.pColor, 1.5, [2, 2], () => traceRingWaveform(ctx, tr.ring, vp.viewStart, vp.viewEnd, w, h, scaleP, 'p'));
     chTraces.push({
-      label: tr.label, samples: tr.samples, buckets: tr.buckets,
+      label: tr.label, ring: tr.ring,
       scaleV, scaleI, scaleP, showV: tr.showV, showI: tr.showI, showP: tr.showP,
       vColor: tr.vColor, iColor: tr.iColor, pColor: tr.pColor,
     });

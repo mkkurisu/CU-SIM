@@ -3,9 +3,10 @@ package mna
 import "math"
 
 type copperIsland struct {
-	verts   []int     // global vertex indices in this connected island
-	edges   []netEdge // edges belonging to this island (referencing global u, v)
-	isTree  bool
+	verts     []int     // global vertex indices in this connected island
+	edges     []netEdge // edges belonging to this island (referencing global u, v)
+	meshEdges []netEdge // localized u, v edges for Laplacian solve
+	isTree    bool
 	parent  []int // local parent index (-1 for root 0)
 	parEdge []int // index into island.edges (-1 for root 0)
 	order   []int // local BFS order
@@ -74,9 +75,8 @@ func buildCopperIslands(numVerts int, edges []netEdge) []*copperIsland {
 			edges:  islEdges,
 			isTree: len(islEdges) == len(verts)-1,
 		}
-		if isl.isTree {
-			isl.initTree(localMap)
-		} else {
+		isl.initTree(localMap)
+		if !isl.isTree {
 			isl.initMesh(localMap)
 		}
 		islands = append(islands, isl)
@@ -148,10 +148,12 @@ func (isl *copperIsland) initMesh(localMap map[int]int) {
 			a[j*dim+j] += g
 		}
 	}
-	// Replace edge u,v with local indices for fast solve().
-	for ei := range isl.edges {
-		isl.edges[ei].u = localMap[isl.edges[ei].u]
-		isl.edges[ei].v = localMap[isl.edges[ei].v]
+	// Build localized meshEdges for fast solve(), preserving global u/v in isl.edges for tree fallback.
+	isl.meshEdges = make([]netEdge, len(isl.edges))
+	for ei, e := range isl.edges {
+		e.u = localMap[e.u]
+		e.v = localMap[e.v]
+		isl.meshEdges[ei] = e
 	}
 	isl.aBuf = a
 	isl.rhsBuf = make([]float64, dim)
@@ -160,7 +162,7 @@ func (isl *copperIsland) initMesh(localMap map[int]int) {
 }
 
 func (isl *copperIsland) solve(inj []float64, out map[string]float64) {
-	if isl.isTree {
+	if isl.isTree || !isl.lu.valid {
 		localInj := make([]float64, len(isl.verts))
 		for li, gv := range isl.verts {
 			localInj[li] = inj[gv]
@@ -195,7 +197,7 @@ func (isl *copperIsland) solve(inj []float64, out map[string]float64) {
 		isl.rhsBuf[i] = inj[isl.verts[i+1]]
 	}
 	isl.lu.Solve(isl.rhsBuf, isl.phiBuf)
-	for _, e := range isl.edges {
+	for _, e := range isl.meshEdges {
 		if e.wireID == "" {
 			continue
 		}

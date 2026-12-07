@@ -34,30 +34,6 @@ func initStepResult(p models.Project, nl *Netlist, elems []Elem) StepResult {
 	}
 }
 
-func (e *Engine) appendScopeSamples(
-	p models.Project,
-	elems []Elem,
-	wireInstI map[string]float64,
-	watchKeys map[string]bool,
-	out map[string][]models.ScopeSample,
-) {
-	tSample := math.Round(e.simTime*1e7) / 1e7
-	for _, el := range elems {
-		k := "c:" + el.compID
-		if watchKeys[k] {
-			out[k] = append(out[k], models.ScopeSample{T: tSample, V: el.voltInst, I: e.displayCompCurrent(el)})
-		}
-	}
-	for _, w := range p.Wires {
-		k := "w:" + w.ID
-		if watchKeys[k] {
-			out[k] = append(out[k], models.ScopeSample{
-				T: tSample, V: nodeVolt(e.xBuf, e.netlist.WireNodeIdx[w.ID]), I: wireInstI[w.ID],
-			})
-		}
-	}
-}
-
 func (e *Engine) populateResults(
 	p models.Project,
 	elems []Elem,
@@ -201,22 +177,6 @@ func chooseSubstepping(elems []Elem, dt float64) (float64, int) {
 		steps = 1000
 	}
 	return dt / float64(steps), steps
-}
-
-func computeScopeStride(fMax, dt, subDt float64, substeps int) int {
-	if fMax <= 200 && dt > 0 && dt <= 200e-6 {
-		return substeps
-	}
-	targetScopeDt := math.Min(0.001, 1.0/(50.0*math.Max(1.0, fMax)))
-	stride := int(math.Floor(targetScopeDt / math.Max(1e-9, subDt)))
-	if stride < 1 {
-		stride = 1
-	}
-	minStride := (substeps + 127) / 128
-	if stride < minStride {
-		stride = minStride
-	}
-	return stride
 }
 
 func pwmStateHash(elems []Elem, t, subDt float64) uint64 {

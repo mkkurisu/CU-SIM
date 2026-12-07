@@ -1,6 +1,5 @@
 import {
   DEFAULT_SCOPE_INFO,
-  type ScopeBucket,
   type ScopeCanvasTagHit,
   type ScopeSegment,
   type ScopeTriggerMode,
@@ -16,13 +15,8 @@ import {
   formatScopeVolt,
 } from './oscilloscope_format';
 import { cleanZero, computeScopeMetrics, type ScopeMetrics } from './oscilloscope_metrics';
-import { formatMsPerDiv, normalizeSegmentTraces } from './oscilloscope_model';
-import {
-  lowerBoundT,
-  resolveSegmentViewport,
-  upperBoundT,
-  type ResolvedViewport,
-} from './oscilloscope_viewport';
+import { normalizeSegmentTraces } from './oscilloscope_model';
+import { resolveSegmentViewport, type ResolvedViewport } from './oscilloscope_viewport';
 import { tooltipManager } from './tooltip';
 
 export {
@@ -40,7 +34,7 @@ export {
 const canvasHits = new WeakMap<HTMLCanvasElement, ScopeCanvasTagHit[]>();
 const metricsCache = new WeakMap<
   ScopeSegment,
-  { atMs: number; msDiv: number; rawLen: number; buckLen: number; frozen: boolean; followLive: boolean; viewEnd: number; m: ScopeMetrics }
+  { atMs: number; msDiv: number; ringLen: number; lastT: number; frozen: boolean; followLive: boolean; viewEnd: number; m: ScopeMetrics }
 >();
 
 const METRIC_CHIPS: Array<{ key: string; tip: string }> = [
@@ -201,7 +195,7 @@ export function drawScopeSegmentCard(
     freq: info.freq ? formatScopeFreq(m.freqHz) : null,
     duty: info.duty && m.dutyCyclePct !== null ? `Duty ${formatScopeDuty(m.dutyCyclePct)}` : null,
     phase: info.phase && m.phaseDeg !== null ? `φ ${formatScopePhase(m.phaseDeg)}` : null,
-    msDiv: `${formatMsPerDiv(seg.msPerDiv)}ms/div`,
+    msDiv: `${Number(seg.msPerDiv.toFixed(2))}ms/div`,
     paused: seg.frozen ? 'DURAKLATILDI' : null,
   };
   card.querySelectorAll<HTMLElement>('.scope-metric-chip').forEach((chip) => {
@@ -214,17 +208,17 @@ export function drawScopeSegmentCard(
 }
 
 function getCachedMetrics(seg: ScopeSegment, vp: ResolvedViewport): ScopeMetrics {
-  const p = seg.traces[0];
-  const buckLen = p.buckets?.length ?? 0;
-  const rawLen = p.samples.length;
+  const ring = seg.traces[0].ring;
+  const ringLen = ring.length;
+  const lastT = ring.lastT() ?? -1;
   const followLive = seg.followLive !== false;
   const now = performance.now();
   const cached = metricsCache.get(seg);
   if (
     cached &&
     cached.msDiv === seg.msPerDiv &&
-    cached.rawLen === rawLen &&
-    cached.buckLen === buckLen &&
+    cached.ringLen === ringLen &&
+    cached.lastT === lastT &&
     cached.frozen === seg.frozen &&
     cached.followLive === followLive &&
     Math.abs(cached.viewEnd - vp.viewEnd) < 1e-9 &&
@@ -233,51 +227,25 @@ function getCachedMetrics(seg: ScopeSegment, vp: ResolvedViewport): ScopeMetrics
     return cached.m;
   }
 
-  const rawTail = rawLen > 2400 ? p.samples.slice(-2400) : p.samples;
-  const highResFirst = p.samples.length > 0 ? p.samples[0].t : Infinity;
-  const useBuckets = Boolean(p.buckets && p.buckets.length >= 2 && vp.viewStart < highResFirst - 1e-9);
+  const i0 = ring.lowerBound(vp.viewStart);
+  const i1 = ring.upperBound(vp.viewEnd);
+  const winSlice = i1 >= i0 ? ring.extractSlice(i0, i1, 4000) : [];
+  const tail = ringLen > 0 ? ring.extractSlice(Math.max(0, ringLen - 4000), ringLen - 1, 4000) : [];
+  let m = computeScopeMetrics(winSlice.length > 0 ? winSlice : tail, tail);
 
-  let m: ScopeMetrics;
-  if (useBuckets && p.buckets) {
-    const i0 = lowerBoundT(p.samples, Math.max(vp.viewStart, highResFirst));
-    const i1 = upperBoundT(p.samples, vp.viewEnd);
-    const rawWin = vp.viewEnd >= highResFirst && i1 >= i0 ? p.samples.slice(Math.max(i0, i1 - 2499), i1 + 1) : rawTail;
-    const base = computeScopeMetrics(rawWin.length > 0 ? rawWin : rawTail, rawTail);
-    m = mergeBucketExtremes(base, p.buckets, lowerBoundT(p.buckets, vp.viewStart), upperBoundT(p.buckets, vp.viewEnd));
-  } else {
-    const i0 = lowerBoundT(p.samples, vp.viewStart);
-    const i1 = upperBoundT(p.samples, vp.viewEnd);
-    const span = i1 >= i0 ? p.samples.slice(Math.max(i0, i1 - 2499), i1 + 1) : rawTail;
-    m = computeScopeMetrics(span.length > 0 ? span : rawTail, rawTail);
+  if (i1 - i0 + 1 > 4000) {
+    const st = ring.computeWindowStats(i0, i1);
+    if (st) {
+      m = {
+        ...m,
+        vMin: cleanZero(st.vMin), vMax: cleanZero(st.vMax), vPp: cleanZero(st.vMax - st.vMin),
+        iMin: cleanZero(st.iMin), iMax: cleanZero(st.iMax),
+        vAvg: cleanZero(st.vAvg), iAvg: cleanZero(st.iAvg), pAvg: cleanZero(st.pAvg),
+      };
+    }
   }
   metricsCache.set(seg, {
-    atMs: now, msDiv: seg.msPerDiv, rawLen, buckLen, frozen: seg.frozen, followLive, viewEnd: vp.viewEnd, m,
+    atMs: now, msDiv: seg.msPerDiv, ringLen, lastT, frozen: seg.frozen, followLive, viewEnd: vp.viewEnd, m,
   });
   return m;
-}
-
-function mergeBucketExtremes(base: ScopeMetrics, buckets: ScopeBucket[], b0: number, b1: number): ScopeMetrics {
-  if (b1 < b0 || buckets.length === 0) return base;
-  let vMin = buckets[b0].vMin, vMax = buckets[b0].vMax;
-  let iMin = buckets[b0].iMin, iMax = buckets[b0].iMax;
-  let sV = 0, sI = 0, sP = 0, cnt = 0;
-  for (let k = b0; k <= b1; k++) {
-    const b = buckets[k];
-    if (b.vMin < vMin) vMin = b.vMin;
-    if (b.vMax > vMax) vMax = b.vMax;
-    if (b.iMin < iMin) iMin = b.iMin;
-    if (b.iMax > iMax) iMax = b.iMax;
-    sV += b.vAvg * b.count;
-    sI += b.iAvg * b.count;
-    sP += b.pAvg * b.count;
-    cnt += b.count;
-  }
-  return {
-    ...base,
-    vMin: cleanZero(vMin), vMax: cleanZero(vMax), vPp: cleanZero(vMax - vMin),
-    iMin: cleanZero(iMin), iMax: cleanZero(iMax),
-    vAvg: cnt > 0 ? cleanZero(sV / cnt) : base.vAvg,
-    iAvg: cnt > 0 ? cleanZero(sI / cnt) : base.iAvg,
-    pAvg: cnt > 0 ? cleanZero(sP / cnt) : base.pAvg,
-  };
 }
