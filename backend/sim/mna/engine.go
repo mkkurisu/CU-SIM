@@ -25,6 +25,7 @@ type StepResult struct {
 	PinVoltages       map[string][]float64
 	MeterValues       map[string]float64
 	LedBrightness     map[string]float64
+	SemiStates        map[string]models.SemiState
 	AcFrequency       float64
 	Warning           string
 	ShortCircuit      *models.ShortCircuitInfo
@@ -48,6 +49,7 @@ type Engine struct {
 	stats                *rollingStats
 	preRoll              *preRollBuffer
 	sourceCurrentPassive bool
+	nlFactorValid        bool
 	CacheHits            uint64
 	FactorCount          uint64
 }
@@ -78,6 +80,7 @@ func (e *Engine) Reset() {
 	e.elemMem = make(map[string]elemMemory)
 	e.lu.Invalidate()
 	e.matKey = ""
+	e.nlFactorValid = false
 	e.flow = nil
 	e.flowSig = ""
 	e.stats.clear()
@@ -109,6 +112,7 @@ func (e *Engine) PruneMissing(p models.Project) {
 	e.preRoll.prune(cPresent, wPresent)
 	e.lu.Invalidate()
 	e.matKey = ""
+	e.nlFactorValid = false
 	e.flow = nil
 	e.flowSig = ""
 }
@@ -130,6 +134,9 @@ func (e *Engine) Step(
 	}
 	elems, numBranches := buildElements(p, nl, e.elemMem)
 	updateCurrentSourceOpenState(elems, inputs)
+	nodeGMin, inLoop := computeNodeGMin(nl.NumNodes, elems, inputs)
+	updateOpenSemiconductors(elems, inLoop)
+	hasNL := hasNonlinearElements(elems)
 	e.elems = elems
 	e.numBranches = numBranches
 	for _, el := range elems {
@@ -183,7 +190,7 @@ func (e *Engine) Step(
 		if dt > 0 {
 			e.simTime += subDt
 		}
-		if err := e.solveSubstep(topoKey, dim, inputs, subDt); err != nil {
+		if err := e.solveSubstep(topoKey, dim, inputs, subDt, nodeGMin, hasNL); err != nil {
 			if dt > 0 {
 				e.simTime -= subDt
 			}
@@ -234,54 +241,18 @@ func (e *Engine) Step(
 	}
 
 	for _, el := range elems {
-		e.elemMem[el.compID] = elemMemory{prevV: el.prevV, prevI: el.prevI, conducting: el.conducting}
+		e.elemMem[el.compID] = elemMemory{
+			prevV:      el.prevV,
+			prevI:      el.prevI,
+			conducting: el.conducting,
+			v1Op:       el.v1Op,
+			v2Op:       el.v2Op,
+			semiRegion: el.semiRegion,
+		}
 	}
 	if dt <= 0 {
 		e.stats.clear()
 	}
 	e.populateResults(p, elems, inputs, totalStepDt, cSumV, cSumV2, cSumI, cSumI2, cSumP, wSumV, wSumV2, wSumI, wSumI2, wireInstI, &res)
 	return res
-}
-
-func (e *Engine) solveSubstep(topoKey string, dim int, inputs map[string]bool, subDt float64) error {
-	for iter := 0; iter < 12; iter++ {
-		key := buildStateKey(topoKey, e.elems, inputs)
-		if key != e.matKey || !e.lu.valid {
-			stampMatrix(e.aBuf, dim, e.netlist.NumNodes, e.elems, inputs, subDt)
-			if err := e.lu.Factorize(e.aBuf, dim); err != nil {
-				e.matKey = ""
-				return err
-			}
-			e.matKey = key
-			e.FactorCount++
-		} else {
-			e.CacheHits++
-		}
-		stampRHS(e.zBuf, dim, e.netlist.NumNodes, e.elems, e.simTime, subDt)
-		e.lu.Solve(e.zBuf, e.xBuf)
-		dCh := checkDiodeTransitions(e.xBuf, e.elems)
-		cCh := checkCurrentSourceCompliance(e.xBuf, e.elems)
-		if !dCh && !cCh {
-			break
-		}
-	}
-	return nil
-}
-
-func (e *Engine) ensureBuffers(dim int) {
-	if cap(e.aBuf) < dim*dim {
-		e.aBuf = make([]float64, dim*dim)
-	} else {
-		e.aBuf = e.aBuf[:dim*dim]
-	}
-	if cap(e.zBuf) < dim {
-		e.zBuf = make([]float64, dim)
-	} else {
-		e.zBuf = e.zBuf[:dim]
-	}
-	if cap(e.xBuf) < dim {
-		e.xBuf = make([]float64, dim)
-	} else {
-		e.xBuf = e.xBuf[:dim]
-	}
 }

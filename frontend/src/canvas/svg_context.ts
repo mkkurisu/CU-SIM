@@ -138,9 +138,11 @@ export class SvgRecordingContext {
     const full = Math.abs(diff) >= Math.PI * 2 - 1e-4;
     const sp = this.pt(x + r * Math.cos(startAngle), y + r * Math.sin(startAngle));
     const ep = this.pt(x + r * Math.cos(endAngle), y + r * Math.sin(endAngle));
+    const det = this.st.mat[0] * this.st.mat[3] - this.st.mat[1] * this.st.mat[2];
+    const sweepFlag = (ccw ? 0 : 1) ^ (det < 0 ? 1 : 0);
     this.ops.push({
       kind: 'A', cx: c.x, cy: c.y, r: sr, sx: sp.x, sy: sp.y, ex: ep.x, ey: ep.y,
-      large: Math.abs(diff) > Math.PI ? 1 : 0, sweep: ccw ? 0 : 1, full,
+      large: Math.abs(diff) > Math.PI ? 1 : 0, sweep: sweepFlag, full,
     });
   }
 

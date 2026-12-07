@@ -2,7 +2,7 @@ import type { Component } from '../types/circuit';
 
 const KNOWN_PREFIXES = new Set([
   'coil', 'tmr', 'cont', 'but', 'prot', 'eng', 'meas', 'src', 'act', 'pas',
-  'res', 'cap', 'ind', 'dio', 'led', 'sw', 'gnd', 'txt', 'cmp',
+  'res', 'cap', 'ind', 'dio', 'zener', 'tr', 'led', 'sw', 'gnd', 'txt', 'cmp',
 ]);
 
 export function getIdPrefix(type: string): string {
@@ -62,6 +62,15 @@ export function getIdPrefix(type: string): string {
       return 'ind';
     case 'diode':
       return 'dio';
+    case 'zener_diode':
+      return 'zener';
+    case 'bjt_npn':
+    case 'bjt_pnp':
+    case 'jfet_n':
+    case 'jfet_p':
+    case 'mosfet_n':
+    case 'mosfet_p':
+      return 'tr';
     case 'led':
       return 'led';
     case 'switch_spst':

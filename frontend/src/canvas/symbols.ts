@@ -32,6 +32,9 @@ export function drawComponentSymbol(
   ctx.save();
   ctx.translate(comp.x, comp.y);
   ctx.rotate((comp.rotation * Math.PI) / 180);
+  const fx = comp.props?.flipX ? -1 : 1;
+  const fy = comp.props?.flipY ? -1 : 1;
+  if (fx !== 1 || fy !== 1) ctx.scale(fx, fy);
 
   ctx.strokeStyle = opts.selected ? opts.extra.accentColor : opts.extra.isLight ? '#1e293b' : '#e2e8f0';
   ctx.fillStyle = opts.extra.isLight ? '#ffffff' : '#1e293b';
@@ -149,6 +152,15 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
     else if (rot === 180) { dy = -22; }
     else if (rot === 90) { dx = -24; dy = -4; align = 'right'; }
     else { dx = 24; dy = -4; align = 'left'; }
+  } else if (isThreePinSemi(comp.type)) {
+    const fx = comp.props?.flipX ? -1 : 1;
+    if (rot === 0 || rot === 180) {
+      const s = (rot === 0 ? 1 : -1) * fx;
+      dx = 26 * s; dy = -4; align = s > 0 ? 'left' : 'right';
+    } else {
+      const s = (rot === 90 ? 1 : -1) * fx;
+      dx = 0; dy = s > 0 ? 34 : -28; align = 'center';
+    }
   } else if (comp.type === 'ground_pe' || comp.type === 'gnd') {
     dy = rot === 180 ? -28 : 24;
   } else if (vertical) {
@@ -248,6 +260,9 @@ function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, opts: Dr
   }
   ctx.restore();
 }
+
+const THREE_PIN_SEMI = new Set(['bjt_npn', 'bjt_pnp', 'jfet_n', 'jfet_p', 'mosfet_n', 'mosfet_p']);
+function isThreePinSemi(type: string): boolean { return THREE_PIN_SEMI.has(type); }
 
 function numProp(comp: Component, key: string, fallback: number): number {
   const raw = comp.props?.[key];

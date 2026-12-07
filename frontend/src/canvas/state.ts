@@ -97,26 +97,13 @@ export class CanvasState {
     this.nextId = this.project.components.length + this.project.wires.length + 1;
   }
 
-  clearSelection(): void {
-    this.selectedComponentIds.clear();
-    this.selectedWireIds.clear();
-  }
-
-  selectSingleComponent(id: string): void {
-    this.selectedComponentIds = new Set([id]);
-    this.selectedWireIds.clear();
-  }
-
-  selectSingleWire(id: string): void {
-    this.selectedComponentIds.clear();
-    this.selectedWireIds = new Set([id]);
-  }
-
+  clearSelection(): void { this.selectedComponentIds.clear(); this.selectedWireIds.clear(); }
+  selectSingleComponent(id: string): void { this.selectedComponentIds = new Set([id]); this.selectedWireIds.clear(); }
+  selectSingleWire(id: string): void { this.selectedComponentIds.clear(); this.selectedWireIds = new Set([id]); }
   toggleComponentSelection(id: string): void {
     if (this.selectedComponentIds.has(id)) this.selectedComponentIds.delete(id);
     else this.selectedComponentIds.add(id);
   }
-
   toggleWireSelection(id: string): void {
     if (this.selectedWireIds.has(id)) this.selectedWireIds.delete(id);
     else this.selectedWireIds.add(id);
@@ -195,6 +182,17 @@ export class CanvasState {
     return true;
   }
 
+  flipSelected(axis: 'x' | 'y'): boolean {
+    if (this.selectedComponentIds.size === 0) return false;
+    for (const c of this.project.components) {
+      if (!this.selectedComponentIds.has(c.id)) continue;
+      if (!c.props) c.props = {};
+      if (axis === 'x') c.props.flipX = !c.props.flipX;
+      else c.props.flipY = !c.props.flipY;
+    }
+    return true;
+  }
+
   deleteSelected(): boolean {
     if (this.selectedComponentIds.size === 0 && this.selectedWireIds.size === 0) return false;
     this.project.components = this.project.components.filter((c) => !this.selectedComponentIds.has(c.id));
@@ -250,12 +248,14 @@ export class CanvasState {
   }
 
   getPinWorldPos(comp: Component, pin: Pin): Point {
+    const lx = comp.props?.flipX ? -pin.relX : pin.relX;
+    const ly = comp.props?.flipY ? -pin.relY : pin.relY;
     const rot = ((comp.rotation % 360) + 360) % 360;
     const rad = (rot * Math.PI) / 180;
     const isOrtho = Math.abs(rot % 90) < 1e-4;
     const cos = isOrtho ? Math.round(Math.cos(rad)) : Math.cos(rad);
     const sin = isOrtho ? Math.round(Math.sin(rad)) : Math.sin(rad);
-    return { x: comp.x + pin.relX * cos - pin.relY * sin, y: comp.y + pin.relX * sin + pin.relY * cos };
+    return { x: comp.x + lx * cos - ly * sin, y: comp.y + lx * sin + ly * cos };
   }
 
   findPinAt(wx: number, wy: number, radius = 10): PinHit | null {

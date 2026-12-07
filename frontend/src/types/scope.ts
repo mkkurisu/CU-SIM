@@ -1,5 +1,6 @@
 export type ScopeTriggerMode = 'free' | 'trigger';
 export type ScopeScaleMode = 'auto' | 'max' | 'manual';
+export type ScopePlotMode = 'yt' | 'xy_vi' | 'xy_traces';
 
 export interface ScopeSample {
   t: number;
@@ -90,6 +91,7 @@ export interface ScopeSegment {
   showV?: boolean;
   showI?: boolean;
   showP?: boolean;
+  plotMode?: ScopePlotMode;
   triggerMode?: ScopeTriggerMode;
   scaleMode?: ScopeScaleMode;
   manualMaxV?: number;

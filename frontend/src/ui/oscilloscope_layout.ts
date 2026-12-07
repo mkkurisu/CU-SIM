@@ -135,7 +135,8 @@ export function mountFloatingWindow(
   seg: ScopeSegment,
   card: HTMLElement,
   signal: AbortSignal,
-  onRedraw: () => void
+  onRedraw: () => void,
+  onBusyChange?: (busy: boolean) => void
 ): HTMLElement {
   const win = document.createElement('div');
   win.className = 'scope-float-win';
@@ -152,6 +153,7 @@ export function mountFloatingWindow(
     grip.addEventListener('mousedown', (e) => {
       e.preventDefault(); e.stopPropagation();
       win.style.zIndex = String(nextFloatZ());
+      onBusyChange?.(true);
       const sx = e.clientX, sy = e.clientY, base = { ...(seg.floatRect || rect) };
       const onMove = (me: MouseEvent) => {
         const dx = me.clientX - sx, dy = me.clientY - sy, next = { ...base };
@@ -166,9 +168,15 @@ export function mountFloatingWindow(
         applyWinStyle(win, seg.floatRect);
         onRedraw();
       };
-      const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        window.removeEventListener('blur', onUp);
+        onBusyChange?.(false);
+      };
       window.addEventListener('mousemove', onMove, { signal });
       window.addEventListener('mouseup', onUp, { signal });
+      window.addEventListener('blur', onUp, { signal });
     });
     win.appendChild(grip);
   }
@@ -190,7 +198,8 @@ export function renderScopeSegmentsLayout(
   signal: AbortSignal,
   buildCard: (seg: ScopeSegment, floatWinRef?: { win?: HTMLElement }) => HTMLElement,
   onRedrawAll: () => void,
-  onRedrawSeg: (seg: ScopeSegment) => void
+  onRedrawSeg: (seg: ScopeSegment) => void,
+  onFloatBusyChange?: (busy: boolean) => void
 ): void {
   const segMap = new Map(segments.map((s) => [s.id, s]));
   if (rows.length === 0) {
@@ -224,7 +233,7 @@ export function renderScopeSegmentsLayout(
   for (const seg of segments) {
     if (!seg.undocked) continue;
     const ref: { win?: HTMLElement } = {};
-    ref.win = mountFloatingWindow(floatHost, seg, buildCard(seg, ref), signal, () => onRedrawSeg(seg));
+    ref.win = mountFloatingWindow(floatHost, seg, buildCard(seg, ref), signal, () => onRedrawSeg(seg), onFloatBusyChange);
   }
 }
 

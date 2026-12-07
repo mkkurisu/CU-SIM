@@ -1,11 +1,12 @@
 import { api } from '../services/api';
-import type { ScopeScaleMode, ScopeSegment } from '../types/scope';
+import type { ScopePlotMode, ScopeScaleMode, ScopeSegment } from '../types/scope';
 import { escHtml } from './oscilloscope_draw';
 import { showToast } from './toast';
 
 export interface ScopeMenuActions {
   onCombine: (sourceId: string) => void;
   onSplit: () => void;
+  onSetPlotMode: (mode: ScopePlotMode) => void;
   onToggleDock: () => void;
   onSetScaleMode: (mode: ScopeScaleMode) => void;
   onToggleFreeze: () => void;
@@ -36,6 +37,8 @@ export function openScopeContextMenu(
 
   const others = allSegments.filter((s) => s.id !== seg.id);
   const scaleMode = seg.scaleMode ?? 'auto';
+  const plotMode: ScopePlotMode = seg.plotMode ?? 'yt';
+  const hasMulti = (seg.traces?.length ?? 0) > 1;
   const menu = document.createElement('div');
   menu.className = 'context-menu scope-context-menu';
 
@@ -94,6 +97,28 @@ export function openScopeContextMenu(
 
   addItem(seg.undocked ? 'Panele Sabitle (Dock)' : 'Yüzen Pencereye Al (Undock)', actions.onToggleDock);
 
+  // Çizim Modu (Y-T / X-Y) submenu
+  const plotWrap = document.createElement('div');
+  plotWrap.className = 'ctx-submenu-wrap';
+  plotWrap.innerHTML = `<button type="button" class="ctx-item ctx-submenu-trigger"><span>Çizim Modu (Y–T / X–Y)</span><span>▸</span></button>`;
+  const plotSub = document.createElement('div');
+  plotSub.className = 'ctx-submenu';
+  const plotOpts: Array<[ScopePlotMode, string]> = [
+    ['yt', 'Zaman Ekseni (Y–T)'],
+    ['xy_vi', 'X–Y Modu (V–I Karakteristiği)'],
+    ...(hasMulti ? [['xy_traces', 'X–Y (İz 1 vs İz 2)'] as [ScopePlotMode, string]] : []),
+  ];
+  for (const [pm, lbl] of plotOpts) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ctx-item';
+    b.textContent = `${plotMode === pm ? '●' : '○'} ${lbl}`;
+    b.addEventListener('click', (e) => { e.stopPropagation(); cleanup(); actions.onSetPlotMode(pm); });
+    plotSub.appendChild(b);
+  }
+  plotWrap.appendChild(plotSub);
+  menu.appendChild(plotWrap);
+
   // Dikey Ölçek submenu
   const scaleWrap = document.createElement('div');
   scaleWrap.className = 'ctx-submenu-wrap';
@@ -135,6 +160,7 @@ export function openScopeContextMenu(
   menu.style.top = `${top}px`;
   if (left + mw + 195 > window.innerWidth) {
     combSub.classList.add('flip-left');
+    plotSub.classList.add('flip-left');
     scaleSub.classList.add('flip-left');
   }
 

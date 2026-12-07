@@ -53,9 +53,17 @@
 }
 
 .elec-live-row span {
-  width: 12px;
+  min-width: 24px;
   font-weight: 700;
   color: var(--text-muted);
+}
+
+.elec-live-region {
+  color: #22c55e !important;
+}
+
+.elec-live-warn {
+  color: #f87171 !important;
 }
 
 .elec-live-row b {

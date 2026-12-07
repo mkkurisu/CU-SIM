@@ -13,27 +13,33 @@ func nodeVolt(x []float64, n int) float64 {
 	return x[n-1]
 }
 
-func checkDiodeTransitions(x []float64, elems []Elem) bool {
+func hasNonlinearElements(elems []Elem) bool {
+	for _, el := range elems {
+		switch el.compType {
+		case "diode", "led", "zener_diode", "bjt_npn", "bjt_pnp", "jfet_n", "jfet_p", "mosfet_n", "mosfet_p":
+			return true
+		}
+	}
+	return false
+}
+
+func checkNonlinearTransitions(x []float64, elems []Elem) bool {
 	changed := false
 	for i := range elems {
 		el := &elems[i]
-		if el.compType != "diode" && el.compType != "led" {
-			continue
-		}
-		if el.isolated || el.openPin {
-			if el.conducting {
-				el.conducting = false
+		switch el.compType {
+		case "diode", "led", "zener_diode":
+			if updateDiodeZenerNR(x, el) {
 				changed = true
 			}
-			continue
-		}
-		vd := nodeVolt(x, el.n0) - nodeVolt(x, el.n1)
-		if !el.conducting && vd > el.vf {
-			el.conducting = true
-			changed = true
-		} else if el.conducting && vd < el.vf-1e-9 {
-			el.conducting = false
-			changed = true
+		case "bjt_npn", "bjt_pnp":
+			if updateBJTNR(x, el) {
+				changed = true
+			}
+		case "jfet_n", "jfet_p", "mosfet_n", "mosfet_p":
+			if updateFETNR(x, el) {
+				changed = true
+			}
 		}
 	}
 	return changed
@@ -86,18 +92,14 @@ func commitSubstep(x []float64, numNodes int, elems []Elem, inputs map[string]bo
 			} else {
 				el.curInst = v * diodeOffG
 			}
-		case "diode":
-			if el.conducting {
-				el.curInst = diodeOnG * (v - el.vf)
-			} else {
-				el.curInst = diodeOffG * v
-			}
-		case "led":
-			if el.conducting {
-				el.curInst = ledOnG * (v - el.vf)
-			} else {
-				el.curInst = diodeOffG * v
-			}
+		case "diode", "led", "zener_diode":
+			commitDiodeZener(el, v)
+		case "bjt_npn", "bjt_pnp":
+			commitBJT(x, el)
+			continue
+		case "jfet_n", "jfet_p", "mosfet_n", "mosfet_p":
+			commitFET(x, el)
+			continue
 		case "dc_source", "ac_source", "pwm_source", "ammeter":
 			el.curInst = x[numNodes+el.vBranchIdx]
 		case "voltmeter":
@@ -130,6 +132,15 @@ func propBool(c models.Component, key string, fallback bool) bool {
 	if c.Props != nil {
 		if b, ok := c.Props[key].(bool); ok {
 			return b
+		}
+	}
+	return fallback
+}
+
+func propString(c models.Component, key string, fallback string) string {
+	if c.Props != nil {
+		if s, ok := c.Props[key].(string); ok && s != "" {
+			return s
 		}
 	}
 	return fallback

@@ -268,6 +268,8 @@ export class CanvasRenderer {
           switchPos: this.state.latestTick.switchPositions?.[comp.id] ?? 0,
           meterValue: this.state.latestTick.meterValues?.[comp.id] ?? 0,
           ledBrightness: this.state.latestTick.ledBrightness?.[comp.id] ?? 0,
+          semiRegion: this.state.latestTick.semiStates?.[comp.id]?.region,
+          semiOverload: Boolean(this.state.latestTick.semiStates?.[comp.id]?.overload),
         },
       });
     }

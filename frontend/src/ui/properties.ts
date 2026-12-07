@@ -1,6 +1,7 @@
 import { findMotorPreset } from '../data/motor_presets';
 import type { Component, SymbolStandard } from '../types/circuit';
 import { collectSpecificProps, renderSpecificFields } from './properties_fields';
+import { bindSemiconductorPropertyEvents } from './properties_semiconductors';
 
 const FIXED_LABEL_TYPES = new Set(['src_l1', 'src_l2', 'src_l3', 'src_n', 'ground_pe', 'gnd']);
 const COIL_TYPES = new Set(['contactor_coil', 'timer_coil', 'timer_tof_coil']);
@@ -174,6 +175,7 @@ export function openPropertiesPopup(
       }
     });
   }
+  bindSemiconductorPropertyEvents(comp, modal);
 
   if (textInput) {
     textInput.focus();

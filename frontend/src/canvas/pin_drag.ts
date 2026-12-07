@@ -80,6 +80,17 @@ export function getPinExitSpec(comp: Component, pinIdx: number): PinExitSpec | n
         : pinIdx === 1
         ? { axis: 'y', sign: -1, minDist: 20, bodyEdge: 14 }
         : { axis: 'x', sign: 1, minDist: 40, bodyEdge: 20 };
+    case 'bjt_npn':
+    case 'bjt_pnp':
+    case 'jfet_n':
+    case 'jfet_p':
+    case 'mosfet_n':
+    case 'mosfet_p':
+      return pinIdx === 0
+        ? { axis: 'x', sign: -1, minDist: 20, bodyEdge: 16 }
+        : pinIdx === 1
+        ? { axis: 'y', sign: -1, minDist: 40, bodyEdge: 20 }
+        : { axis: 'y', sign: 1, minDist: 40, bodyEdge: 20 };
     default: {
       if (comp.pins.length !== 2) return null;
       const bodyEdge =
@@ -143,8 +154,10 @@ export function applyAxialPinDrag(
   const sin = isOrtho ? Math.round(Math.sin(rad)) : Math.sin(rad);
   const dx = snappedWorld.x - comp.x;
   const dy = snappedWorld.y - comp.y;
-  const localX = dx * cos - dy * sin;
-  const localY = dx * sin + dy * cos;
+  const localX0 = dx * cos - dy * sin;
+  const localY0 = dx * sin + dy * cos;
+  const localX = comp.props?.flipX ? -localX0 : localX0;
+  const localY = comp.props?.flipY ? -localY0 : localY0;
 
   const pin = comp.pins[pinIdx];
   const raw = spec.axis === 'x' ? localX : localY;

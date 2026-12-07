@@ -90,6 +90,7 @@ export function pruneScopeSegments(
       }
     }
     if (kept.length > 0) {
+      if (kept.length < 2 && seg.plotMode === 'xy_traces') seg.plotMode = 'yt';
       normalizeSegmentTraces(seg);
       next.push(seg);
     } else {
@@ -166,6 +167,7 @@ export function splitScopeSegment(seg: ScopeSegment): ScopeSegment[] {
   const { vColor, iColor, pColor } = getSegmentTraceColors(seg);
   seg.traces[0].vColor = vColor; seg.traces[0].iColor = iColor; seg.traces[0].pColor = pColor;
   seg.label = seg.traces[0].label;
+  if (seg.plotMode === 'xy_traces') seg.plotMode = 'yt';
   seg.peakMaxV = 0; seg.peakMaxI = 0; seg.peakMaxP = 0;
 
   return rest.map((tr, idx) => {

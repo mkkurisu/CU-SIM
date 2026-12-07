@@ -1,11 +1,15 @@
 import type { Component, SymbolStandard } from '../types/circuit';
+import { drawSemiconductorSymbol } from './symbols_semiconductors';
 
 export function drawExtraElectronicsSymbol(
   ctx: CanvasRenderingContext2D,
   comp: Component,
   standard: SymbolStandard,
-  opts: { isLight: boolean; halfLen: number }
+  opts: { active: boolean; isLight: boolean; halfLen: number; semiRegion?: string; semiOverload?: boolean }
 ): boolean {
+  if (drawSemiconductorSymbol(ctx, comp, standard, opts)) {
+    return true;
+  }
   const hl = opts.halfLen;
   switch (comp.type) {
     case 'dc_current_source':

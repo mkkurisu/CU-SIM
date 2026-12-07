@@ -10,6 +10,7 @@ import { type ScopeMetrics } from './oscilloscope_metrics';
 import { traceRingWaveform } from './oscilloscope_plot';
 import { getSegmentTraceColors } from './oscilloscope_signal';
 import { resolveSegmentViewport, type ResolvedViewport } from './oscilloscope_viewport';
+import { drawScopeXYWaveform } from './oscilloscope_xy';
 
 export {
   assignCombinedTraceColors,
@@ -44,6 +45,9 @@ export function drawScopeSegmentWaveform(
 
   const traces = seg.traces?.length ? seg.traces : [];
   const vp = resolvedVp ?? resolveSegmentViewport(seg, panelTriggerMode);
+  if (seg.plotMode === 'xy_vi' || seg.plotMode === 'xy_traces') {
+    return drawScopeXYWaveform(ctx, w, h, seg, vp, drawTag);
+  }
   if (vp.tFirst === null || vp.tLatest === null || traces.every((t) => t.ring.length < 2)) {
     return [];
   }

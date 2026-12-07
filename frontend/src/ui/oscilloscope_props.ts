@@ -2,6 +2,7 @@ import {
   DEFAULT_SCOPE_INFO,
   saveScopeDefaults,
   type ScopeInfoFlags,
+  type ScopePlotMode,
   type ScopeScaleMode,
   type ScopeSegment,
   type ScopeTriggerMode,
@@ -19,6 +20,8 @@ export function openScopePropertiesModal(
   const info: ScopeInfoFlags = { ...DEFAULT_SCOPE_INFO, ...(seg.info || {}) };
   const scaleMode: ScopeScaleMode = seg.scaleMode ?? 'auto';
   const trigMode: ScopeTriggerMode = seg.triggerMode ?? panelTriggerMode;
+  const plotMode: ScopePlotMode = seg.plotMode ?? 'yt';
+  const hasMulti = (seg.traces?.length ?? 0) > 1;
   const stepIdx = findClosestStepIndex(seg.msPerDiv);
   const p = seg.traces?.[0];
   const showV = p ? p.showV : seg.showV !== false;
@@ -35,6 +38,14 @@ export function openScopePropertiesModal(
       <div class="props-row">
         <label data-tooltip="Segment başlığında görünecek özel isim">Özel Etiket (Custom Label)</label>
         <input class="props-input" id="sp-label" type="text" placeholder="${escHtml(seg.label)}" value="${escHtml(seg.customLabel || '')}" />
+      </div>
+      <div class="props-row">
+        <label data-tooltip="Zaman dalga formu (Y–T) veya Curve Tracer (X–Y) çizim modu">Çizim Modu</label>
+        <select class="props-select" id="sp-plot-mode">
+          <option value="yt" ${plotMode === 'yt' ? 'selected' : ''}>Zaman Ekseni (Y–T)</option>
+          <option value="xy_vi" ${plotMode === 'xy_vi' ? 'selected' : ''}>X–Y Modu (V–I Karakteristiği)</option>
+          ${hasMulti ? `<option value="xy_traces" ${plotMode === 'xy_traces' ? 'selected' : ''}>X–Y (İz 1 vs İz 2)</option>` : ''}
+        </select>
       </div>
       <div class="props-inline">
         <div class="props-row" style="flex:1">
@@ -140,6 +151,7 @@ export function openScopePropertiesModal(
     };
     return {
       customLabel: ((modal.querySelector('#sp-label') as HTMLInputElement)?.value || '').trim(),
+      plotMode: ((modal.querySelector('#sp-plot-mode') as HTMLSelectElement)?.value || 'yt') as ScopePlotMode,
       scaleMode: scaleSel.value as ScopeScaleMode,
       triggerMode: ((modal.querySelector('#sp-trigger') as HTMLSelectElement)?.value || 'free') as ScopeTriggerMode,
       manualMaxV: nextV, manualMaxI: nextI, manualMaxP: nextV * nextI,
@@ -163,6 +175,7 @@ export function openScopePropertiesModal(
     e.preventDefault();
     const s = readState();
     seg.customLabel = s.customLabel || undefined;
+    seg.plotMode = s.plotMode;
     seg.scaleMode = s.scaleMode;
     seg.triggerMode = s.triggerMode;
     seg.manualMaxV = s.manualMaxV;

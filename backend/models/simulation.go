@@ -31,6 +31,19 @@ type ScopeSample struct {
 	I float64 `json:"i"`
 }
 
+// SemiState holds live semiconductor operating region, terminal quantities, and overload status.
+type SemiState struct {
+	Region   string  `json:"region"`
+	V1       float64 `json:"v1,omitempty"`
+	V2       float64 `json:"v2,omitempty"`
+	I1       float64 `json:"i1,omitempty"`
+	I2       float64 `json:"i2,omitempty"`
+	I3       float64 `json:"i3,omitempty"`
+	Gm       float64 `json:"gm,omitempty"`
+	Power    float64 `json:"power,omitempty"`
+	Overload bool    `json:"overload,omitempty"`
+}
+
 // TickSnapshot is emitted to the frontend at a throttled rate for 60 FPS rendering.
 type TickSnapshot struct {
 	TabID               string                     `json:"tabId,omitempty"`
@@ -70,6 +83,7 @@ type TickSnapshot struct {
 	AcFrequency         float64                    `json:"acFrequency,omitempty"`
 	MeterValues         map[string]float64         `json:"meterValues"`
 	SwitchPositions     map[string]int             `json:"switchPositions"`
+	SemiStates          map[string]SemiState       `json:"semiStates,omitempty"`
 	ScopeSamples        map[string][]ScopeSample   `json:"scopeSamples,omitempty"`
 	ShortCircuit        *ShortCircuitInfo          `json:"shortCircuit"`
 	Scenario            *ScenarioSnapshot          `json:"scenario,omitempty"`

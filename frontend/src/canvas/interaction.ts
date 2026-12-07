@@ -1,5 +1,5 @@
 import type { Component, Point, Wire } from '../types/circuit';
-import { beginRunningInteraction, finishRunningClick } from './interaction_helpers';
+import { applyBulkOrigins, beginRunningInteraction, captureBulkOrigins, finishRunningClick, handleCanvasKeyDown } from './interaction_helpers';
 import { applyAxialPinDrag, applyTwoPinDrag, getPinExitSpec, type PinDragState } from './pin_drag';
 import { PALETTE_ITEMS } from './symbols';
 import type { CanvasState } from './state';
@@ -175,14 +175,7 @@ export class CanvasInteraction {
   private startBulkDrag(world: Point): void {
     this.dragStartWorld = world;
     this.dragMoved = false;
-    this.dragCompOrigin.clear();
-    this.dragWireOrigin.clear();
-    for (const c of this.state.project.components) {
-      if (this.state.selectedComponentIds.has(c.id)) this.dragCompOrigin.set(c.id, { x: c.x, y: c.y });
-    }
-    for (const w of this.state.project.wires) {
-      if (this.state.selectedWireIds.has(w.id)) this.dragWireOrigin.set(w.id, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 });
-    }
+    captureBulkOrigins(this.state, this.dragCompOrigin, this.dragWireOrigin);
   }
 
   private onMouseMove = (e: MouseEvent): void => {
@@ -223,14 +216,7 @@ export class CanvasInteraction {
           this.callbacks.onComponentInput(id, false);
         }
       }
-      for (const c of this.state.project.components) {
-        const o = this.dragCompOrigin.get(c.id);
-        if (o) { c.x = o.x + dx; c.y = o.y + dy; }
-      }
-      for (const w of this.state.project.wires) {
-        const o = this.dragWireOrigin.get(w.id);
-        if (o) { w.x1 = o.x1 + dx; w.y1 = o.y1 + dy; w.x2 = o.x2 + dx; w.y2 = o.y2 + dy; }
-      }
+      applyBulkOrigins(this.state, this.dragCompOrigin, this.dragWireOrigin, dx, dy);
       return;
     }
     this.callbacks.onHoverMove?.(e.clientX, e.clientY, world.x, world.y);
@@ -291,30 +277,18 @@ export class CanvasInteraction {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     if (e.code === 'Space') { e.preventDefault(); this.spacePressed = true; return; }
-    if (e.key === '0') {
-      const rect = this.canvas.getBoundingClientRect();
-      this.viewport.reset(rect.width, rect.height);
-      this.state.project.viewport = this.viewport.toState();
-      return;
-    }
-
-    const lower = e.key.toLowerCase();
-    const ctrl = e.ctrlKey || e.metaKey;
-    if (ctrl && lower === 'z' && !e.shiftKey) { e.preventDefault(); this.callbacks.onUndo?.(); }
-    else if (ctrl && (lower === 'y' || (lower === 'z' && e.shiftKey))) { e.preventDefault(); this.callbacks.onRedo?.(); }
-    else if (ctrl && lower === 'c') this.state.copySelected();
-    else if (ctrl && lower === 'v') {
-      const target = this.viewport.snapPoint(this.state.mouseWorld.x, this.state.mouseWorld.y);
-      if (this.state.pasteClipboard(target)) this.callbacks.onChange();
-    } else if (lower === 'w' || lower === 't' || e.key === 'Escape') {
-      const next = lower === 'w' ? 'wire' : lower === 't' ? 'text' : 'select';
-      this.state.tool = next !== 'select' && this.state.tool === next ? 'select' : next;
-      this.state.wireStart = null;
-      this.callbacks.onToolChange();
-    } else if (lower === 'r') {
-      if (this.state.rotateSelected()) this.callbacks.onChange();
-    } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (this.state.deleteSelected()) this.callbacks.onChange();
-    }
+    handleCanvasKeyDown(e, {
+      state: this.state,
+      resetViewport: () => {
+        const rect = this.canvas.getBoundingClientRect();
+        this.viewport.reset(rect.width, rect.height);
+        this.state.project.viewport = this.viewport.toState();
+      },
+      onChange: () => this.callbacks.onChange(),
+      onToolChange: () => this.callbacks.onToolChange(),
+      onUndo: this.callbacks.onUndo,
+      onRedo: this.callbacks.onRedo,
+      snapMouse: () => this.viewport.snapPoint(this.state.mouseWorld.x, this.state.mouseWorld.y),
+    });
   };
 }

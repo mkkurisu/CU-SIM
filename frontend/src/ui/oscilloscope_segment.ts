@@ -78,11 +78,13 @@ export function buildScopeSegmentCard(seg: ScopeSegment, cb: SegmentCardCallback
   const chipsHtml = METRIC_CHIPS.map(
     (c) => `<span class="scope-metric-chip ${c.key === 'paused' ? 'paused' : ''}" data-m="${c.key}" data-tooltip="${c.tip}" hidden></span>`
   ).join('');
+  const isXY = seg.plotMode === 'xy_vi' || seg.plotMode === 'xy_traces';
+  const xyBadge = isXY ? `<span class="scope-xy-badge" data-tooltip="Curve Tracer X–Y Modu">X–Y</span>` : '';
   const singleBtns = !multi
     ? `<button type="button" class="scope-trace-toggle ${p.showV ? 'active' : ''}" data-ti="0" data-ch="v" style="--tc:${p.vColor}" data-tooltip="Gerilim V(t) Kanalını Aç/Kapa">V</button>
        <button type="button" class="scope-trace-toggle ${p.showI ? 'active' : ''}" data-ti="0" data-ch="i" style="--tc:${p.iColor}" data-tooltip="Akım I(t) Kanalını Aç/Kapa">I</button>
-       <button type="button" class="scope-trace-toggle ${p.showP ? 'active' : ''}" data-ti="0" data-ch="p" style="--tc:${p.pColor}" data-tooltip="Anlık Güç P(t) = v(t)·i(t) Kanalını Aç/Kapa">P</button>`
-    : '';
+       <button type="button" class="scope-trace-toggle ${p.showP ? 'active' : ''}" data-ti="0" data-ch="p" style="--tc:${p.pColor}" data-tooltip="Anlık Güç P(t) = v(t)·i(t) Kanalını Aç/Kapa">P</button>${xyBadge}`
+    : xyBadge;
   const combineBar = multi
     ? `<div class="scope-combine-bar">${seg.traces
         .map(

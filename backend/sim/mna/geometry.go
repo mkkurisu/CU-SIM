@@ -7,6 +7,14 @@ import (
 )
 
 func compLocalToWorld(c models.Component, lx, ly float64) (float64, float64) {
+	if c.Props != nil {
+		if fx, ok := c.Props["flipX"].(bool); ok && fx {
+			lx = -lx
+		}
+		if fy, ok := c.Props["flipY"].(bool); ok && fy {
+			ly = -ly
+		}
+	}
 	rot := math.Mod(math.Mod(c.Rotation, 360.0)+360.0, 360.0)
 	rad := rot * math.Pi / 180.0
 	cos, sin := math.Cos(rad), math.Sin(rad)
@@ -86,6 +94,17 @@ func leadExitSpec(compType string, pinCount, pinIdx int) (byte, float64, float64
 		}
 		return 0, 0, 0
 	}
+	if (compType == "bjt_npn" || compType == "bjt_pnp" || compType == "jfet_n" || compType == "jfet_p" || compType == "mosfet_n" || compType == "mosfet_p") && pinCount >= 3 {
+		switch pinIdx {
+		case 0:
+			return 'x', -1, 16
+		case 1:
+			return 'y', -1, 20
+		case 2:
+			return 'y', 1, 20
+		}
+		return 0, 0, 0
+	}
 	if pinCount != 2 {
 		return 0, 0, 0
 	}
@@ -99,6 +118,8 @@ func leadExitSpec(compType string, pinCount, pinIdx int) (byte, float64, float64
 		edge = 5
 	case "switch_spst":
 		edge = 14
+	case "zener_diode":
+		edge = 12
 	}
 	sign := 1.0
 	if pinIdx == 0 {

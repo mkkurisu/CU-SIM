@@ -1,4 +1,5 @@
 import type { ModuleId, PaletteItem } from '../types/circuit';
+import { SEMICONDUCTOR_PALETTE_ITEMS } from './palette_semiconductors';
 
 const ELEC_MODS: ModuleId[] = ['electronics', 'hybrid', 'tutorial'];
 
@@ -119,14 +120,22 @@ export const ELECTRONICS_PALETTE_ITEMS: PaletteItem[] = [
     category: 'active',
     modules: ELEC_MODS,
     title: 'Diyot (D)',
-    subtitle: 'Doğrultucu (Vf = 0.7V)',
+    subtitle: 'Shockley / Pratik / İdeal / Komple',
     defaultLabel: 'D1',
-    defaultProps: { forwardVoltage: 0.7 },
+    defaultProps: {
+      presetId: 'si_textbook',
+      diodeModel: 'shockley',
+      forwardVoltage: 0.7,
+      saturationCurrent: 3.5e-15,
+      emissionCoeff: 1.0,
+      rd: 10,
+    },
     pins: [
       { id: 'p1', name: 'A', relX: -40, relY: 0 },
       { id: 'p2', name: 'K', relX: 40, relY: 0 },
     ],
   },
+  ...SEMICONDUCTOR_PALETTE_ITEMS,
   {
     type: 'led',
     domain: 'electronics',

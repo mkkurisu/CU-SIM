@@ -20,6 +20,8 @@ export function drawElectronicsSymbol(
     halfLen: number;
     ledBrightness: number;
     pinY?: number;
+    semiRegion?: string;
+    semiOverload?: boolean;
   }
 ): boolean {
   const hl = opts.halfLen;

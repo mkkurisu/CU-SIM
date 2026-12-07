@@ -29,6 +29,7 @@ func initStepResult(p models.Project, nl *Netlist, elems []Elem) StepResult {
 		PinVoltages:       make(map[string][]float64, len(p.Components)),
 		MeterValues:       make(map[string]float64),
 		LedBrightness:     make(map[string]float64),
+		SemiStates:        make(map[string]models.SemiState),
 		AcFrequency:       maxSourceFreq(elems),
 		Warning:           nl.Warning,
 	}
@@ -59,6 +60,13 @@ func (e *Engine) populateResults(
 			res.ComponentStates[el.compID] = isSwitchClosed(el, inputs)
 		case "diode":
 			res.ComponentStates[el.compID] = el.conducting && el.curInst > 1e-6
+			res.SemiStates[el.compID] = el.semiState
+		case "zener_diode":
+			res.ComponentStates[el.compID] = el.semiRegion == 1 || el.semiRegion == 2
+			res.SemiStates[el.compID] = el.semiState
+		case "bjt_npn", "bjt_pnp", "jfet_n", "jfet_p", "mosfet_n", "mosfet_p":
+			res.ComponentStates[el.compID] = el.semiState.Region != "" && el.semiState.Region != "Kesim"
+			res.SemiStates[el.compID] = el.semiState
 		case "led":
 			if el.conducting && el.curInst > 1e-6 {
 				res.ComponentStates[el.compID] = true
@@ -78,6 +86,17 @@ func (e *Engine) populateResults(
 				seq = append(seq, 0, 1)
 			}
 			if math.Abs(el.pinCur[2]) > 1e-7 {
+				seq = append(seq, 1, 2)
+			}
+			if len(seq) > 0 {
+				res.ActiveCompPaths[el.compID] = seq
+			}
+		} else if isBJTType(el.compType) || isFETType(el.compType) {
+			var seq []int
+			if math.Abs(el.pinCur[0]) > 1e-7 {
+				seq = append(seq, 0, 2)
+			}
+			if math.Abs(el.pinCur[1]) > 1e-7 || math.Abs(el.pinCur[2]) > 1e-7 {
 				seq = append(seq, 1, 2)
 			}
 			if len(seq) > 0 {
@@ -216,7 +235,9 @@ func buildTopologyKey(elems []Elem, numNodes int, subDt float64) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "N%d:%.9g;", numNodes, subDt)
 	for _, el := range elems {
-		fmt.Fprintf(&b, "%s:%d:%d:%d:%.6g:%.6g:%.6g:%.6g:%.6g;", el.compType, el.n0, el.n1, el.n2, el.ohms, el.wiperPos, el.rInt, el.cap, el.ind)
+		fmt.Fprintf(&b, "%s:%d:%d:%d:%.6g:%.6g:%.6g:%.6g:%.6g:%s:%t:%.6g:%.6g:%.6g:%.6g;",
+			el.compType, el.n0, el.n1, el.n2, el.ohms, el.wiperPos, el.rInt, el.cap, el.ind,
+			el.diodeModel+el.mosfetMode, el.bodyDiode, el.vf+el.vz+el.beta+el.idss, el.rd+el.zz+el.vceSat+el.vp, el.satCur+el.vt+el.k, el.eta)
 	}
 	return b.String()
 }
@@ -239,6 +260,8 @@ func buildStateKey(topoKey string, elems []Elem, inputs map[string]bool) string 
 			} else {
 				b.WriteByte('d')
 			}
+		case "zener_diode":
+			fmt.Fprintf(&b, "Z%d", el.semiRegion)
 		case "dc_current_source":
 			if el.openCircuit {
 				b.WriteByte('O')

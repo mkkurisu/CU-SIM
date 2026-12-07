@@ -23,6 +23,14 @@ type copperGraph struct {
 }
 
 func compLocalToWorld(c models.Component, lx, ly float64) (float64, float64) {
+	if c.Props != nil {
+		if fx, ok := c.Props["flipX"].(bool); ok && fx {
+			lx = -lx
+		}
+		if fy, ok := c.Props["flipY"].(bool); ok && fy {
+			ly = -ly
+		}
+	}
 	rot := math.Mod(math.Mod(c.Rotation, 360.0)+360.0, 360.0)
 	rad := rot * math.Pi / 180.0
 	cos, sin := math.Cos(rad), math.Sin(rad)
@@ -77,6 +85,18 @@ func pinExitSpec(compType string, pinCount, pinIdx int) (axis byte, sign float64
 			return 'x', -1, 32, true
 		}
 		return 'x', 1, 14, true
+	case "bjt_npn", "bjt_pnp", "jfet_n", "jfet_p", "mosfet_n", "mosfet_p":
+		if pinCount >= 3 {
+			switch pinIdx {
+			case 0:
+				return 'x', -1, 16, true
+			case 1:
+				return 'y', -1, 20, true
+			case 2:
+				return 'y', 1, 20, true
+			}
+		}
+		return 0, 0, 0, false
 	default:
 		if pinCount != 2 {
 			return 0, 0, 0, false

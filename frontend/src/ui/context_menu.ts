@@ -6,6 +6,8 @@ export interface ContextMenuCallbacks {
   onEdit: () => void;
   onCopy: () => void;
   onRotate: () => void;
+  onFlipX?: () => void;
+  onFlipY?: () => void;
   onDelete: () => void;
   onAddSlider: () => void;
   onWatchOscilloscope: () => void;
@@ -43,6 +45,8 @@ export function openContextMenu(
         { label: 'Düzenle', action: cb.onEdit },
         { label: 'Kopyala', action: cb.onCopy },
         { label: 'Döndür (90°)', action: cb.onRotate },
+        ...(cb.onFlipX ? [{ label: 'Yatay Aynala (X)', action: cb.onFlipX }] : []),
+        ...(cb.onFlipY ? [{ label: 'Dikey Aynala (Y)', action: cb.onFlipY }] : []),
         { label: 'Sil', danger: true, action: cb.onDelete }
       );
     } else {
@@ -50,6 +54,8 @@ export function openContextMenu(
         { label: 'Düzenle', action: cb.onEdit },
         { label: 'Kopyala', action: cb.onCopy },
         { label: 'Döndür (90°)', action: cb.onRotate },
+        ...(cb.onFlipX ? [{ label: 'Yatay Aynala (X)', action: cb.onFlipX }] : []),
+        ...(cb.onFlipY ? [{ label: 'Dikey Aynala (Y)', action: cb.onFlipY }] : []),
         { label: 'Sil', danger: true, action: cb.onDelete }
       );
       if (getSliderDefs(target.comp).length > 0) {

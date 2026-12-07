@@ -9,6 +9,7 @@ import {
 } from '../canvas/symbols_elec_label';
 import { findMotorPreset } from '../data/motor_presets';
 import type { Component, Wire } from '../types/circuit';
+import { formatSemiSpec } from './elec_hud_semi';
 
 const COMP_DWELL_MS = 500;
 const WIRE_DWELL_MS = 300;
@@ -185,19 +186,16 @@ export class HoverTooltip {
         rows.push(`<div class="tooltip-live">Ölçüm: ${txt}</div>`);
       }
     } else if (
-      c.type === 'dc_source' ||
-      c.type === 'dc_current_source' ||
-      c.type === 'ac_source' ||
-      c.type === 'pwm_source' ||
-      c.type === 'potentiometer' ||
-      c.type === 'capacitor' ||
-      c.type === 'inductor' ||
-      c.type === 'diode' ||
-      c.type === 'led' ||
-      c.type === 'switch_spst' ||
-      c.type === 'gnd'
+      c.type === 'dc_source' || c.type === 'dc_current_source' || c.type === 'ac_source' ||
+      c.type === 'pwm_source' || c.type === 'potentiometer' || c.type === 'capacitor' ||
+      c.type === 'inductor' || c.type === 'diode' || c.type === 'zener_diode' ||
+      c.type === 'bjt_npn' || c.type === 'bjt_pnp' || c.type === 'jfet_n' ||
+      c.type === 'jfet_p' || c.type === 'mosfet_n' || c.type === 'mosfet_p' ||
+      c.type === 'led' || c.type === 'switch_spst' || c.type === 'gnd'
     ) {
-      if (c.type === 'dc_source') {
+      const semiSpec = formatSemiSpec(c);
+      if (semiSpec) rows.push(esc(semiSpec));
+      else if (c.type === 'dc_source') {
         const rInt = num(p.rInt, 0);
         rows.push(`DC Kaynak: <b>${num(p.voltage, 5)} V</b>${rInt > 0 ? ` • İç Direnç: <b>${rInt} Ω</b>` : ''}`);
       } else if (c.type === 'dc_current_source') rows.push(`DC Akım Kaynağı: <b>${formatAmpShort(num(p.current, 0.01))}</b>`);
@@ -208,7 +206,6 @@ export class HoverTooltip {
         rows.push(`Potansiyometre: <b>${formatOhmsShort(num(p.ohms, 10000))}</b> • Sürgü: <b>%${Math.round(wp > 1 ? wp : wp * 100)}</b>`);
       } else if (c.type === 'capacitor') rows.push(`Kapasite: <b>${formatCap(num(p.capacitance, 100e-6))}</b>`);
       else if (c.type === 'inductor') rows.push(`Endüktans: <b>${formatInd(num(p.inductance, 10e-3))}</b>`);
-      else if (c.type === 'diode') rows.push(`Eşik: <b>Vf = ${num(p.forwardVoltage, 0.7)} V</b>`);
       else if (c.type === 'led') rows.push(`Vf: <b>${num(p.forwardVoltage, 2.0)} V</b> • Parlaklık: <b>%${Math.round((snap.ledBrightness?.[c.id] ?? 0) * 100)}</b>`);
       else if (c.type === 'switch_spst') rows.push(`Durum: <b>${(simActive ? snap.componentStates?.[c.id] : p.closed) ? 'Kapalı' : 'Açık'}</b>`);
       else if (meta?.subtitle) rows.push(esc(meta.subtitle));

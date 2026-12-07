@@ -9,6 +9,7 @@ export interface SegmentDragOpts {
   bodyEl: HTMLElement;
   segmentsEl: HTMLElement;
   floatWin?: HTMLElement;
+  onDragStateChange?: (active: boolean) => void;
   onDockDrop: (targetId: string | null, zone: DropZone) => void;
   onUndock: (cx: number, cy: number) => void;
 }
@@ -29,7 +30,7 @@ export function applyWinStyle(win: HTMLElement, r: ScopeFloatingRect): void {
 }
 
 export function startSegmentDrag(opts: SegmentDragOpts): void {
-  const { seg, startEvent, drawerEl, bodyEl, segmentsEl, floatWin, onDockDrop, onUndock } = opts;
+  const { seg, startEvent, drawerEl, bodyEl, segmentsEl, floatWin, onDragStateChange, onDockDrop, onUndock } = opts;
   const sx = startEvent.clientX, sy = startEvent.clientY;
   const startRect = seg.floatRect ? { ...seg.floatRect } : { x: sx - 200, y: sy - 14, w: 420, h: 200 };
   let started = false;
@@ -55,6 +56,7 @@ export function startSegmentDrag(opts: SegmentDragOpts): void {
 
   const onMove = (e: MouseEvent) => {
     if (!started && Math.hypot(e.clientX - sx, e.clientY - sy) < 5) return;
+    if (!started) onDragStateChange?.(true);
     started = true;
     ensureVisuals();
 
@@ -92,15 +94,26 @@ export function startSegmentDrag(opts: SegmentDragOpts): void {
   const onUp = (e: MouseEvent) => {
     window.removeEventListener('mousemove', onMove);
     window.removeEventListener('mouseup', onUp);
+    window.removeEventListener('blur', onBlur);
     ghost?.remove();
     preview?.remove();
+    if (started) onDragStateChange?.(false);
     if (!started) return;
     if (!pendingDrop.outside) onDockDrop(pendingDrop.targetId, pendingDrop.zone);
     else if (!seg.undocked) onUndock(e.clientX, e.clientY);
   };
+  const onBlur = () => {
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+    window.removeEventListener('blur', onBlur);
+    ghost?.remove();
+    preview?.remove();
+    if (started) onDragStateChange?.(false);
+  };
 
   window.addEventListener('mousemove', onMove);
   window.addEventListener('mouseup', onUp);
+  window.addEventListener('blur', onBlur);
 }
 
 function computeDropTarget(

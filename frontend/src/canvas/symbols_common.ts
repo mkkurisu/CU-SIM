@@ -39,6 +39,8 @@ export interface ExtraDrawState {
   meterValue?: number;
   ledBrightness?: number;
   leadHalfLen?: number;
+  semiRegion?: string;
+  semiOverload?: boolean;
 }
 
 export function drawCommonElement(
@@ -114,6 +116,8 @@ export function drawCommonElement(
         halfLen,
         ledBrightness: extra.ledBrightness ?? 0,
         pinY: p[0]?.relY ?? -20,
+        semiRegion: extra.semiRegion,
+        semiOverload: extra.semiOverload,
       });
   }
 }

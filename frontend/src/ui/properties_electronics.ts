@@ -1,8 +1,11 @@
 import type { Component } from '../types/circuit';
+import { collectSemiconductorProps, renderSemiconductorFields } from './properties_semiconductors';
 
 const LED_COLORS = ['red', 'green', 'yellow', 'blue', 'white'];
 
 export function renderElectronicsFields(comp: Component): string | null {
+  const semiHtml = renderSemiconductorFields(comp);
+  if (semiHtml !== null) return semiHtml;
   const p = comp.props || {};
   switch (comp.type) {
     case 'dc_source':
@@ -117,11 +120,6 @@ export function renderElectronicsFields(comp: Component): string | null {
           </div>
         </div>`;
     }
-    case 'diode':
-      return `
-        <div class="props-row"><label data-tooltip="Diyotun ileri iletime geçme eşik gerilimi (Vf)">İleri Eşik Gerilimi Vf (V)</label>
-          <input class="props-input" id="prop-vf" type="number" step="any" min="0.1" value="${numVal(p.forwardVoltage, 0.7)}" />
-        </div>`;
     case 'led': {
       const col = String(p.color || 'red');
       return `
@@ -158,6 +156,9 @@ export function collectElectronicsProps(
   next: Record<string, unknown>,
   readNum: (sel: string, fallback: number, positiveOnly?: boolean) => number
 ): boolean {
+  if (collectSemiconductorProps(comp, modal, next, readNum)) {
+    return true;
+  }
   switch (comp.type) {
     case 'dc_source':
       next.voltage = readNum('#prop-dc-v', 5, false);
@@ -194,9 +195,6 @@ export function collectElectronicsProps(
       next.inductance = val * readNum('#prop-ind-unit', 1e-3);
       return true;
     }
-    case 'diode':
-      next.forwardVoltage = readNum('#prop-vf', 0.7);
-      return true;
     case 'led': {
       const colEl = modal.querySelector('#prop-led-color') as HTMLSelectElement | null;
       if (colEl) next.color = colEl.value;

@@ -189,8 +189,31 @@ func (c *Controller) buildMNASnapshotLocked() models.TickSnapshot {
 		AcFrequency:       c.lastMNA.AcFrequency,
 		MeterValues:       copyFloatMap8(c.lastMNA.MeterValues),
 		SwitchPositions:   map[string]int{},
+		SemiStates:        copySemiStates(c.lastMNA.SemiStates),
 		ShortCircuit:      c.lastMNA.ShortCircuit,
 	}
+}
+
+func copySemiStates(src map[string]models.SemiState) map[string]models.SemiState {
+	if len(src) == 0 {
+		return nil
+	}
+	r8 := func(v float64) float64 { return math.Round(v*1e8) / 1e8 }
+	out := make(map[string]models.SemiState, len(src))
+	for k, s := range src {
+		out[k] = models.SemiState{
+			Region:   s.Region,
+			V1:       r8(s.V1),
+			V2:       r8(s.V2),
+			I1:       r8(s.I1),
+			I2:       r8(s.I2),
+			I3:       r8(s.I3),
+			Gm:       r8(s.Gm),
+			Power:    r8(s.Power),
+			Overload: s.Overload,
+		}
+	}
+	return out
 }
 
 func copyFloatSliceMap8(src map[string][]float64) map[string][]float64 {

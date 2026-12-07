@@ -51,10 +51,39 @@ export function drawElectronicsSubLabel(
       ctx.fillStyle = subCol;
       ctx.fillText(formatInd(numProp(comp, 'inductance', 10e-3)), valX, valY);
       return true;
-    case 'diode':
+    case 'diode': {
+      const m = String(comp.props?.diodeModel || 'shockley');
       ctx.fillStyle = extra.simActive && extra.active ? '#22c55e' : subCol;
-      ctx.fillText(`Vf ${formatVal(numProp(comp, 'forwardVoltage', 0.7))}V`, valX, valY);
+      ctx.fillText(m === 'ideal' ? 'İdeal' : `Vf ${formatVal(numProp(comp, 'forwardVoltage', 0.7))}V`, valX, valY);
       return true;
+    }
+    case 'zener_diode': {
+      const vz = formatVal(numProp(comp, 'zenerVoltage', 5.1));
+      ctx.fillStyle = extra.semiOverload ? '#ef4444' : extra.semiRegion === 'Zener Regülasyon' ? '#f59e0b' : extra.simActive && extra.active ? '#22c55e' : subCol;
+      ctx.fillText(`${vz}V`, valX, valY);
+      return true;
+    }
+    case 'bjt_npn':
+    case 'bjt_pnp': {
+      const beta = Math.round(numProp(comp, 'beta', 100));
+      ctx.fillStyle = extra.semiOverload ? '#ef4444' : extra.simActive && extra.active ? '#22c55e' : subCol;
+      ctx.fillText(`β=${beta}`, valX, valY);
+      return true;
+    }
+    case 'jfet_n':
+    case 'jfet_p': {
+      const idssMa = formatVal(numProp(comp, 'idss', 0.008) * 1000);
+      ctx.fillStyle = extra.simActive && extra.active ? '#22c55e' : subCol;
+      ctx.fillText(`${idssMa}mA`, valX, valY);
+      return true;
+    }
+    case 'mosfet_n':
+    case 'mosfet_p': {
+      const isDep = String(comp.props?.mosfetMode || 'enhancement') === 'depletion';
+      ctx.fillStyle = extra.simActive && extra.active ? '#22c55e' : subCol;
+      ctx.fillText(isDep ? 'D-MOS' : 'E-MOS', valX, valY);
+      return true;
+    }
     case 'led': {
       const br = Math.round((extra.ledBrightness ?? 0) * 100);
       ctx.fillStyle = extra.simActive && br > 0 ? '#22c55e' : subCol;

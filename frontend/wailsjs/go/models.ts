@@ -333,6 +333,34 @@ export namespace models {
 	        this.i = source["i"];
 	    }
 	}
+	export class SemiState {
+	    region: string;
+	    v1?: number;
+	    v2?: number;
+	    i1?: number;
+	    i2?: number;
+	    i3?: number;
+	    gm?: number;
+	    power?: number;
+	    overload?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SemiState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.region = source["region"];
+	        this.v1 = source["v1"];
+	        this.v2 = source["v2"];
+	        this.i1 = source["i1"];
+	        this.i2 = source["i2"];
+	        this.i3 = source["i3"];
+	        this.gm = source["gm"];
+	        this.power = source["power"];
+	        this.overload = source["overload"];
+	    }
+	}
 	export class ShortCircuitInfo {
 	    active: boolean;
 	    message: string;
@@ -387,6 +415,7 @@ export namespace models {
 	    acFrequency?: number;
 	    meterValues: Record<string, number>;
 	    switchPositions: Record<string, number>;
+	    semiStates?: Record<string, SemiState>;
 	    scopeSamples?: Record<string, Array<ScopeSample>>;
 	    shortCircuit?: ShortCircuitInfo;
 	    scenario?: ScenarioSnapshot;
@@ -434,6 +463,7 @@ export namespace models {
 	        this.acFrequency = source["acFrequency"];
 	        this.meterValues = source["meterValues"];
 	        this.switchPositions = source["switchPositions"];
+	        this.semiStates = this.convertValues(source["semiStates"], SemiState, true);
 	        this.scopeSamples = this.convertValues(source["scopeSamples"], Array<ScopeSample>, true);
 	        this.shortCircuit = this.convertValues(source["shortCircuit"], ShortCircuitInfo);
 	        this.scenario = this.convertValues(source["scenario"], ScenarioSnapshot);

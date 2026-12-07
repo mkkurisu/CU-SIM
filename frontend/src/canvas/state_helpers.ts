@@ -92,8 +92,16 @@ function getLocalBodyBox(compOrType: Component | string): { cx: number; cy: numb
     case 'inductor':
       return { cx: 0, cy: 0, halfW: 21, halfH: 12 };
     case 'diode':
+    case 'zener_diode':
     case 'led':
       return { cx: 0, cy: 0, halfW: 15, halfH: 14 };
+    case 'bjt_npn':
+    case 'bjt_pnp':
+    case 'jfet_n':
+    case 'jfet_p':
+    case 'mosfet_n':
+    case 'mosfet_p':
+      return { cx: 0, cy: 0, halfW: 21, halfH: 21 };
     case 'switch_spst':
       return { cx: 0, cy: 0, halfW: 16, halfH: 14 };
     case 'motor_3ph':
@@ -136,7 +144,10 @@ function getLocalBodyBox(compOrType: Component | string): { cx: number; cy: numb
 
 export function getCompBodyRect(comp: Component): BodyRect {
   const rot = ((comp.rotation % 360) + 360) % 360;
-  const { cx, cy, halfW, halfH } = getLocalBodyBox(comp);
+  const box = getLocalBodyBox(comp);
+  const cx = comp.props?.flipX ? -box.cx : box.cx;
+  const cy = comp.props?.flipY ? -box.cy : box.cy;
+  const { halfW, halfH } = box;
   const rad = (rot * Math.PI) / 180;
   const isOrtho = Math.abs(rot % 90) < 1e-4;
   const cos = isOrtho ? Math.round(Math.cos(rad)) : Math.cos(rad);
@@ -146,10 +157,8 @@ export function getCompBodyRect(comp: Component): BodyRect {
   const rw = halfW * Math.abs(cos) + halfH * Math.abs(sin);
   const rh = halfW * Math.abs(sin) + halfH * Math.abs(cos);
   return {
-    minX: comp.x + rcx - rw,
-    minY: comp.y + rcy - rh,
-    maxX: comp.x + rcx + rw,
-    maxY: comp.y + rcy + rh,
+    minX: comp.x + rcx - rw, minY: comp.y + rcy - rh,
+    maxX: comp.x + rcx + rw, maxY: comp.y + rcy + rh,
   };
 }
 

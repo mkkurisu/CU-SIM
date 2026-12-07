@@ -3,6 +3,7 @@ package mna
 const (
 	currentSourceComplianceV = 100.0
 	currentSourceClampG      = 1e3
+	currentSourceG           = 1e-12
 )
 
 func updateCurrentSourceOpenState(elems []Elem, inputs map[string]bool) {
@@ -49,6 +50,9 @@ func hasConductivePath(elems []Elem, skipIdx, start, target int, inputs map[stri
 			}
 		case "potentiometer":
 			addEdge(el.n0, el.n1)
+			addEdge(el.n1, el.n2)
+		case "bjt_npn", "bjt_pnp", "jfet_n", "jfet_p", "mosfet_n", "mosfet_p":
+			addEdge(el.n0, el.n2)
 			addEdge(el.n1, el.n2)
 		default:
 			addEdge(el.n0, el.n1)

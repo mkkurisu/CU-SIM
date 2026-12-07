@@ -8,7 +8,7 @@ import (
 // ErrSingularMatrix indicates a singular or shorted voltage-loop MNA system.
 var ErrSingularMatrix = errors.New("singular MNA matrix")
 
-const pivotTol = 1e-13
+const pivotTol = 1e-15
 
 // LUFactor stores an in-place partial-pivoted LU factorization for reuse across substeps.
 type LUFactor struct {

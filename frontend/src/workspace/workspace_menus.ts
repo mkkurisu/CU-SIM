@@ -69,6 +69,12 @@ export function showWorkspaceContextMenu(
     onRotate: () => {
       if (state.rotateSelected()) commitAndSync();
     },
+    onFlipX: () => {
+      if (state.flipSelected('x')) commitAndSync();
+    },
+    onFlipY: () => {
+      if (state.flipSelected('y')) commitAndSync();
+    },
     onDelete: () => {
       if (state.deleteSelected()) commitAndSync();
     },

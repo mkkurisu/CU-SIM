@@ -7,18 +7,18 @@ import (
 )
 
 const (
-	gmin           = 1e-9
-	switchOnG      = 1e3
-	diodeOnG       = 2.0
-	ledOnG         = 0.2
-	diodeOffG      = 1e-13
-	currentSourceG = 1e-12
+	switchOnG = 1e3
+	ledOnG    = 0.2
+	diodeOffG = 1e-13
 )
 
 type elemMemory struct {
 	prevV      float64
 	prevI      float64
 	conducting bool
+	v1Op       float64
+	v2Op       float64
+	semiRegion int8
 }
 
 // Elem holds pre-parsed MNA parameters, node indices, and transient companion state.
@@ -44,16 +44,39 @@ type Elem struct {
 	vf            float64
 	nomCur        float64
 	defaultClosed bool
+	diodeModel    string
+	satCur        float64
+	eta           float64
+	rd            float64
+	vz            float64
+	zz            float64
+	pMax          float64
+	beta          float64
+	vceSat        float64
+	pol           float64
+	idss          float64
+	vp            float64
+	vt            float64
+	k             float64
+	vtEff         float64
+	gGate         float64
+	mosfetMode    string
+	bodyDiode     bool
 	prevV         float64
 	prevI         float64
-	conducting           bool
-	openCircuit          bool
-	clampState           int8
-	isolated, openPin    bool
+	v1Op          float64
+	v2Op          float64
+	semiRegion    int8
+	conducting    bool
+	openCircuit   bool
+	clampState    int8
+	isolated      bool
+	openPin       bool
 	curInst       float64
 	voltInst      float64
 	powerInst     float64
 	pinCur        [3]float64
+	semiState     models.SemiState
 }
 
 func countNodeComponents(p models.Project, nl *Netlist) map[int]int {
@@ -90,6 +113,9 @@ func buildElements(p models.Project, nl *Netlist, mem map[string]elemMemory) ([]
 			vBranchIdx: -1,
 			prevV:      m.prevV,
 			prevI:      m.prevI,
+			v1Op:       m.v1Op,
+			v2Op:       m.v2Op,
+			semiRegion: m.semiRegion,
 			conducting: m.conducting,
 		}
 		switch c.Type {
@@ -136,27 +162,46 @@ func buildElements(p models.Project, nl *Netlist, mem map[string]elemMemory) ([]
 		case "inductor":
 			el.ind = math.Max(1e-9, propFloatPos(c, "inductance", 10e-3))
 		case "diode":
-			el.vf = propFloatPos(c, "forwardVoltage", 0.7)
+			parseDiodeParams(c, &el)
 		case "led":
-			el.vf = propFloatPos(c, "forwardVoltage", 2.0)
+			el.vf = math.Max(0.1, propFloatPos(c, "forwardVoltage", 2.0))
 			el.nomCur = math.Max(1e-4, propFloatPos(c, "nominalCurrent", 0.02))
+		case "zener_diode":
+			parseZenerParams(c, &el)
+		case "bjt_npn", "bjt_pnp":
+			if len(nodes) < 3 {
+				continue
+			}
+			el.n2 = nodes[2]
+			el.numPins = 3
+			parseBJTParams(c, &el)
+		case "jfet_n", "jfet_p", "mosfet_n", "mosfet_p":
+			if len(nodes) < 3 {
+				continue
+			}
+			el.n2 = nodes[2]
+			el.numPins = 3
+			parseFETParams(c, &el)
 		case "switch_spst":
 			el.defaultClosed = propBool(c, "closed", false)
 		}
-		if c.Type == "potentiometer" {
+		if el.numPins >= 3 {
 			el.isolated = nc[el.n0] <= 1 && nc[el.n1] <= 1 && nc[el.n2] <= 1
 		} else if !isSourceCompType(c.Type) {
 			el.isolated = nc[el.n0] <= 1 && nc[el.n1] <= 1
 		}
-		if c.Type == "diode" || c.Type == "led" {
+		if c.Type == "diode" || c.Type == "led" || c.Type == "zener_diode" {
 			el.openPin = nc[el.n0] <= 1 || nc[el.n1] <= 1
 		}
 		if el.isolated || el.openPin {
 			el.conducting = false
+			el.v1Op = 0
+			el.semiRegion = 0
 		}
 		if el.isolated {
 			el.prevV = 0
 			el.prevI = 0
+			el.v2Op = 0
 		}
 		elems = append(elems, el)
 	}
@@ -170,128 +215,4 @@ func potResistances(ohms, wiperPos float64) (float64, float64) {
 
 func isSwitchClosed(el Elem, inputs map[string]bool) bool {
 	return el.defaultClosed != inputs[el.compID]
-}
-
-func stampConductance(a []float64, dim, n0, n1 int, g float64) {
-	if n0 > 0 {
-		i := n0 - 1
-		a[i*dim+i] += g
-		if n1 > 0 {
-			j := n1 - 1
-			a[i*dim+j] -= g
-			a[j*dim+i] -= g
-		}
-	}
-	if n1 > 0 {
-		j := n1 - 1
-		a[j*dim+j] += g
-	}
-}
-
-func stampMatrix(a []float64, dim, numNodes int, elems []Elem, inputs map[string]bool, subDt float64) {
-	for i := 0; i < dim*dim; i++ {
-		a[i] = 0
-	}
-	for i := 0; i < numNodes; i++ {
-		a[i*dim+i] = gmin
-	}
-	for _, el := range elems {
-		switch el.compType {
-		case "resistor":
-			stampConductance(a, dim, el.n0, el.n1, 1.0/el.ohms)
-		case "potentiometer":
-			rAW, rWB := potResistances(el.ohms, el.wiperPos)
-			stampConductance(a, dim, el.n0, el.n1, 1.0/rAW)
-			stampConductance(a, dim, el.n1, el.n2, 1.0/rWB)
-		case "dc_current_source":
-			stampCurrentSourceMatrix(a, dim, el)
-		case "capacitor":
-			stampConductance(a, dim, el.n0, el.n1, el.cap/subDt)
-		case "inductor":
-			stampConductance(a, dim, el.n0, el.n1, subDt/el.ind)
-		case "switch_spst":
-			if isSwitchClosed(el, inputs) {
-				stampConductance(a, dim, el.n0, el.n1, switchOnG)
-			} else {
-				stampConductance(a, dim, el.n0, el.n1, diodeOffG)
-			}
-		case "diode":
-			g := diodeOffG
-			if el.conducting {
-				g = diodeOnG
-			}
-			stampConductance(a, dim, el.n0, el.n1, g)
-		case "led":
-			g := diodeOffG
-			if el.conducting {
-				g = ledOnG
-			}
-			stampConductance(a, dim, el.n0, el.n1, g)
-		case "dc_source", "ac_source", "pwm_source", "ammeter":
-			b := numNodes + el.vBranchIdx
-			if el.n0 > 0 {
-				i := el.n0 - 1
-				a[i*dim+b] += 1.0
-				a[b*dim+i] += 1.0
-			}
-			if el.n1 > 0 {
-				j := el.n1 - 1
-				a[j*dim+b] -= 1.0
-				a[b*dim+j] -= 1.0
-			}
-			if el.compType == "dc_source" && el.rInt > 0 {
-				a[b*dim+b] -= el.rInt
-			}
-		}
-	}
-}
-
-func addCurrentSource(z []float64, nFrom, nTo int, val float64) {
-	if nFrom > 0 {
-		z[nFrom-1] += val
-	}
-	if nTo > 0 {
-		z[nTo-1] -= val
-	}
-}
-
-func stampRHS(z []float64, dim, numNodes int, elems []Elem, t, subDt float64) {
-	for i := 0; i < dim; i++ {
-		z[i] = 0
-	}
-	for _, el := range elems {
-		switch el.compType {
-		case "dc_source":
-			z[numNodes+el.vBranchIdx] = el.voltage
-		case "dc_current_source":
-			stampCurrentSourceRHS(z, el)
-		case "ac_source":
-			z[numNodes+el.vBranchIdx] = el.vrms * math.Sqrt2 * math.Sin(2.0*math.Pi*el.freq*t+el.phaseRad)
-		case "pwm_source":
-			tEval := math.Max(0, t-0.5*subDt)
-			phase := math.Mod(tEval*el.freq, 1.0)
-			if phase < 0 {
-				phase += 1.0
-			}
-			vOut := el.vLow
-			if el.duty >= 1.0 || (el.duty > 0 && phase < el.duty) {
-				vOut = el.vHigh
-			}
-			z[numNodes+el.vBranchIdx] = vOut
-		case "ammeter":
-			z[numNodes+el.vBranchIdx] = 0
-		case "capacitor":
-			addCurrentSource(z, el.n0, el.n1, (el.cap/subDt)*el.prevV)
-		case "inductor":
-			addCurrentSource(z, el.n1, el.n0, el.prevI)
-		case "diode":
-			if el.conducting {
-				addCurrentSource(z, el.n0, el.n1, diodeOnG*el.vf)
-			}
-		case "led":
-			if el.conducting {
-				addCurrentSource(z, el.n0, el.n1, ledOnG*el.vf)
-			}
-		}
-	}
 }

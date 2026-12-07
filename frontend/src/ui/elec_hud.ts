@@ -8,6 +8,7 @@ import {
   formatVoltShort,
 } from '../canvas/symbols_elec_label';
 import type { Component, Wire } from '../types/circuit';
+import { formatSemiSpec, renderSemiHud } from './elec_hud_semi';
 
 type LiveTarget = { kind: 'comp'; id: string } | { kind: 'wire'; id: string };
 
@@ -85,6 +86,8 @@ export class ElecLiveHud {
 
   private renderComp(c: Component): string {
     const snap = this.state.latestTick;
+    const semiHtml = renderSemiHud(c, snap, esc);
+    if (semiHtml !== null) return semiHtml;
     const valTag = formatCompSpec(c);
     if (c.type === 'gnd') {
       return `
@@ -127,6 +130,8 @@ export class ElecLiveHud {
 }
 
 function formatCompSpec(c: Component): string {
+  const semiSpec = formatSemiSpec(c);
+  if (semiSpec) return semiSpec;
   const p = c.props || {};
   switch (c.type) {
     case 'resistor': return formatOhmsShort(num(p.ohms, 1000));

@@ -194,6 +194,18 @@ export interface ShortCircuitInfo {
   wireIds: string[];
 }
 
+export interface SemiState {
+  region: string;
+  v1?: number;
+  v2?: number;
+  i1?: number;
+  i2?: number;
+  i3?: number;
+  gm?: number;
+  power?: number;
+  overload?: boolean;
+}
+
 export interface TickSnapshot {
   tabId?: string;
   seq?: number;
@@ -232,6 +244,7 @@ export interface TickSnapshot {
   acFrequency?: number;
   meterValues?: Record<string, number>;
   switchPositions?: Record<string, number>;
+  semiStates?: Record<string, SemiState>;
   scopeSamples?: Record<string, ScopeSample[]>;
   shortCircuit: ShortCircuitInfo | null;
   scenario?: ScenarioSnapshot;

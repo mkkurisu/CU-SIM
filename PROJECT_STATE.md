@@ -1,7 +1,7 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.1r7 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Tek Dairesel Tamponlu Osiloskop (65.536 Örnek / Gerçek Alt-Adım Akışı) & T-Düğümü Kablo Akımı Düzeltmesi TAMAMLANDI  
-**Sonraki Aşama:** FAZ 3.2 — Yarı İletkenler, Güç Elektroniği, Trafo & 1~ Motor; ardından FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
+**Güncel Durum:** FAZ 3.2a TAMAMLANDI (FAZ 3.2b'YE HAZIR) — Diyot Fizik Düzeltmesi (Shockley/Pratik/İdeal/Komple), Zener Diyot, BJT, JFET, D/E-MOSFET, Katalog Önayarları & Osiloskop X–Y (Curve Tracer) Modu TAMAMLANDI  
+**Sonraki Aşama:** FAZ 3.2b — Güç Elektroniği (IGBT, SCR/TRIAC, Optokuplör, 78XX/LM317), 1~ Trafo & 1~ Motor + FFT Spektrum; ardından FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
 
 ---
 
@@ -58,11 +58,14 @@ Project_CU-SIM/
 │       │   ├── current_source.go
 │       │   ├── engine.go
 │       │   ├── engine_output.go
+│       │   ├── engine_solve.go
 │       │   ├── faz31r2_test.go
 │       │   ├── faz31r3_test.go
 │       │   ├── faz31r4_test.go
 │       │   ├── faz31r5_test.go
 │       │   ├── faz31r7_test.go
+│       │   ├── faz32a_diode_test.go
+│       │   ├── faz32a_transistor_test.go
 │       │   ├── freq.go
 │       │   ├── freq_test.go
 │       │   ├── geometry.go
@@ -71,10 +74,15 @@ Project_CU-SIM/
 │       │   ├── netlist.go
 │       │   ├── preroll.go
 │       │   ├── scope_capture.go
+│       │   ├── semiconductors_bjt.go
+│       │   ├── semiconductors_diode.go
+│       │   ├── semiconductors_fet.go
 │       │   ├── source_sign.go
 │       │   ├── stamps.go
 │       │   ├── stamps_eval.go
+│       │   ├── stamps_matrix.go
 │       │   ├── stats.go
+│       │   ├── topology_gmin.go
 │       │   ├── wire_flow.go
 │       │   └── wire_flow_mesh.go
 │       ├── motor.go
@@ -112,6 +120,7 @@ Project_CU-SIM/
         │   ├── interaction_helpers.ts
         │   ├── palette_electronics.ts
         │   ├── palette_items.ts
+        │   ├── palette_semiconductors.ts
         │   ├── pin_drag.ts
         │   ├── renderer.ts
         │   ├── renderer_effects.ts
@@ -129,6 +138,7 @@ Project_CU-SIM/
         │   ├── symbols_iec.ts
         │   ├── symbols_limit.ts
         │   ├── symbols_new.ts
+        │   ├── symbols_semiconductors.ts
         │   ├── viewport.ts
         │   ├── voltage_color.ts
         │   ├── wire_geometry.ts
@@ -136,7 +146,8 @@ Project_CU-SIM/
         ├── config/
         │   └── app_info.ts
         ├── data/
-        │   └── motor_presets.ts
+        │   ├── motor_presets.ts
+        │   └── semiconductor_presets.ts
         ├── services/
         │   ├── api.ts
         │   ├── audio.ts
@@ -158,6 +169,7 @@ Project_CU-SIM/
         │   ├── dialogs.ts
         │   ├── elec_control_panel.ts
         │   ├── elec_hud.ts
+        │   ├── elec_hud_semi.ts
         │   ├── launcher.ts
         │   ├── menubar.ts
         │   ├── new_tab_modal.ts
@@ -176,11 +188,13 @@ Project_CU-SIM/
         │   ├── oscilloscope_segment.ts
         │   ├── oscilloscope_signal.ts
         │   ├── oscilloscope_viewport.ts
+        │   ├── oscilloscope_xy.ts
         │   ├── plc_placeholder.ts
         │   ├── properties.ts
         │   ├── properties_electronics.ts
         │   ├── properties_fields.ts
         │   ├── properties_motor.ts
+        │   ├── properties_semiconductors.ts
         │   ├── settings_modal.ts
         │   ├── settings_sections.ts
         │   ├── sidebar.ts
@@ -337,6 +351,11 @@ Project_CU-SIM/
   - **Kenar Koruyucu Alt-Adım Akışı (`mna/scope_capture.go`, `mna/engine.go`, `mna/preroll.go`, `controller_mna.go`):** `bucket` yama mimarisi ve naive decimation kaldırıldı; `substeps ≤ 256` iken tüm MNA alt adımları doğrudan, `> 256` iken her aralıkta kronolojik `(min, max)` çifti + PWM kenar geçişleri gönderilerek `3950 Hz` `%50` kare dalgada aliasing önlendi; pre-roll adımı yüksek frekansa uyarlandı (`1/(20·fMax)`).
   - **Tek `Float64Array` Dairesel Tampon & 60 FPS Çizim (`oscilloscope_ring.ts`, `oscilloscope_plot.ts`, `oscilloscope_draw.ts`, `oscilloscope_viewport.ts`):** Her iz için `65.536` örnek kapasiteli tek `ScopeRingBuffer` kullanıldı; `> 2·plotWidth` örnekte yalnızca çizim anında 1 px yatay sütun başına `min/max` aralığı çizilerek mor blok/kesik geçiş sorunu çözüldü, `followLive` sağ kenardan Falstad akışına alındı ve zoom-out üst sınırı ile `[tFirst, tLatest]` kelepçeleme eklendi.
   - **T-Düğümü ve Çoklu Kol Kablo Akımı (`mna/wire_flow.go`, `mna/wire_flow_mesh.go`, `mna/geometry.go`):** Bacak (`lead`) T-bağlantılarındaki erken `islandUF` atlama hatası giderilerek tüm bacak/kablo T-kavşakları eksiksiz bölündü ve `Spanning-Tree / BFS post-order KCL` + Laplacian çözücü ile `C3 || L2` ↔ `R3` birleşimindeki kabloların gerçek akımı (`0.000 A` olmadan) doğrulandı.
+- **FAZ 3.2a (Diyot Fizik Düzeltmesi, Zener, BJT, JFET, D/E-MOSFET, Katalog Önayarları & Osiloskop X–Y Modu):**
+  - **Topolojik `gMin` Ayrımı & Diyot Modelleri (`topology_gmin.go`, `semiconductors_diode.go`):** Kapalı döngü düğümlerinde `gminLoop = 1e-15 S` (`<< diodeRevG = 1e-12 S`), açık uçlu/yüzen düğümlerde `gminFloat = 1e-9 S` uygulanarak seri ters diyotların gerilimi simetrik (`50/50`) paylaşması ve sıfır akımda ileri diyot üzerinde `-0.70V` / `+0.70V` kalıntısının oluşmaması sağlandı. `Shockley` (`Is = 3.5e-15 A` varsayılan + `pnjlim`), `Pratik`, `İdeal`, `Komple (Vf + rd)` modelleri ve aşırı güç uyarılı `zener_diode` (`Vz`, `Zz`, `Vf`, `PzMax`) eklendi.
+  - **Doğrusal Olmayan BJT & FET MNA Çözücüsü (`semiconductors_bjt.go`, `semiconductors_fet.go`, `engine_solve.go`):** `bjt_npn` / `bjt_pnp` (Ebers-Moll + `pnjlim`, `Kesim`/`Aktif`/`Doyum`), `jfet_n` / `jfet_p` (Shockley + Shichman-Hodges) ve `mosfet_n` / `mosfet_p` (`E-MOSFET` / `D-MOSFET` + opsiyonel gövde diyotu) eklendi; canlı çalışma bölgesi, `Vbe`/`Vce`/`Ib`/`Ic`/`Ie`/`Vgs`/`Vds`/`Id`/`gm` (`mS`) değerleri `SemiState` üzerinden `elec_hud_semi.ts` kutusuna aktarıldı.
+  - **Katalog Önayarları, Semboller & Ayna (`semiconductor_presets.ts`, `symbols_semiconductors.ts`, `interaction_helpers.ts`):** Tüm yarı iletkenler için katalog önayar açılır listesi (`1N4007`, `1N4148`, `1N4733A`, `BC547B`, `2N2222A`, `2N5457`, `IRFZ44N` vb.), standart 2D Canvas semboller ve `X` / `Y` ekseninde yatay/dikey ayna (`flipX`/`flipY`) eklendi.
+  - **Osiloskop X–Y Modu (Curve Tracer) & Yüzen Sürükleme Temizliği (`oscilloscope_xy.ts`, `oscilloscope_drag.ts`, `oscilloscope.ts`):** Dört bölgeli `(0,0)` merkezli `V–I` karakteristik çizimi + Q-noktası göstergesi, iki izli `İz 1 vs İz 2` X–Y modu ve yüzen pencere taşınır/boyutlandırılırken alttaki sabit segment crosshair/tooltip temizliği eklendi.
 
 ---
 
