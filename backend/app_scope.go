@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/mkkurisu/cu-sim/backend/models"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -13,6 +14,14 @@ func (a *App) SetScopeWatch(tabID string, enabled bool, targetKeys []string) {
 	if ctrl := a.tabs.Get(tabID); ctrl != nil {
 		ctrl.SetScopeWatch(enabled, targetKeys)
 	}
+}
+
+// GetScopePreRoll returns recent background scope history for electronics targets.
+func (a *App) GetScopePreRoll(tabID string, targetKeys []string) map[string][]models.ScopeSample {
+	if ctrl := a.tabs.Get(tabID); ctrl != nil {
+		return ctrl.GetScopePreRoll(targetKeys)
+	}
+	return nil
 }
 
 // SetSourceCurrentPassive toggles whether independent sources report current in SPICE passive sign convention.

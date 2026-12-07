@@ -207,7 +207,7 @@ func computeScopeStride(fMax, dt, subDt float64, substeps int) int {
 	if fMax <= 200 && dt > 0 && dt <= 200e-6 {
 		return substeps
 	}
-	targetScopeDt := 1.0 / (50.0 * math.Max(1.0, fMax))
+	targetScopeDt := math.Min(0.001, 1.0/(50.0*math.Max(1.0, fMax)))
 	stride := int(math.Floor(targetScopeDt / math.Max(1e-9, subDt)))
 	if stride < 1 {
 		stride = 1

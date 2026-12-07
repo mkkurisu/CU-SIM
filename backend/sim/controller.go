@@ -23,6 +23,7 @@ type Controller struct {
 	tabID              string
 	status             models.SimStatus
 	tick               uint64
+	seq                uint64
 	simTime            float64
 	speed              float64
 	elecSpeedInit      bool
@@ -141,7 +142,7 @@ func (c *Controller) ResetDevice(id string) models.TickSnapshot {
 	if !c.hasFaultLocked() && c.status == models.SimError {
 		c.status = models.SimPaused
 	}
-	snap := c.snapshotLocked()
+	snap := c.snapshotWithScopeLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
 	return snap
@@ -159,7 +160,7 @@ func (c *Controller) ConfigureScenario(cfg models.ScenarioConfig) models.TickSna
 	} else if !c.hasFaultLocked() && c.status == models.SimError {
 		c.status = models.SimPaused
 	}
-	snap := c.snapshotLocked()
+	snap := c.snapshotWithScopeLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
 	if shouldStop {
@@ -176,7 +177,7 @@ func (c *Controller) ScenarioAction(action string, value float64) models.TickSna
 	if action == "reset_box" && !c.hasFaultLocked() && c.status == models.SimError {
 		c.status = models.SimPaused
 	}
-	snap := c.snapshotLocked()
+	snap := c.snapshotWithScopeLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
 	return snap
@@ -223,7 +224,7 @@ func (c *Controller) Pause() models.TickSnapshot {
 	if c.status == models.SimRunning {
 		c.status = models.SimPaused
 	}
-	snap := c.snapshotLocked()
+	snap := c.snapshotWithScopeLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
 	return snap
@@ -273,7 +274,7 @@ func (c *Controller) SetSpeed(speed float64) models.TickSnapshot {
 	} else {
 		c.speed = normalizeSpeed(speed)
 	}
-	snap := c.snapshotLocked()
+	snap := c.snapshotWithScopeLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
 	return snap

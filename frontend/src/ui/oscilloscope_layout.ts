@@ -1,5 +1,6 @@
-import type { ScopeLayoutRow, ScopeSegment } from '../types/scope';
+import type { ScopeLayoutRow, ScopeSegment, ScopeTriggerMode } from '../types/scope';
 import { applyWinStyle, clampFloatRect, type DropZone } from './oscilloscope_drag';
+import { formatMsPerDiv } from './oscilloscope_model';
 
 export { startSegmentDrag, type DropZone } from './oscilloscope_drag';
 
@@ -179,4 +180,72 @@ export function mountFloatingWindow(
 function nextFloatZ(): number {
   if (topFloatZ >= 64) topFloatZ = 49;
   return ++topFloatZ;
+}
+
+export function renderScopeSegmentsLayout(
+  segmentsEl: HTMLElement,
+  floatHost: HTMLElement,
+  rows: ScopeLayoutRow[],
+  segments: ScopeSegment[],
+  signal: AbortSignal,
+  buildCard: (seg: ScopeSegment, floatWinRef?: { win?: HTMLElement }) => HTMLElement,
+  onRedrawAll: () => void,
+  onRedrawSeg: (seg: ScopeSegment) => void
+): void {
+  const segMap = new Map(segments.map((s) => [s.id, s]));
+  if (rows.length === 0) {
+    const hasFloat = segments.some((s) => s.undocked);
+    segmentsEl.innerHTML = `<div class="scope-empty">${
+      hasFloat
+        ? 'Tüm segmentler yüzen pencere olarak ayrıldı. Panele geri almak için başlığı buraya sürükleyin veya <b>Sabitle</b> butonuna basın.'
+        : 'İzlenen sinyal yok. Bir elemana veya kabloya <b>Sağ Tık → Osiloskopta İzle</b> yapın.'
+    }</div>`;
+  } else {
+    segmentsEl.innerHTML = '';
+    for (const row of rows) {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'scope-row';
+      const cellsEl = document.createElement('div');
+      cellsEl.className = 'scope-row-cells';
+      cellsEl.style.height = `${row.heightPx}px`;
+      for (const sid of row.segmentIds) {
+        const seg = segMap.get(sid);
+        if (seg) cellsEl.appendChild(buildCard(seg));
+      }
+      const resEl = document.createElement('div');
+      resEl.className = 'scope-row-resizer';
+      resEl.setAttribute('data-tooltip', 'Satır yüksekliğini ayarla (76px – 440px)');
+      bindRowResizer(resEl, row, cellsEl, signal, onRedrawAll);
+      rowEl.append(cellsEl, resEl);
+      segmentsEl.appendChild(rowEl);
+    }
+  }
+  floatHost.innerHTML = '';
+  for (const seg of segments) {
+    if (!seg.undocked) continue;
+    const ref: { win?: HTMLElement } = {};
+    ref.win = mountFloatingWindow(floatHost, seg, buildCard(seg, ref), signal, () => onRedrawSeg(seg));
+  }
+}
+
+export function syncScopeToolbarDom(
+  root: HTMLElement,
+  statusEl: HTMLElement,
+  triggerBtn: HTMLButtonElement,
+  freezeBtn: HTMLButtonElement,
+  segments: ScopeSegment[],
+  selected: ScopeSegment | null,
+  triggerMode: ScopeTriggerMode
+): void {
+  const selName = selected ? selected.customLabel?.trim() || selected.label : '';
+  statusEl.textContent = selected
+    ? `${segments.length} Segment • Seçili: ${selName} (${formatMsPerDiv(selected.msPerDiv)}ms/div)`
+    : `${segments.length} Segment`;
+  triggerBtn.textContent = triggerMode === 'trigger' ? '⚡ Tetikleme' : '🌊 Serbest Akış';
+  triggerBtn.classList.toggle('btn-active', triggerMode === 'trigger');
+  freezeBtn.textContent = selected?.frozen ? '▶ Devam Et' : '⏸ Durdur';
+  const hasSel = selected !== null;
+  (root.querySelector('#scope-zoom-in') as HTMLButtonElement).disabled = !hasSel;
+  (root.querySelector('#scope-zoom-out') as HTMLButtonElement).disabled = !hasSel;
+  freezeBtn.disabled = !hasSel;
 }

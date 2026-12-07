@@ -1,9 +1,6 @@
 package mna
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/mkkurisu/cu-sim/backend/models"
 )
 
@@ -49,6 +46,7 @@ type Engine struct {
 	zBuf        []float64
 	xBuf        []float64
 	stats                *rollingStats
+	preRoll              *preRollBuffer
 	sourceCurrentPassive bool
 	CacheHits            uint64
 	FactorCount          uint64
@@ -59,7 +57,19 @@ func NewEngine() *Engine {
 	return &Engine{
 		elemMem: make(map[string]elemMemory),
 		stats:   newRollingStats(0.04),
+		preRoll: newPreRollBuffer(),
 	}
+}
+
+// SetSimTime sets the engine's monotonic simulation clock.
+func (e *Engine) SetSimTime(t float64) { e.simTime = t }
+
+// SimTime returns the engine's current simulation clock.
+func (e *Engine) SimTime() float64 { return e.simTime }
+
+// PreRoll returns recent background scope history for the requested target keys.
+func (e *Engine) PreRoll(keys []string) map[string][]models.ScopeSample {
+	return e.preRoll.snapshotKeys(keys)
 }
 
 // Reset clears transient capacitor/inductor/diode memory, simulation time, and LU cache.
@@ -71,6 +81,7 @@ func (e *Engine) Reset() {
 	e.flow = nil
 	e.flowSig = ""
 	e.stats.clear()
+	e.preRoll.clear()
 	e.CacheHits = 0
 	e.FactorCount = 0
 }
@@ -95,6 +106,7 @@ func (e *Engine) PruneMissing(p models.Project) {
 		}
 	}
 	e.stats.prune(cPresent, wPresent)
+	e.preRoll.prune(cPresent, wPresent)
 	e.lu.Invalidate()
 	e.matKey = ""
 	e.flow = nil
@@ -145,6 +157,9 @@ func (e *Engine) Step(
 	}
 	dim := nl.NumNodes + numBranches
 	if dim == 0 {
+		if dt > 0 {
+			e.simTime += dt
+		}
 		for _, w := range p.Wires {
 			res.WireTypes[w.ID] = "GND"
 		}
@@ -166,6 +181,7 @@ func (e *Engine) Step(
 		res.ScopeSamples = make(map[string][]models.ScopeSample, len(watchKeys))
 	}
 
+	preRollStride := computePreRollStride(dt, subDt, substeps)
 	prevPwm := pwmStateHash(elems, e.simTime, subDt)
 	totalStepDt := 0.0
 	for s := 0; s < substeps; s++ {
@@ -173,6 +189,9 @@ func (e *Engine) Step(
 			e.simTime += subDt
 		}
 		if err := e.solveSubstep(topoKey, dim, inputs, subDt); err != nil {
+			if dt > 0 {
+				e.simTime -= subDt
+			}
 			res.ShortCircuit = &models.ShortCircuitInfo{
 				Active:  true,
 				Message: "Kısa Devre / Tekil Döngü: Paralel ideal gerilim kaynakları veya kısa devre ampermetre!",
@@ -206,6 +225,9 @@ func (e *Engine) Step(
 				wSumI2[w.ID] += ic * ic * wDt
 			}
 		}
+		if dt > 0 && (s == substeps-1 || (preRollStride < substeps && s%preRollStride == 0)) {
+			e.recordPreRoll(p, elems, wireInstI)
+		}
 		curPwm := pwmStateHash(elems, e.simTime, subDt)
 		if len(watchKeys) > 0 && ((sampleStride == substeps && s == substeps-1) || (sampleStride < substeps && (s%sampleStride == 0 || s == substeps-1)) || curPwm != prevPwm) {
 			e.appendScopeSamples(p, elems, wireInstI, watchKeys, res.ScopeSamples)
@@ -221,25 +243,6 @@ func (e *Engine) Step(
 	}
 	e.populateResults(p, elems, inputs, totalStepDt, cSumV, cSumV2, cSumI, cSumI2, cSumP, wSumV, wSumV2, wSumI, wSumI2, wireInstI, &res)
 	return res
-}
-
-func buildFlowSig(p models.Project, nl *Netlist) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "W%d;C%d;", len(p.Wires), len(p.Components))
-	for _, w := range p.Wires {
-		fmt.Fprintf(&b, "%s:%.1f,%.1f,%.1f,%.1f:%d;", w.ID, w.X1, w.Y1, w.X2, w.Y2, nl.WireNodeIdx[w.ID])
-	}
-	for _, c := range p.Components {
-		fmt.Fprintf(&b, "%s:", c.ID)
-		for _, pt := range nl.PinWorldPos[c.ID] {
-			fmt.Fprintf(&b, "%.1f,%.1f,", pt[0], pt[1])
-		}
-		for _, ni := range nl.PinNodeIdx[c.ID] {
-			fmt.Fprintf(&b, "%d,", ni)
-		}
-		b.WriteByte(';')
-	}
-	return b.String()
 }
 
 func (e *Engine) solveSubstep(topoKey string, dim int, inputs map[string]bool, subDt float64) error {

@@ -5,6 +5,7 @@ import {
   type ScopeSegment,
   type ScopeTriggerMode,
 } from '../types/scope';
+import { bindScopeCanvasPan } from './oscilloscope_drag';
 import { drawScopeSegmentWaveform, escHtml } from './oscilloscope_draw';
 import {
   formatScopeAmp,
@@ -16,7 +17,12 @@ import {
 } from './oscilloscope_format';
 import { cleanZero, computeScopeMetrics, type ScopeMetrics } from './oscilloscope_metrics';
 import { formatMsPerDiv, normalizeSegmentTraces } from './oscilloscope_model';
-import { getVisibleWindowBounds, lowerBoundT, upperBoundT } from './oscilloscope_signal';
+import {
+  lowerBoundT,
+  resolveSegmentViewport,
+  upperBoundT,
+  type ResolvedViewport,
+} from './oscilloscope_viewport';
 import { tooltipManager } from './tooltip';
 
 export {
@@ -29,14 +35,12 @@ export {
   pruneScopeSegments,
   resetScopeSegment,
   splitScopeSegment,
-  stepMsPerDiv,
-  stepMsPerDivFine,
 } from './oscilloscope_model';
 
 const canvasHits = new WeakMap<HTMLCanvasElement, ScopeCanvasTagHit[]>();
 const metricsCache = new WeakMap<
   ScopeSegment,
-  { atMs: number; msDiv: number; rawLen: number; buckLen: number; frozen: boolean; m: ScopeMetrics }
+  { atMs: number; msDiv: number; rawLen: number; buckLen: number; frozen: boolean; followLive: boolean; viewEnd: number; m: ScopeMetrics }
 >();
 
 const METRIC_CHIPS: Array<{ key: string; tip: string }> = [
@@ -49,17 +53,20 @@ const METRIC_CHIPS: Array<{ key: string; tip: string }> = [
   { key: 'freq', tip: 'Ölçülen Sinyal Frekansı (Hz) veya DC' },
   { key: 'duty', tip: 'Görev Döngüsü (Duty Cycle %) — Yüksek kalma yüzdesi' },
   { key: 'phase', tip: 'Faz Açısı (Phase °) — Gerilim ve akım arasındaki faz farkı' },
-  { key: 'msDiv', tip: 'Yatay Zaman Ölçeği (ms/div) — Ctrl+Tekerlek ile değiştir' },
+  { key: 'msDiv', tip: 'Yatay Zaman Ölçeği (ms/div) — Ctrl+Tekerlek ile imlece yakınlaştır' },
   { key: 'paused', tip: 'Segment dalga kaydı duraklatıldı' },
 ];
 
 export interface SegmentCardCallbacks {
   selected: boolean;
+  signal: AbortSignal;
   onSelect: () => void;
   onClose: () => void;
   onDock?: () => void;
+  onReturnLive: () => void;
   onToggleTrace: () => void;
-  onWheelZoom: (dir: -1 | 1, fine: boolean) => void;
+  onWheelZoom: (dir: -1 | 1, fine: boolean, cursorRatio: number) => void;
+  onPan: (deltaX: number, plotWidth: number) => void;
   onHover: (ratio: number) => void;
   onHoverLeave: () => void;
   onContextMenu: (cx: number, cy: number) => void;
@@ -103,6 +110,7 @@ export function buildScopeSegmentCard(seg: ScopeSegment, cb: SegmentCardCallback
       </div>
       <div class="scope-seg-meta">
         <div class="scope-seg-readout">${chipsHtml}</div>
+        <button type="button" class="scope-seg-action scope-seg-live" data-tooltip="Canlı akışa dön (en güncel zamana atla)" ${seg.followLive === false ? '' : 'hidden'}>⏭ Canlı</button>
         ${seg.undocked ? '<button type="button" class="scope-seg-action scope-seg-dock" data-tooltip="Alt Osiloskop Paneline Sabitle (Dock)">⬇ Sabitle</button>' : ''}
         <button type="button" class="scope-seg-close" data-tooltip="Segmenti Kapat">×</button>
       </div>
@@ -125,32 +133,43 @@ export function buildScopeSegmentCard(seg: ScopeSegment, cb: SegmentCardCallback
     });
   });
 
+  const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
   card.addEventListener('wheel', (e: WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault(); e.stopPropagation();
-    cb.onWheelZoom(e.deltaY < 0 ? -1 : 1, e.shiftKey);
+    const rect = canvas?.getBoundingClientRect();
+    const ratio = rect && rect.width > 0 ? Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) : 0.5;
+    cb.onWheelZoom(e.deltaY < 0 ? -1 : 1, e.shiftKey, ratio);
   }, { passive: false });
   card.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest('.scope-seg-close, .scope-seg-dock, .scope-trace-toggle, .scope-drag-handle')) return;
+    if ((e.target as HTMLElement).closest('.scope-seg-close, .scope-seg-dock, .scope-seg-live, .scope-trace-toggle, .scope-drag-handle')) return;
     cb.onSelect();
   });
   card.addEventListener('contextmenu', (e) => {
     e.preventDefault(); e.stopPropagation(); cb.onSelect(); cb.onContextMenu(e.clientX, e.clientY);
   });
+  card.querySelector('.scope-seg-live')?.addEventListener('click', (e) => { e.stopPropagation(); cb.onReturnLive(); });
   card.querySelector('.scope-seg-dock')?.addEventListener('click', (e) => { e.stopPropagation(); cb.onDock?.(); });
   card.querySelector('.scope-seg-close')?.addEventListener('click', (e) => { e.stopPropagation(); cb.onClose(); });
 
-  const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
-  canvas?.addEventListener('mousemove', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const lx = e.clientX - rect.left, ly = e.clientY - rect.top;
-    cb.onHover(Math.max(0, Math.min(1, lx / rect.width)));
-    const hit = (canvasHits.get(canvas) || []).find((h) => lx >= h.x && lx <= h.x + h.w && ly >= h.y && ly <= h.y + h.h);
-    if (hit) tooltipManager.showManual(rect.left + hit.x + hit.w / 2, rect.top + (hit.edge === 'top' ? hit.y : hit.y + hit.h), hit.tooltip, hit.edge === 'top' ? 'above' : 'below');
-    else tooltipManager.hideManual();
-  });
-  canvas?.addEventListener('mouseleave', () => { tooltipManager.hideManual(); cb.onHoverLeave(); });
+  let panning = false;
+  if (canvas) {
+    bindScopeCanvasPan(canvas, cb.signal, () => seg.frozen, cb.onPan, (pState) => {
+      panning = pState;
+      if (pState) tooltipManager.hideManual();
+    });
+    canvas.addEventListener('mousemove', (e) => {
+      if (panning) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const lx = e.clientX - rect.left, ly = e.clientY - rect.top;
+      cb.onHover(Math.max(0, Math.min(1, lx / rect.width)));
+      const hit = (canvasHits.get(canvas) || []).find((h) => lx >= h.x && lx <= h.x + h.w && ly >= h.y && ly <= h.y + h.h);
+      if (hit) tooltipManager.showManual(rect.left + hit.x + hit.w / 2, rect.top + (hit.edge === 'top' ? hit.y : hit.y + hit.h), hit.tooltip, hit.edge === 'top' ? 'above' : 'below');
+      else tooltipManager.hideManual();
+    });
+    canvas.addEventListener('mouseleave', () => { tooltipManager.hideManual(); cb.onHoverLeave(); });
+  }
   return card;
 }
 
@@ -163,10 +182,14 @@ export function drawScopeSegmentCard(
   normalizeSegmentTraces(seg);
   const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
   if (!canvas) return;
-  const m = getCachedMetrics(seg, panelTriggerMode);
+  const vp = resolveSegmentViewport(seg, panelTriggerMode);
+  const m = getCachedMetrics(seg, vp);
   const p = seg.traces[0];
   const info = seg.info ?? DEFAULT_SCOPE_INFO;
   const anyP = seg.traces.some((t) => t.showP);
+
+  const liveBtn = card.querySelector('.scope-seg-live') as HTMLButtonElement | null;
+  if (liveBtn) liveBtn.hidden = seg.followLive !== false;
 
   const vals: Record<string, string | null> = {
     vRms: p.showV && info.vRms ? `Vrms ${formatScopeVolt(m.vRms)}` : null,
@@ -187,13 +210,14 @@ export function drawScopeSegmentCard(
     if (txt !== null && chip.textContent !== txt) chip.textContent = txt;
   });
 
-  canvasHits.set(canvas, drawScopeSegmentWaveform(canvas, seg, panelTriggerMode, hoverRatio, m));
+  canvasHits.set(canvas, drawScopeSegmentWaveform(canvas, seg, panelTriggerMode, hoverRatio, m, vp));
 }
 
-function getCachedMetrics(seg: ScopeSegment, panelTriggerMode: ScopeTriggerMode): ScopeMetrics {
+function getCachedMetrics(seg: ScopeSegment, vp: ResolvedViewport): ScopeMetrics {
   const p = seg.traces[0];
   const buckLen = p.buckets?.length ?? 0;
   const rawLen = p.samples.length;
+  const followLive = seg.followLive !== false;
   const now = performance.now();
   const cached = metricsCache.get(seg);
   if (
@@ -202,27 +226,33 @@ function getCachedMetrics(seg: ScopeSegment, panelTriggerMode: ScopeTriggerMode)
     cached.rawLen === rawLen &&
     cached.buckLen === buckLen &&
     cached.frozen === seg.frozen &&
-    (seg.frozen || now - cached.atMs < 90)
+    cached.followLive === followLive &&
+    Math.abs(cached.viewEnd - vp.viewEnd) < 1e-9 &&
+    (seg.frozen || !followLive || now - cached.atMs < 90)
   ) {
     return cached.m;
   }
 
-  const winSec = Math.max(0.0002, (seg.msPerDiv / 1000) * 10);
-  const effTrig = seg.triggerMode ?? panelTriggerMode;
-  const { tStart, tEnd, useBuckets } = getVisibleWindowBounds(p, winSec, effTrig);
   const rawTail = rawLen > 2400 ? p.samples.slice(-2400) : p.samples;
+  const highResFirst = p.samples.length > 0 ? p.samples[0].t : Infinity;
+  const useBuckets = Boolean(p.buckets && p.buckets.length >= 2 && vp.viewStart < highResFirst - 1e-9);
 
   let m: ScopeMetrics;
-  if (useBuckets && p.buckets && p.buckets.length >= 2) {
-    const base = computeScopeMetrics(rawTail);
-    m = mergeBucketExtremes(base, p.buckets, lowerBoundT(p.buckets, tStart), upperBoundT(p.buckets, tEnd));
+  if (useBuckets && p.buckets) {
+    const i0 = lowerBoundT(p.samples, Math.max(vp.viewStart, highResFirst));
+    const i1 = upperBoundT(p.samples, vp.viewEnd);
+    const rawWin = vp.viewEnd >= highResFirst && i1 >= i0 ? p.samples.slice(Math.max(i0, i1 - 2499), i1 + 1) : rawTail;
+    const base = computeScopeMetrics(rawWin.length > 0 ? rawWin : rawTail, rawTail);
+    m = mergeBucketExtremes(base, p.buckets, lowerBoundT(p.buckets, vp.viewStart), upperBoundT(p.buckets, vp.viewEnd));
   } else {
-    const i0 = lowerBoundT(p.samples, tStart);
-    const i1 = upperBoundT(p.samples, tEnd);
+    const i0 = lowerBoundT(p.samples, vp.viewStart);
+    const i1 = upperBoundT(p.samples, vp.viewEnd);
     const span = i1 >= i0 ? p.samples.slice(Math.max(i0, i1 - 2499), i1 + 1) : rawTail;
     m = computeScopeMetrics(span.length > 0 ? span : rawTail, rawTail);
   }
-  metricsCache.set(seg, { atMs: now, msDiv: seg.msPerDiv, rawLen, buckLen, frozen: seg.frozen, m });
+  metricsCache.set(seg, {
+    atMs: now, msDiv: seg.msPerDiv, rawLen, buckLen, frozen: seg.frozen, followLive, viewEnd: vp.viewEnd, m,
+  });
   return m;
 }
 

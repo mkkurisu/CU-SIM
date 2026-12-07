@@ -22,6 +22,10 @@ export function ExportScopeCSV(arg1, arg2) {
   return window['go']['backend']['App']['ExportScopeCSV'](arg1, arg2);
 }
 
+export function GetScopePreRoll(arg1, arg2) {
+  return window['go']['backend']['App']['GetScopePreRoll'](arg1, arg2);
+}
+
 export function LoadProject() {
   return window['go']['backend']['App']['LoadProject']();
 }

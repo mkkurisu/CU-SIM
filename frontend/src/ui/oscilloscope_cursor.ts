@@ -18,6 +18,7 @@ export interface CrosshairTraceData {
 
 export function sampleAtTime(slice: ScopeSample[], targetT: number): { v: number; i: number } | null {
   if (slice.length === 0) return null;
+  if (targetT < slice[0].t - 1e-9 || targetT > slice[slice.length - 1].t + 1e-9) return null;
   if (targetT <= slice[0].t) return { v: slice[0].v, i: slice[0].i };
   const last = slice[slice.length - 1];
   if (targetT >= last.t) return { v: last.v, i: last.i };
@@ -39,10 +40,11 @@ export function sampleTraceAtTime(
   buckets: ScopeBucket[] | undefined,
   targetT: number
 ): { v: number; i: number } | null {
-  if (samples.length > 0 && targetT >= samples[0].t - 1e-6) {
+  if (samples.length > 0 && targetT >= samples[0].t - 1e-9 && targetT <= samples[samples.length - 1].t + 1e-9) {
     return sampleAtTime(samples, targetT);
   }
-  if (!buckets || buckets.length === 0) return sampleAtTime(samples, targetT);
+  if (!buckets || buckets.length === 0) return null;
+  if (targetT < buckets[0].t - 1e-9 || targetT > buckets[buckets.length - 1].t + 1e-9) return null;
   if (targetT <= buckets[0].t) return { v: buckets[0].vAvg, i: buckets[0].iAvg };
   const last = buckets[buckets.length - 1];
   if (targetT >= last.t) return { v: last.vAvg, i: last.iAvg };

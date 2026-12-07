@@ -13,6 +13,8 @@ export function ExportCanvas(arg1:string,arg2:string,arg3:number,arg4:number):Pr
 
 export function ExportScopeCSV(arg1:string,arg2:string):Promise<string>;
 
+export function GetScopePreRoll(arg1:string,arg2:Array<string>):Promise<Record<string, Array<models.ScopeSample>>>;
+
 export function LoadProject():Promise<backend.LoadedProject>;
 
 export function OpenLoadedTab(arg1:string,arg2:models.Project):Promise<models.TickSnapshot>;

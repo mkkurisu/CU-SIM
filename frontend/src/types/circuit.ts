@@ -196,6 +196,7 @@ export interface ShortCircuitInfo {
 
 export interface TickSnapshot {
   tabId?: string;
+  seq?: number;
   status: SimStatus;
   tick: number;
   simTime: number;

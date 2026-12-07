@@ -239,6 +239,10 @@ func round6(v float64) float64 {
 	return math.Round(v*1e6) / 1e6
 }
 
+func round7(v float64) float64 {
+	return math.Round(v*1e7) / 1e7
+}
+
 func round8(v float64) float64 {
 	return math.Round(v*1e8) / 1e8
 }

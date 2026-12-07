@@ -82,7 +82,8 @@ export function mountCircuitWorkspace(
     (kind, id) => {
       if (kind === 'component') state.selectSingleComponent(id);
       else state.selectSingleWire(id);
-    }
+    },
+    (keys) => (session.moduleId === 'electronics' ? api.getScopePreRoll(session.id, keys) : Promise.resolve(null))
   );
   scopePanel.syncWatchTargets();
   const tooltip = new HoverTooltip(canvasHostEl, state);
@@ -103,7 +104,12 @@ export function mountCircuitWorkspace(
     (snap) => applySnapshot(snap)
   );
 
+  let lastAppliedSeq = 0;
   const applySnapshot = (snap: TickSnapshot) => {
+    if (typeof snap.seq === 'number' && snap.seq > 0) {
+      if (snap.seq <= lastAppliedSeq) return;
+      lastAppliedSeq = snap.seq;
+    }
     const prevStatus = session.lastSnapshot.status;
     state.latestTick = snap;
     session.lastSnapshot = snap;

@@ -1,8 +1,10 @@
 package mna
 
 import (
+	"fmt"
 	"math"
 	"sort"
+	"strings"
 
 	"github.com/mkkurisu/cu-sim/backend/models"
 )
@@ -191,4 +193,23 @@ func (fs *flowSolver) computeWireCurrents(elems []Elem, out map[string]float64) 
 			isl.solve(inj, out)
 		}
 	}
+}
+
+func buildFlowSig(p models.Project, nl *Netlist) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "W%d;C%d;", len(p.Wires), len(p.Components))
+	for _, w := range p.Wires {
+		fmt.Fprintf(&b, "%s:%.1f,%.1f,%.1f,%.1f:%d;", w.ID, w.X1, w.Y1, w.X2, w.Y2, nl.WireNodeIdx[w.ID])
+	}
+	for _, c := range p.Components {
+		fmt.Fprintf(&b, "%s:", c.ID)
+		for _, pt := range nl.PinWorldPos[c.ID] {
+			fmt.Fprintf(&b, "%.1f,%.1f,", pt[0], pt[1])
+		}
+		for _, ni := range nl.PinNodeIdx[c.ID] {
+			fmt.Fprintf(&b, "%d,", ni)
+		}
+		b.WriteByte(';')
+	}
+	return b.String()
 }

@@ -1,7 +1,87 @@
 import type { Component, TickSnapshot } from '../types/circuit';
 import type { ScopeSample, ScopeSegment, ScopeTraceItem, ScopeTriggerMode } from '../types/scope';
+import { MAX_RAW_SAMPLES, prependPreRollSamples } from './oscilloscope_buckets';
+import {
+  findStableRisingTrigger,
+  lowerBoundT,
+  panViewport,
+  resolveSegmentViewport,
+  upperBoundT,
+  zoomAtCursor,
+} from './oscilloscope_viewport';
 
-export const MS_PER_DIV_STEPS = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 300, 500];
+export { lowerBoundT, upperBoundT };
+
+export const MS_PER_DIV_STEPS = [
+  0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 300, 500, 1000, 2000, 3000,
+];
+
+export function stepMsPerDiv(current: number, dir: -1 | 1): number {
+  let idx = MS_PER_DIV_STEPS.findIndex((s) => s >= current - 1e-6);
+  if (idx < 0) idx = MS_PER_DIV_STEPS.length - 1;
+  return MS_PER_DIV_STEPS[Math.min(MS_PER_DIV_STEPS.length - 1, Math.max(0, idx + dir))];
+}
+
+export function stepMsPerDivFine(current: number, dir: -1 | 1): number {
+  const factor = dir < 0 ? 0.85 : 1.18;
+  const raw = Math.min(3000, Math.max(0.02, current * factor));
+  return raw < 1 ? +raw.toFixed(2) : raw < 10 ? +raw.toFixed(1) : Math.round(raw);
+}
+
+export function applySegmentZoom(
+  seg: ScopeSegment,
+  dir: -1 | 1,
+  fine: boolean,
+  cursorRatio: number,
+  panelTriggerMode: ScopeTriggerMode
+): void {
+  const vp = resolveSegmentViewport(seg, panelTriggerMode);
+  const nextMs = fine ? stepMsPerDivFine(seg.msPerDiv, dir) : stepMsPerDiv(seg.msPerDiv, dir);
+  const newSpan = Math.max(0.0002, (nextMs / 1000) * 10);
+  const zoomed = zoomAtCursor(
+    { viewStart: vp.viewStart, viewEnd: vp.viewEnd, followLive: seg.followLive !== false, frozen: seg.frozen },
+    newSpan, cursorRatio, vp.tLatest
+  );
+  seg.msPerDiv = nextMs;
+  seg.followLive = zoomed.followLive;
+  seg.viewEnd = zoomed.viewEnd;
+}
+
+export function applySegmentPan(
+  seg: ScopeSegment,
+  deltaX: number,
+  plotWidth: number,
+  panelTriggerMode: ScopeTriggerMode
+): boolean {
+  const vp = resolveSegmentViewport(seg, panelTriggerMode);
+  if (vp.tFirst === null || vp.tLatest === null) return false;
+  const panned = panViewport(vp.viewEnd, vp.span, deltaX, plotWidth, vp.tFirst, vp.tLatest);
+  seg.followLive = false;
+  seg.viewEnd = panned.viewEnd;
+  return true;
+}
+
+export function toggleSegmentFreeze(seg: ScopeSegment, panelTriggerMode: ScopeTriggerMode): void {
+  if (seg.frozen) {
+    seg.frozen = false;
+    seg.followLive = true;
+  } else {
+    seg.viewEnd = resolveSegmentViewport(seg, panelTriggerMode).viewEnd;
+    seg.frozen = true;
+  }
+}
+
+export function applySegmentPreRoll(seg: ScopeSegment, key: string, batch: ScopeSample[]): boolean {
+  if (batch.length === 0 || seg.frozen) return false;
+  const tr = seg.traces.find((t) => `${t.targetKind === 'component' ? 'c' : 'w'}:${t.targetId}` === key);
+  if (!tr) return false;
+  prependPreRollSamples(tr, batch, MAX_RAW_SAMPLES);
+  seg.samples = seg.traces[0].samples;
+  if (seg.followLive !== false && tr.samples.length > 0) {
+    seg.viewEnd = tr.samples[tr.samples.length - 1].t;
+  }
+  return true;
+}
 
 export const TRACE_PALETTE: Array<{ v: string; i: string; p: string }> = [
   { v: '#38bdf8', i: '#f59e0b', p: '#c084fc' },
@@ -47,59 +127,6 @@ export function sampleComponentForScope(comp: Component, snap: TickSnapshot): { 
   return { v: snap.componentStates?.[comp.id] ? 1 : 0, cur: 0 };
 }
 
-export function lowerBoundT<T extends { t: number }>(arr: T[], targetT: number): number {
-  if (arr.length === 0) return 0;
-  let lo = 0, hi = arr.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (arr[mid].t < targetT) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo > 0 ? lo - 1 : 0;
-}
-
-export function upperBoundT<T extends { t: number }>(arr: T[], targetT: number): number {
-  if (arr.length === 0) return -1;
-  let lo = 0, hi = arr.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (arr[mid].t <= targetT + 1e-9) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo < arr.length - 1 ? lo + 1 : arr.length - 1;
-}
-
-export function getVisibleWindowBounds(
-  tr: ScopeTraceItem | undefined,
-  winSec: number,
-  triggerMode: ScopeTriggerMode = 'free'
-): { tStart: number; tEnd: number; triggered: boolean; useBuckets: boolean } {
-  if (!tr) return { tStart: 0, tEnd: winSec, triggered: false, useBuckets: false };
-  const samples = tr.samples;
-  const buckets = tr.buckets ?? [];
-  const latestT =
-    samples.length > 0
-      ? samples[samples.length - 1].t
-      : buckets.length > 0
-      ? buckets[buckets.length - 1].t
-      : 0;
-  if (samples.length === 0 && buckets.length === 0) {
-    return { tStart: 0, tEnd: winSec, triggered: false, useBuckets: false };
-  }
-
-  const rawSpan = samples.length >= 2 ? samples[samples.length - 1].t - samples[0].t : 0;
-  if (triggerMode === 'trigger' && samples.length >= 6 && winSec <= rawSpan + 1e-6) {
-    const tTrig = findLatestRisingTrigger(samples, latestT, winSec);
-    if (tTrig !== null) {
-      return { tStart: tTrig, tEnd: tTrig + winSec, triggered: true, useBuckets: false };
-    }
-  }
-
-  const tStart = latestT - winSec;
-  const useBuckets = buckets.length >= 2 && (samples.length < 2 || tStart < samples[0].t - 1e-6);
-  return { tStart, tEnd: latestT, triggered: false, useBuckets };
-}
-
 export function getVisibleSlice(
   samples: ScopeSample[],
   winSec: number,
@@ -108,7 +135,7 @@ export function getVisibleSlice(
   if (samples.length === 0) return { slice: [], tStart: 0, tEnd: winSec, triggered: false };
   const latestT = samples[samples.length - 1].t;
   if (triggerMode === 'trigger' && samples.length >= 6) {
-    const tTrig = findLatestRisingTrigger(samples, latestT, winSec);
+    const tTrig = findStableRisingTrigger(samples, latestT, winSec);
     if (tTrig !== null) {
       const tEnd = tTrig + winSec;
       const i0 = lowerBoundT(samples, tTrig), i1 = upperBoundT(samples, tEnd);
@@ -118,40 +145,4 @@ export function getVisibleSlice(
   }
   const tStart = latestT - winSec;
   return { slice: samples.slice(lowerBoundT(samples, tStart)), tStart, tEnd: latestT, triggered: false };
-}
-
-function findLatestRisingTrigger(samples: ScopeSample[], latestT: number, winSec: number): number | null {
-  const searchStart = latestT - Math.max(winSec * 3.5, 0.08);
-  const idx0 = lowerBoundT(samples, searchStart);
-  let vMin = samples[idx0].v, vMax = samples[idx0].v;
-  let iMin = samples[idx0].i, iMax = samples[idx0].i;
-  for (let k = idx0 + 1; k < samples.length; k++) {
-    const s = samples[k];
-    if (s.v < vMin) vMin = s.v;
-    if (s.v > vMax) vMax = s.v;
-    if (s.i < iMin) iMin = s.i;
-    if (s.i > iMax) iMax = s.i;
-  }
-  const useV = vMax - vMin >= 1e-4;
-  const pp = useV ? vMax - vMin : iMax - iMin;
-  if (pp < 1e-6) return null;
-  const mid = 0.5 * (useV ? vMin + vMax : iMin + iMax);
-  const hyst = 0.08 * pp;
-  const pick = (s: ScopeSample) => (useV ? s.v : s.i);
-
-  let armed = pick(samples[idx0]) < mid - hyst;
-  let best: number | null = null;
-  const maxTrigT = latestT - winSec;
-  for (let k = idx0 + 1; k < samples.length; k++) {
-    const y0 = pick(samples[k - 1]), y1 = pick(samples[k]);
-    if (y1 < mid - hyst) armed = true;
-    if (armed && y0 < mid && y1 >= mid) {
-      const denom = y1 - y0;
-      const frac = denom > 1e-12 ? (mid - y0) / denom : 0.5;
-      const tCross = samples[k - 1].t + frac * (samples[k].t - samples[k - 1].t);
-      if (tCross <= maxTrigT) best = tCross;
-      armed = false;
-    }
-  }
-  return best;
 }

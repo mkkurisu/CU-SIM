@@ -7,20 +7,31 @@ import {
   type ScopeTraceItem,
 } from '../types/scope';
 import {
-  assignCombinedTraceColors,
-  getSegmentTraceColors,
-  MS_PER_DIV_STEPS,
-  sampleComponentForScope,
-} from './oscilloscope_signal';
-
-import {
   BUCKET_DT,
   MAX_BUCKETS,
   MAX_RAW_SAMPLES,
+  getTraceLatestT,
+  getTraceOldestT,
+  ingestTraceSamples,
+  prependPreRollSamples,
   pushSampleToBuckets,
 } from './oscilloscope_buckets';
+import {
+  assignCombinedTraceColors,
+  getSegmentTraceColors,
+  sampleComponentForScope,
+} from './oscilloscope_signal';
 
-export { BUCKET_DT, MAX_BUCKETS, MAX_RAW_SAMPLES, pushSampleToBuckets };
+export {
+  BUCKET_DT,
+  MAX_BUCKETS,
+  MAX_RAW_SAMPLES,
+  getTraceLatestT,
+  getTraceOldestT,
+  ingestTraceSamples,
+  prependPreRollSamples,
+  pushSampleToBuckets,
+};
 
 const SEGMENT_COLORS = ['#38bdf8', '#22c55e', '#f59e0b', '#a855f7', '#fb7185', '#2dd4bf'];
 
@@ -41,6 +52,7 @@ export function createScopeSegment(
   return {
     id: `${targetKind === 'component' ? 'seg_c_' : 'seg_w_'}${targetId}_${Date.now().toString(36)}`,
     targetKind, targetId, label, color, msPerDiv: def.msPerDiv, frozen: false,
+    followLive: true, viewEnd: 0,
     showV: def.showV, showI: def.showI, showP: def.showP,
     triggerMode: def.triggerMode, scaleMode: def.scaleMode,
     manualMaxV: def.manualMaxV, manualMaxI: def.manualMaxI, manualMaxP: def.manualMaxP,
@@ -67,6 +79,10 @@ export function normalizeSegmentTraces(seg: ScopeSegment): void {
   seg.targetKind = p.targetKind;
   seg.targetId = p.targetId;
   seg.samples = p.samples;
+  if (typeof seg.followLive !== 'boolean') seg.followLive = true;
+  if (typeof seg.viewEnd !== 'number' || !Number.isFinite(seg.viewEnd)) {
+    seg.viewEnd = getTraceLatestT(p) ?? 0;
+  }
   if (!seg.info) seg.info = { ...DEFAULT_SCOPE_INFO };
 }
 
@@ -115,27 +131,17 @@ export function appendSegmentTickSamples(
   normalizeSegmentTraces(seg);
   if (seg.frozen) return;
   if (snap.status === 'idle' && snap.tick === 0) {
-    for (const tr of seg.traces) { tr.samples = []; tr.buckets = []; }
-    seg.samples = seg.traces[0].samples;
-    seg.peakMaxV = 0; seg.peakMaxI = 0; seg.peakMaxP = 0;
+    resetScopeSegment(seg);
     return;
   }
   if (snap.status !== 'running' && snap.status !== 'paused') return;
 
+  let anyReset = false;
   for (const tr of seg.traces) {
-    if (!tr.buckets) tr.buckets = [];
     const key = `${tr.targetKind === 'component' ? 'c' : 'w'}:${tr.targetId}`;
     const batch = snap.scopeSamples?.[key];
     if (batch && batch.length > 0) {
-      let lastT = tr.samples.length > 0 ? tr.samples[tr.samples.length - 1].t : -1;
-      for (const pt of batch) {
-        if (pt.t > lastT) {
-          tr.samples.push(pt);
-          pushSampleToBuckets(tr.buckets, pt);
-          lastT = pt.t;
-        }
-      }
-      if (tr.samples.length > maxSamples + 400) tr.samples.splice(0, tr.samples.length - maxSamples);
+      if (ingestTraceSamples(tr, batch, maxSamples)) anyReset = true;
       continue;
     }
     let v = 0, cur = 0;
@@ -146,15 +152,16 @@ export function appendSegmentTickSamples(
       const comp = compMap.get(tr.targetId);
       if (comp) ({ v, cur } = sampleComponentForScope(comp, snap));
     }
-    const last = tr.samples[tr.samples.length - 1];
-    if (!last || snap.simTime > last.t) {
-      const pt = { t: snap.simTime, v, i: cur };
-      tr.samples.push(pt);
-      pushSampleToBuckets(tr.buckets, pt);
-      if (tr.samples.length > maxSamples + 400) tr.samples.splice(0, tr.samples.length - maxSamples);
-    }
+    if (ingestTraceSamples(tr, [{ t: snap.simTime, v, i: cur }], maxSamples)) anyReset = true;
   }
   seg.samples = seg.traces[0].samples;
+  if (anyReset) {
+    seg.peakMaxV = 0; seg.peakMaxI = 0; seg.peakMaxP = 0;
+    seg.followLive = true;
+    seg.viewEnd = getTraceLatestT(seg.traces[0]) ?? 0;
+  } else if (seg.followLive !== false) {
+    seg.viewEnd = getTraceLatestT(seg.traces[0]) ?? seg.viewEnd ?? 0;
+  }
 }
 
 export function combineScopeSegments(target: ScopeSegment, source: ScopeSegment): void {
@@ -188,6 +195,8 @@ export function splitScopeSegment(seg: ScopeSegment): ScopeSegment[] {
     const created = createScopeSegment(tr.targetKind, tr.targetId, tr.label, idx + 1);
     const pal = getSegmentTraceColors(created);
     created.msPerDiv = seg.msPerDiv;
+    created.followLive = seg.followLive;
+    created.viewEnd = seg.viewEnd;
     created.traces[0] = { ...tr, vColor: pal.vColor, iColor: pal.iColor, pColor: pal.pColor, buckets: tr.buckets ?? [] };
     created.samples = created.traces[0].samples;
     created.showV = tr.showV; created.showI = tr.showI; created.showP = tr.showP;
@@ -200,18 +209,8 @@ export function resetScopeSegment(seg: ScopeSegment): void {
   for (const tr of seg.traces) { tr.samples = []; tr.buckets = []; }
   seg.samples = seg.traces[0].samples;
   seg.peakMaxV = 0; seg.peakMaxI = 0; seg.peakMaxP = 0;
-}
-
-export function stepMsPerDiv(current: number, dir: -1 | 1): number {
-  let idx = MS_PER_DIV_STEPS.findIndex((s) => s >= current - 1e-6);
-  if (idx < 0) idx = MS_PER_DIV_STEPS.length - 1;
-  return MS_PER_DIV_STEPS[Math.min(MS_PER_DIV_STEPS.length - 1, Math.max(0, idx + dir))];
-}
-
-export function stepMsPerDivFine(current: number, dir: -1 | 1): number {
-  const factor = dir < 0 ? 0.85 : 1.18;
-  const raw = Math.min(500, Math.max(0.02, current * factor));
-  return raw < 1 ? +raw.toFixed(2) : raw < 10 ? +raw.toFixed(1) : Math.round(raw);
+  seg.followLive = true;
+  seg.viewEnd = 0;
 }
 
 export function formatMsPerDiv(v: number): string {

@@ -140,3 +140,55 @@ function computeDropTarget(
   preview.hidden = false;
   return { targetId: null, zone: 'append', outside: false };
 }
+
+export function bindScopeCanvasPan(
+  canvas: HTMLCanvasElement,
+  signal: AbortSignal,
+  canAltLeftPan: () => boolean,
+  onPan: (deltaX: number, plotWidth: number) => void,
+  onPanStateChange?: (panning: boolean) => void
+): void {
+  let active = false;
+  let lastX = 0;
+
+  const stopPan = () => {
+    if (!active) return;
+    active = false;
+    canvas.classList.remove('panning');
+    document.body.style.cursor = '';
+    onPanStateChange?.(false);
+  };
+
+  canvas.addEventListener('auxclick', (e) => {
+    if (e.button === 1) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, { signal });
+
+  canvas.addEventListener('mousedown', (e) => {
+    const isMiddle = e.button === 1;
+    const isAltLeft = e.button === 0 && e.altKey && canAltLeftPan();
+    if (!isMiddle && !isAltLeft) return;
+    e.preventDefault();
+    e.stopPropagation();
+    active = true;
+    lastX = e.clientX;
+    canvas.classList.add('panning');
+    document.body.style.cursor = 'grabbing';
+    onPanStateChange?.(true);
+  }, { signal });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!active) return;
+    const dx = e.clientX - lastX;
+    lastX = e.clientX;
+    if (dx === 0) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0) onPan(dx, rect.width);
+  }, { signal });
+
+  window.addEventListener('mouseup', stopPan, { signal });
+  window.addEventListener('blur', stopPan, { signal });
+  signal.addEventListener('abort', stopPan, { once: true });
+}

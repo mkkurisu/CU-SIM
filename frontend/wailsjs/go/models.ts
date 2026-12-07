@@ -351,6 +351,7 @@ export namespace models {
 	}
 	export class TickSnapshot {
 	    tabId?: string;
+	    seq?: number;
 	    status: string;
 	    tick: number;
 	    simTime: number;
@@ -397,6 +398,7 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.tabId = source["tabId"];
+	        this.seq = source["seq"];
 	        this.status = source["status"];
 	        this.tick = source["tick"];
 	        this.simTime = source["simTime"];

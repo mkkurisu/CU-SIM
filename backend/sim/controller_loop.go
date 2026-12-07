@@ -86,7 +86,7 @@ func (c *Controller) finishMutateLocked() models.TickSnapshot {
 		c.status = models.SimError
 		shouldStop = true
 	}
-	snap := c.snapshotLocked()
+	snap := c.snapshotWithScopeLocked()
 	c.emitLocked(snap, true)
 	c.mu.Unlock()
 	if shouldStop {
@@ -141,6 +141,12 @@ func (c *Controller) analyzeLocked(dt float64) {
 
 func (c *Controller) advanceTickLocked(dt float64) {
 	c.tick++
+	if c.isElectronicsLocked() {
+		c.mna.SetSimTime(c.simTime)
+		c.analyzeLocked(dt)
+		c.simTime = c.mna.SimTime()
+		return
+	}
 	c.simTime += dt
 	c.analyzeLocked(dt)
 }
@@ -154,11 +160,12 @@ func (c *Controller) snapshotWithScopeLocked() models.TickSnapshot {
 }
 
 func (c *Controller) snapshotLocked() models.TickSnapshot {
+	c.seq++
 	if c.isElectronicsLocked() {
 		return c.buildMNASnapshotLocked()
 	}
 	return models.TickSnapshot{
-		TabID: c.tabID, Status: c.status, Tick: c.tick, SimTime: round3(c.simTime), Speed: c.speed,
+		TabID: c.tabID, Seq: c.seq, Status: c.status, Tick: c.tick, SimTime: round3(c.simTime), Speed: c.speed,
 		PinStates: map[string]models.PinRuntimeState{}, WireTypes: copyMap(c.lastStep.Topology.WireTypes),
 		WireNodeIDs: copyMap(c.lastStep.Topology.WireNodeIDs), PinNodeIDs: copyStringSliceMap(c.lastStep.Topology.PinNodeIDs),
 		ComponentStates: copyMap(c.lastStep.ComponentStates), MotorDirections: copyMap(c.lastStep.MotorDirections),

@@ -66,6 +66,8 @@ export interface ScopeSegment {
   color: string;
   msPerDiv: number;
   frozen: boolean;
+  followLive?: boolean;
+  viewEnd?: number;
   showV?: boolean;
   showI?: boolean;
   showP?: boolean;

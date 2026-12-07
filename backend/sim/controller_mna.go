@@ -68,11 +68,22 @@ func (c *Controller) SetScopeWatch(enabled bool, targetKeys []string) {
 	}
 }
 
+// GetScopePreRoll returns recent background scope history for electronics targets.
+func (c *Controller) GetScopePreRoll(targetKeys []string) map[string][]models.ScopeSample {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.isElectronicsLocked() {
+		return nil
+	}
+	return c.mna.PreRoll(targetKeys)
+}
+
 func (c *Controller) analyzeElectronicsLocked(dt float64, activeSim bool) {
 	var watch map[string]bool
 	if c.scopeEnabled && activeSim && dt > 0 && len(c.scopeWatch) > 0 {
 		watch = c.scopeWatch
 	}
+	c.mna.SetSimTime(c.simTime)
 	c.lastMNA = c.mna.Step(c.project, c.inputs, dt, activeSim, watch)
 	if len(c.lastMNA.ScopeSamples) > 0 {
 		for k, batch := range c.lastMNA.ScopeSamples {
@@ -150,9 +161,10 @@ func (c *Controller) drainScopeBufLocked() map[string][]models.ScopeSample {
 func (c *Controller) buildMNASnapshotLocked() models.TickSnapshot {
 	return models.TickSnapshot{
 		TabID:             c.tabID,
+		Seq:               c.seq,
 		Status:            c.status,
 		Tick:              c.tick,
-		SimTime:           round6(c.simTime),
+		SimTime:           round7(c.simTime),
 		Speed:             c.speed,
 		Warning:           c.lastMNA.Warning,
 		PinStates:         map[string]models.PinRuntimeState{},

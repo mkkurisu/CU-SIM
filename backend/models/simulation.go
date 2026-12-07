@@ -34,6 +34,7 @@ type ScopeSample struct {
 // TickSnapshot is emitted to the frontend at a throttled rate for 60 FPS rendering.
 type TickSnapshot struct {
 	TabID               string                     `json:"tabId,omitempty"`
+	Seq                 uint64                     `json:"seq,omitempty"`
 	Status              SimStatus                  `json:"status"`
 	Tick                uint64                     `json:"tick"`
 	SimTime             float64                    `json:"simTime"`

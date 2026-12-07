@@ -1,6 +1,6 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.1r5 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Uzun Süreli Osiloskop Min/Max Çizimi (60 FPS), Renk Seçici Düzeltmesi, WebView2 Zoom Kilidi & Açık Devre Akım Kaynağı TAMAMLANDI  
+**Güncel Durum:** FAZ 3.1r6 TAMAMLANDI (FAZ 3.2'YE HAZIR) — Osiloskop Viewport (İmlece Zoom + Orta Tuşla Pan), Tek Monoton Saat, Boşlukta Kalem Kaldırma & Arka Plan Ön-Tampon (Pre-Roll) TAMAMLANDI  
 **Sonraki Aşama:** FAZ 3.2 — Yarı İletkenler, Güç Elektroniği, Trafo & 1~ Motor; ardından FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
 
 ---
@@ -49,6 +49,7 @@ Project_CU-SIM/
 │       ├── faz23_fix_test.go
 │       ├── faz23_test.go
 │       ├── faz24r2_test.go
+│       ├── faz31r6_test.go
 │       ├── helpers.go
 │       ├── id_match.go
 │       ├── lead_geometry.go
@@ -67,6 +68,7 @@ Project_CU-SIM/
 │       │   ├── matrix.go
 │       │   ├── mna_test.go
 │       │   ├── netlist.go
+│       │   ├── preroll.go
 │       │   ├── source_sign.go
 │       │   ├── stamps.go
 │       │   ├── stamps_eval.go
@@ -94,7 +96,8 @@ Project_CU-SIM/
     ├── tsconfig.json
     ├── wailsjs/ (Wails otomatik bağlayıcıları)
     ├── tests/
-    │   └── oscilloscope_metrics.test.ts
+    │   ├── oscilloscope_metrics.test.ts
+    │   └── oscilloscope_viewport.test.ts
     └── src/
         ├── i18n.ts
         ├── main.ts
@@ -166,9 +169,11 @@ Project_CU-SIM/
         │   ├── oscilloscope_menu.ts
         │   ├── oscilloscope_metrics.ts
         │   ├── oscilloscope_model.ts
+        │   ├── oscilloscope_plot.ts
         │   ├── oscilloscope_props.ts
         │   ├── oscilloscope_segment.ts
         │   ├── oscilloscope_signal.ts
+        │   ├── oscilloscope_viewport.ts
         │   ├── plc_placeholder.ts
         │   ├── properties.ts
         │   ├── properties_electronics.ts
@@ -321,6 +326,11 @@ Project_CU-SIM/
   - **Çift Katmanlı Osiloskop Tamponu & 60 FPS Piksel Sütunu Seyreltme (`oscilloscope_buckets.ts`, `oscilloscope_draw.ts`, `oscilloscope_segment.ts`):** Son `8000` ham örneğe ek olarak `30 s` (`30.000` adet `1 ms` kova) `min/max/avg` özet tamponu ve piksel sütunu başına en fazla 2 (`min/max`) tepe çizen seyreltme ile `500 ms/div` ölçekte dahi kesintisiz ve 60 FPS çizim sağlandı; metrik hesapları 10 Hz önbelleğe alındı.
   - **Açık Devre & Compliance `dc_current_source` + Büyük Birimler (`current_source.go`, `oscilloscope_format.ts`, `symbols_elec_label.ts`):** Açık uçlu akım kaynağında yapay sızıntı/megavolt patlaması giderildi (`V=0, I=0`), yüksek yüklerde `±100 V` uygunluk gerilimi (compliance) sınırlaması ve `kV/MV/kW/MW/kA` birim ölçeklemesi eklendi.
   - **Kararlılık & Arayüz Düzeltmeleri (`settings_modal.ts`, `main.ts`, `main.go`, `scope_ux.css`, `properties_*.ts`):** Özel vurgu rengi seçicisine `Uygula` butonu eklenerek sürüklemede WebView2 çökmesi giderildi; `main.ts` + `windows.Options` ile WebView2 sayfa zoom'u kilitlendi (`Ctrl+Wheel` tuval/osiloskop zoom'u korunarak); yan yana segment başlıkları taşma/çakışma yapmayacak şekilde esnek sarıldı ve tüm sayısal `<input type="number">` alanlarına `step="any"` uygulandı.
+- **FAZ 3.1r6 Düzeltmeleri (Tek Monoton Saat, Viewport Zoom/Pan, Kalem Kaldırma & Arka Plan Pre-Roll):**
+  - **Tek Monoton Saat & Sıra Koruması (`controller*.go`, `mna/engine.go`, `simulation.go`, `workspace_mount.ts`):** Hem üst bar `T` / `simTime` hem de tüm MNA osiloskop örnekleri (`round7`) aynı `mna.Engine.simTime` saatine kilitlendi; `TickSnapshot.Seq` ile eski/mükerrer anlık görüntüler elendi; `t < lastT` durumunda hem `highRes` (`24.000` örnek) hem `bucket` (`30s`) tamponu birlikte sıfırlanır.
+  - **Boşlukta Kalem Kaldırma & Kusursuz Birleşim (`oscilloscope_plot.ts`, `oscilloscope_draw.ts`):** Yalnızca gerçek veri `[tFirst, tLast]` aralığı çizilir, boşluklarda (`dt > max(window*0.05, medianDt*8)`) `moveTo()` ile kalem kaldırılarak sahte düz/çapraz çizgiler önlendi ve pencere geriye taştığında `bucket` ile `highRes` tek yol olarak birleştirildi.
+  - **Gerçek Viewport Modeli (`oscilloscope_viewport.ts`, `oscilloscope_drag.ts`, `oscilloscope_segment.ts`):** `Ctrl+Tekerlek` (`Ctrl+Shift+Tekerlek` ince) imlecin altındaki `tCursor` zamanını piksel oranında korur; orta tuş sürükleme (ve duraklatılmışken `Alt+Sol Tık`) ile manuel pan yapılır ve geçmişe bakarken `⏭ Canlı` rozeti görünür.
+  - **Arka Plan Pre-Roll, Roll Modu & Kararlı Tetikleme (`mna/preroll.go`, `app_scope.go`, `oscilloscope.ts`):** `electronics` devresi çalışırken her eleman/kablo için son `2s` (`≤2000` örnek) arka planda biriktirilerek `Osiloskopta İzle` tıklandığında geçmişle anında açılır; ilk dolumda soldan sağa roll akışı uygulanır; DC/tekil RC eğrilerinde `Auto-Fallback` ve manuel pan modunda tetikleme kilidi korunur.
 
 ---
 
