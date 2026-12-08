@@ -31,6 +31,7 @@ export class CanvasState {
     accent: '#38bdf8',
     showCurrentFlow: false,
     voltageColoring: true,
+    electronicAssumption: 'ideal',
     sourceCurrentDirection: 'generator',
     muted: false,
     lowSystemOptimization: true,

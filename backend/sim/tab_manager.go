@@ -15,6 +15,7 @@ type TabManager struct {
 	activeTabID           string
 	lowSystemOptimization bool
 	sourceCurrentPassive  bool
+	electronicAssumption  string
 	emitter               Emitter
 }
 
@@ -23,6 +24,7 @@ func NewTabManager(emitter Emitter) *TabManager {
 	return &TabManager{
 		tabs:                  make(map[string]*Controller),
 		lowSystemOptimization: true,
+		electronicAssumption:  "ideal",
 		emitter:               emitter,
 	}
 }
@@ -60,6 +62,32 @@ func (m *TabManager) SetLowSystemOptimization(enabled bool) {
 	}
 }
 
+// ElectronicAssumption returns the active electronics simulation assumption ("ideal" or "realistic").
+func (m *TabManager) ElectronicAssumption() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.electronicAssumption == "realistic" {
+		return "realistic"
+	}
+	return "ideal"
+}
+
+// SetElectronicAssumption updates electronics assumption mode on existing and future tabs.
+func (m *TabManager) SetElectronicAssumption(mode string) {
+	norm := normalizeElectronicAssumption(mode)
+	m.mu.Lock()
+	m.electronicAssumption = norm
+	ctrls := make([]*Controller, 0, len(m.tabs))
+	for _, ctrl := range m.tabs {
+		ctrls = append(ctrls, ctrl)
+	}
+	m.mu.Unlock()
+
+	for _, ctrl := range ctrls {
+		ctrl.SetElectronicAssumption(norm)
+	}
+}
+
 // SetSourceCurrentPassive updates source current sign convention on existing and future tabs.
 func (m *TabManager) SetSourceCurrentPassive(passive bool) {
 	m.mu.Lock()
@@ -84,6 +112,7 @@ func (m *TabManager) OpenTab(tabID string, p models.Project) *Controller {
 	var oldCtrl *Controller
 	m.mu.Lock()
 	passive := m.sourceCurrentPassive
+	assumption := m.electronicAssumption
 	oldCtrl = m.tabs[tabID]
 	if m.lowSystemOptimization && m.activeTabID != "" && m.activeTabID != tabID {
 		prevCtrl = m.tabs[m.activeTabID]
@@ -93,6 +122,7 @@ func (m *TabManager) OpenTab(tabID string, p models.Project) *Controller {
 	m.mu.Unlock()
 
 	ctrl.SetSourceCurrentPassive(passive)
+	ctrl.SetElectronicAssumption(assumption)
 
 	if oldCtrl != nil {
 		oldCtrl.Stop()

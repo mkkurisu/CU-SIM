@@ -55,6 +55,7 @@ applyThemeAndAccent(settings);
 audioEngine.setMuted(settings.muted);
 void api.setLowSystemOptimization(settings.lowSystemOptimization);
 void api.setSourceCurrentPassive(settings.sourceCurrentDirection === 'passive');
+void api.setElectronicAssumption(settings.electronicAssumption);
 
 const getActiveSession = (): TabSession | null => sessions.find((s) => s.id === activeTabId) ?? null;
 
@@ -69,6 +70,7 @@ const refreshTabBar = () => {
 const updateSettings = (next: AppSettings) => {
   const optChanged = next.lowSystemOptimization !== settings.lowSystemOptimization;
   const srcSignChanged = next.sourceCurrentDirection !== settings.sourceCurrentDirection;
+  const assumptionChanged = next.electronicAssumption !== settings.electronicAssumption;
   settings = { ...next };
   saveSettings(settings);
   applyThemeAndAccent(settings);
@@ -82,6 +84,7 @@ const updateSettings = (next: AppSettings) => {
     void api.setLowSystemOptimization(settings.lowSystemOptimization);
   }
   if (srcSignChanged) void api.setSourceCurrentPassive(settings.sourceCurrentDirection === 'passive');
+  if (assumptionChanged) void api.setElectronicAssumption(settings.electronicAssumption);
   menubar.setSettings(settings);
   activeMount?.applySettings(settings);
   refreshTabBar();

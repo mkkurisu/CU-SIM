@@ -37,6 +37,7 @@ export type SymbolStandard = 'ANSI' | 'DIN' | 'IEC';
 export type ToolMode = 'select' | 'wire' | 'text';
 export type ThemeMode = 'dark' | 'light';
 export type Language = 'tr' | 'en';
+export type ElectronicAssumption = 'ideal' | 'realistic';
 
 export type PaletteCategory =
   | 'all'
@@ -57,6 +58,7 @@ export interface AppSettings {
   accent: string;
   showCurrentFlow: boolean;
   voltageColoring: boolean;
+  electronicAssumption: ElectronicAssumption;
   sourceCurrentDirection: 'generator' | 'passive';
   muted: boolean;
   lowSystemOptimization: boolean;

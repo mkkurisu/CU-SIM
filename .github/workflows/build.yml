@@ -8,6 +8,33 @@ on:
   workflow_dispatch:
 
 jobs:
+  go-test-race:
+    name: Go Vet & Race Tests (Linux)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Prepare Embed Placeholder for Go Vet
+        run: mkdir -p frontend/dist && touch frontend/dist/index.html
+
+      - name: Run Go Vet
+        run: go vet ./...
+
+      - name: Run Go Race Tests
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -v ./backend/...
+
   build-windows:
     name: Build Windows (amd64)
     runs-on: windows-latest

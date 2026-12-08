@@ -1,7 +1,13 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.2a-r2 TAMAMLANDI (FAZ 3.2b'YE HAZIR) — Osiloskop 60 FPS Optimizasyonu, Sağ-Kenar Kilitli Zoom, P-MOSFET / JFET / BJT Fizik Düzeltmeleri ve Sürükle-Bırak T-Bağlantı Kararlılığı TAMAMLANDI  
-**Sonraki Aşama:** FAZ 3.2b — Güç Elektroniği (IGBT, SCR/TRIAC, Optokuplör, 78XX/LM317), 1~ Trafo & 1~ Motor + FFT Spektrum; ardından FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
+**Güncel Durum:** FAZ 3.2b-1 TAMAMLANDI (FAZ 3.2b-2'YE HAZIR) — Saf Go `CU-MNA` Çekirdek Motor Entegrasyonu, `Elektronik Simülasyonu Varsayımı` (`İdeal` / `Gerçeğe Yakın`) Ayarı ve Linux `-race` CI Doğrulaması TAMAMLANDI  
+**Sonraki Aşama:** FAZ 3.2b-2 — Faz 2'nin 11 yeni elemanının (`scr`, `gto`, `diac`, `triac`, `igbt`, `transformer_1ph`, `transformer_ct`, `opamp`, `optocoupler`, `reg_78xx`, `reg_lm317`) arayüz sembolleri, palet kartları, özellik formları ve canlı telemetri/osiloskop bağlantıları; ardından 1~ Motor + FFT Spektrum ve FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
+
+- **FAZ 3.2b-1 (`CU-MNA` Çekirdek Entegrasyonu, Varsayım Ayarı & Linux `-race` CI):**
+  - **Tek-Repo Saf Go `CU-MNA` Geçişi (`backend/sim/mna/`):** `_import_mna/` altındaki `solver/`, `elements/`, `adapter/` ve `tests/` paketleri yerel `replace` eklenmeden `github.com/mkkurisu/cu-sim/backend/sim/mna/...` modül yollarıyla taşındı; GPLv3 + Falstad (`pfalstad/circuitjs1` / `mkkurisu/circuitjs1-CU-MNA`) atıfları korundu, geçici `_import_mna/` klasörü silindi.
+  - **Tam Uyumluluk Cephesi & Controller Akışı (`mna/engine.go`, `mna/convert.go`, `solver/preroll.go`, `controller_mna.go`):** `UpdateCircuit`/`StepCurrent`, alt-adım adımlı arka plan `PreRoll`, AC `MeterValues`, `SemiStates`, `ActiveCompPaths`/`ActiveWires`, `EstimateFrequency` ve `EstimateDutyCycle` akışları yeni motor üzerinden bağlandı; **29/29** `CU-MNA` testi + köprü ve mevcut tüm `electromechanical`/`sim`/`app` testleri gerilemesiz geçti.
+  - **`Elektronik Simülasyonu Varsayımı` (`app_scope.go`, `tab_manager.go`, `settings_sections.ts`, `settings_modal.ts`, `settings_store.ts`, `main.ts`):** `Ayarlar → Simülasyon ve Performans` altına Türkçe özel tooltip'li **`İdeal (Ders Kitabı)`** *(varsayılan)* ve **`Gerçeğe Yakın (Parazitikli)`** seçicisi eklendi; `localStorage` kalıcılığı, açılış senkronizasyonu ve aktif devrede kesintisiz canlı mod geçişi (`SetElectronicAssumption`) sağlandı.
+  - **GitHub Actions Linux `-race` CI (`.github/workflows/build.yml`):** Mevcut Windows Wails build akışına dokunulmadan `ubuntu-latest` üzerinde `go vet ./...` ve `CGO_ENABLED=1 go test -race -v ./backend/...` koşan `go-test-race` işi eklendi.
 
 ---
 
@@ -60,40 +66,65 @@ Project_CU-SIM/
 │       ├── lead_geometry.go
 │       ├── meters.go
 │       ├── mna/
-│       │   ├── current_source.go
+│       │   ├── bridge_test.go
+│       │   ├── convert.go
 │       │   ├── engine.go
-│       │   ├── engine_output.go
-│       │   ├── engine_solve.go
-│       │   ├── faz31r2_test.go
-│       │   ├── faz31r3_test.go
-│       │   ├── faz31r4_test.go
-│       │   ├── faz31r5_test.go
-│       │   ├── faz31r7_test.go
-│       │   ├── faz32a_diode_test.go
-│       │   ├── faz32a_transistor_test.go
-│       │   ├── faz32ar1_test.go
-│       │   ├── faz32ar2_test.go
-│       │   ├── freq.go
-│       │   ├── freq_test.go
-│       │   ├── geometry.go
-│       │   ├── matrix.go
-│       │   ├── mna_test.go
-│       │   ├── netlist.go
-│       │   ├── netlist_islands.go
-│       │   ├── preroll.go
-│       │   ├── scope_capture.go
-│       │   ├── semiconductors_bjt.go
-│       │   ├── semiconductors_diode.go
-│       │   ├── semiconductors_fet.go
-│       │   ├── semiconductors_jfet.go
-│       │   ├── source_sign.go
-│       │   ├── stamps.go
-│       │   ├── stamps_eval.go
-│       │   ├── stamps_matrix.go
-│       │   ├── stats.go
-│       │   ├── topology_gmin.go
-│       │   ├── wire_flow.go
-│       │   └── wire_flow_mesh.go
+│       │   ├── adapter/
+│       │   │   ├── bridge.go
+│       │   │   ├── bridge_output.go
+│       │   │   ├── factory.go
+│       │   │   ├── factory_power.go
+│       │   │   ├── geometry.go
+│       │   │   ├── netlist.go
+│       │   │   └── types.go
+│       │   ├── elements/
+│       │   │   ├── bjt.go
+│       │   │   ├── common.go
+│       │   │   ├── current_source.go
+│       │   │   ├── diac.go
+│       │   │   ├── diode.go
+│       │   │   ├── diode_eval.go
+│       │   │   ├── igbt.go
+│       │   │   ├── jfet.go
+│       │   │   ├── mosfet.go
+│       │   │   ├── opamp.go
+│       │   │   ├── optocoupler.go
+│       │   │   ├── passive.go
+│       │   │   ├── reactive.go
+│       │   │   ├── regulator.go
+│       │   │   ├── sources.go
+│       │   │   ├── thyristor.go
+│       │   │   ├── transformer.go
+│       │   │   ├── transformer_ct.go
+│       │   │   └── triac_diac.go
+│       │   ├── solver/
+│       │   │   ├── circuit.go
+│       │   │   ├── element.go
+│       │   │   ├── engine.go
+│       │   │   ├── engine_step.go
+│       │   │   ├── lu.go
+│       │   │   ├── newton.go
+│       │   │   ├── options.go
+│       │   │   ├── preroll.go
+│       │   │   ├── scope.go
+│       │   │   ├── scope_measure.go
+│       │   │   ├── stamper.go
+│       │   │   ├── stats.go
+│       │   │   ├── topology.go
+│       │   │   ├── topology_islands.go
+│       │   │   ├── wire_flow.go
+│       │   │   └── wire_flow_mesh.go
+│       │   └── tests/
+│       │       ├── ac_rlc_test.go
+│       │       ├── bench_phase2_test.go
+│       │       ├── bjt_test.go
+│       │       ├── diode_zener_test.go
+│       │       ├── fet_test.go
+│       │       ├── helpers_test.go
+│       │       ├── opto_regulator_test.go
+│       │       ├── power_switches_test.go
+│       │       ├── topology_mode_race_test.go
+│       │       └── transformer_opamp_test.go
 │       ├── motor.go
 │       ├── motor_6pin.go
 │       ├── motor_physics_test.go
@@ -226,6 +257,12 @@ Project_CU-SIM/
             └── workspace_panels.ts
 ```
 
+- **FAZ 3.2b-1 (`CU-MNA` Çekirdek Entegrasyonu, Varsayım Ayarı & Linux `-race` CI):**
+  - **Tek-Repo Saf Go `CU-MNA` Geçişi (`backend/sim/mna/`):** `_import_mna/` altındaki `solver/`, `elements/`, `adapter/` ve `tests/` paketleri yerel `replace` eklenmeden `github.com/mkkurisu/cu-sim/backend/sim/mna/...` modül yollarıyla taşındı; GPLv3 + Falstad (`pfalstad/circuitjs1` / `mkkurisu/circuitjs1-CU-MNA`) atıfları korundu, geçici `_import_mna/` klasörü silindi.
+  - **Tam Uyumluluk Cephesi & Controller Akışı (`mna/engine.go`, `mna/convert.go`, `solver/preroll.go`, `controller_mna.go`):** `UpdateCircuit`/`StepCurrent`, alt-adım adımlı arka plan `PreRoll`, AC `MeterValues`, `SemiStates`, `ActiveCompPaths`/`ActiveWires`, `EstimateFrequency` ve `EstimateDutyCycle` akışları yeni motor üzerinden bağlandı; **29/29** `CU-MNA` testi + köprü ve mevcut tüm `electromechanical`/`sim`/`app` testleri gerilemesiz geçti.
+  - **`Elektronik Simülasyonu Varsayımı` (`app_scope.go`, `tab_manager.go`, `settings_sections.ts`, `settings_modal.ts`, `settings_store.ts`, `main.ts`):** `Ayarlar → Simülasyon ve Performans` altına Türkçe özel tooltip'li **`İdeal (Ders Kitabı)`** *(varsayılan)* ve **`Gerçeğe Yakın (Parazitikli)`** seçicisi eklendi; `localStorage` kalıcılığı, açılış senkronizasyonu ve aktif devrede kesintisiz canlı mod geçişi (`SetElectronicAssumption`) sağlandı.
+  - **GitHub Actions Linux `-race` CI (`.github/workflows/build.yml`):** Mevcut Windows Wails build akışına dokunulmadan `ubuntu-latest` üzerinde `go vet ./...` ve `CGO_ENABLED=1 go test -race -v ./backend/...` koşan `go-test-race` işi eklendi.
+
 ---
 
 ## 2. Ortak JSON Devre Şeması (`schemaVersion: "1.0"`)
@@ -291,6 +328,12 @@ Project_CU-SIM/
 }
 ```
 
+- **FAZ 3.2b-1 (`CU-MNA` Çekirdek Entegrasyonu, Varsayım Ayarı & Linux `-race` CI):**
+  - **Tek-Repo Saf Go `CU-MNA` Geçişi (`backend/sim/mna/`):** `_import_mna/` altındaki `solver/`, `elements/`, `adapter/` ve `tests/` paketleri yerel `replace` eklenmeden `github.com/mkkurisu/cu-sim/backend/sim/mna/...` modül yollarıyla taşındı; GPLv3 + Falstad (`pfalstad/circuitjs1` / `mkkurisu/circuitjs1-CU-MNA`) atıfları korundu, geçici `_import_mna/` klasörü silindi.
+  - **Tam Uyumluluk Cephesi & Controller Akışı (`mna/engine.go`, `mna/convert.go`, `solver/preroll.go`, `controller_mna.go`):** `UpdateCircuit`/`StepCurrent`, alt-adım adımlı arka plan `PreRoll`, AC `MeterValues`, `SemiStates`, `ActiveCompPaths`/`ActiveWires`, `EstimateFrequency` ve `EstimateDutyCycle` akışları yeni motor üzerinden bağlandı; **29/29** `CU-MNA` testi + köprü ve mevcut tüm `electromechanical`/`sim`/`app` testleri gerilemesiz geçti.
+  - **`Elektronik Simülasyonu Varsayımı` (`app_scope.go`, `tab_manager.go`, `settings_sections.ts`, `settings_modal.ts`, `settings_store.ts`, `main.ts`):** `Ayarlar → Simülasyon ve Performans` altına Türkçe özel tooltip'li **`İdeal (Ders Kitabı)`** *(varsayılan)* ve **`Gerçeğe Yakın (Parazitikli)`** seçicisi eklendi; `localStorage` kalıcılığı, açılış senkronizasyonu ve aktif devrede kesintisiz canlı mod geçişi (`SetElectronicAssumption`) sağlandı.
+  - **GitHub Actions Linux `-race` CI (`.github/workflows/build.yml`):** Mevcut Windows Wails build akışına dokunulmadan `ubuntu-latest` üzerinde `go vet ./...` ve `CGO_ENABLED=1 go test -race -v ./backend/...` koşan `go-test-race` işi eklendi.
+
 ---
 
 ## 3. FAZ 2 Tamamlanan Özellikler & Fizik Kalibrasyonları
@@ -316,6 +359,12 @@ Project_CU-SIM/
 - **Elektromekanik Fizik Kalibrasyonu & Sanal Tesis (`motor.go`, `motor_6pin.go`, `protection.go`, `meters.go`, `scenarios_physics.go`, `virtual_plant.ts`):**
   - `4.8A` varsayılan Class 10A/20 termik röle, B/C eğrili sigortalar (`10kA/6kA`), 3/6 uçlu motorlarda elektromanyetik fren (`hasBrake`), frekans bazlı devir ölçekleme ve gerçekçi Voltmetre/Ampermetre ölçümleri.
   - Sağ kenar açılır-kapanır Sanal Tesis panelinde `elevator`, `conveyor`, `gate`, `water_tank` senaryoları, `limit_switch` (`Yaylı/Kalıcı`) entegrasyonu, güvenlik limitleri ve Asansör/Garaj Kapısı mekanik sıkışma aşırı yük (`%100 → %300`) rampası.
+
+- **FAZ 3.2b-1 (`CU-MNA` Çekirdek Entegrasyonu, Varsayım Ayarı & Linux `-race` CI):**
+  - **Tek-Repo Saf Go `CU-MNA` Geçişi (`backend/sim/mna/`):** `_import_mna/` altındaki `solver/`, `elements/`, `adapter/` ve `tests/` paketleri yerel `replace` eklenmeden `github.com/mkkurisu/cu-sim/backend/sim/mna/...` modül yollarıyla taşındı; GPLv3 + Falstad (`pfalstad/circuitjs1` / `mkkurisu/circuitjs1-CU-MNA`) atıfları korundu, geçici `_import_mna/` klasörü silindi.
+  - **Tam Uyumluluk Cephesi & Controller Akışı (`mna/engine.go`, `mna/convert.go`, `solver/preroll.go`, `controller_mna.go`):** `UpdateCircuit`/`StepCurrent`, alt-adım adımlı arka plan `PreRoll`, AC `MeterValues`, `SemiStates`, `ActiveCompPaths`/`ActiveWires`, `EstimateFrequency` ve `EstimateDutyCycle` akışları yeni motor üzerinden bağlandı; **29/29** `CU-MNA` testi + köprü ve mevcut tüm `electromechanical`/`sim`/`app` testleri gerilemesiz geçti.
+  - **`Elektronik Simülasyonu Varsayımı` (`app_scope.go`, `tab_manager.go`, `settings_sections.ts`, `settings_modal.ts`, `settings_store.ts`, `main.ts`):** `Ayarlar → Simülasyon ve Performans` altına Türkçe özel tooltip'li **`İdeal (Ders Kitabı)`** *(varsayılan)* ve **`Gerçeğe Yakın (Parazitikli)`** seçicisi eklendi; `localStorage` kalıcılığı, açılış senkronizasyonu ve aktif devrede kesintisiz canlı mod geçişi (`SetElectronicAssumption`) sağlandı.
+  - **GitHub Actions Linux `-race` CI (`.github/workflows/build.yml`):** Mevcut Windows Wails build akışına dokunulmadan `ubuntu-latest` üzerinde `go vet ./...` ve `CGO_ENABLED=1 go test -race -v ./backend/...` koşan `go-test-race` işi eklendi.
 
 ---
 
@@ -377,6 +426,12 @@ Project_CU-SIM/
   - **Yüzen Gate, JFET Kelepçesi & BJT Doyum (`semiconductors_fet.go`, `semiconductors_jfet.go`, `semiconductors_bjt.go`, `topology_gmin.go`):** Gate–Source arasına `100 MΩ` (`1e-8 S`) sızıntı iletkeni ve Gate düğümüne `gminLoop` uygulanarak boşta kalan Gate'in Source potansiyelinde (`Kesim`) kalması sağlandı, ters-kanal/bölge/telemetri tutarlılığı düzeltildi; JFET Gate–Source/Gate–Drain ileri polarmada diyot kelepçesi + `|Vgs| <= 0.7 V` kanal sınırı eklendi; BJT `|Vce| <= vceSat + 0.05 V` iletiminde `Doyum` etiketlendi.
   - **2 px T-Bağlantı & Topoloji Değişiminde Temiz DC Çözüm (`netlist.go`, `geometry.go`, `lead_geometry.go`, `wire_geometry.ts`, `engine.go`, `engine_solve.go`):** Hem Go netlist hem frontend geometride `<= 2 px` Öklid pin-on-wire T-bağlantısı sağlandı; `UpdateCircuit` topoloji hash'i değiştiğinde doğrusal olmayan eleman önbellekleri temizlenerek Gmin/kaynak basamaklı temiz DC çalışma noktası çözüldü.
   - **Osiloskop 60 FPS IPC & Çizim Optimizasyonu (`simulation.go`, `controller_scope.go`, `preroll.go`, `oscilloscope*.ts`):** Yalnızca aktif hedeflere 30 Hz (`~33 ms`) `ScopeSeries` (`t, v, i` düz diziler, `<= 160` nokta/paket) ve `<= 1024` nokta RAM ön-tamponu uygulandı; metrik/DOM güncellemeleri `110 ms` (~9 Hz) önbelleklendi, tek paylaşılan `requestAnimationFrame` döngüsü + `OffscreenCanvas` ızgara önbelleği + piksel başına 1 `(min, max)` çifti kullanıldı; zoom canlı modda sağ kenara (`tLatest`) kilitlendi, orta tuşla pan `<= tLatest` ile sınırlandı ve boş sol bölgeye soluk `0V/0A` taban çizgisi eklendi.
+
+- **FAZ 3.2b-1 (`CU-MNA` Çekirdek Entegrasyonu, Varsayım Ayarı & Linux `-race` CI):**
+  - **Tek-Repo Saf Go `CU-MNA` Geçişi (`backend/sim/mna/`):** `_import_mna/` altındaki `solver/`, `elements/`, `adapter/` ve `tests/` paketleri yerel `replace` eklenmeden `github.com/mkkurisu/cu-sim/backend/sim/mna/...` modül yollarıyla taşındı; GPLv3 + Falstad (`pfalstad/circuitjs1` / `mkkurisu/circuitjs1-CU-MNA`) atıfları korundu, geçici `_import_mna/` klasörü silindi.
+  - **Tam Uyumluluk Cephesi & Controller Akışı (`mna/engine.go`, `mna/convert.go`, `solver/preroll.go`, `controller_mna.go`):** `UpdateCircuit`/`StepCurrent`, alt-adım adımlı arka plan `PreRoll`, AC `MeterValues`, `SemiStates`, `ActiveCompPaths`/`ActiveWires`, `EstimateFrequency` ve `EstimateDutyCycle` akışları yeni motor üzerinden bağlandı; **29/29** `CU-MNA` testi + köprü ve mevcut tüm `electromechanical`/`sim`/`app` testleri gerilemesiz geçti.
+  - **`Elektronik Simülasyonu Varsayımı` (`app_scope.go`, `tab_manager.go`, `settings_sections.ts`, `settings_modal.ts`, `settings_store.ts`, `main.ts`):** `Ayarlar → Simülasyon ve Performans` altına Türkçe özel tooltip'li **`İdeal (Ders Kitabı)`** *(varsayılan)* ve **`Gerçeğe Yakın (Parazitikli)`** seçicisi eklendi; `localStorage` kalıcılığı, açılış senkronizasyonu ve aktif devrede kesintisiz canlı mod geçişi (`SetElectronicAssumption`) sağlandı.
+  - **GitHub Actions Linux `-race` CI (`.github/workflows/build.yml`):** Mevcut Windows Wails build akışına dokunulmadan `ubuntu-latest` üzerinde `go vet ./...` ve `CGO_ENABLED=1 go test -race -v ./backend/...` koşan `go-test-race` işi eklendi.
 
 ---
 

@@ -155,6 +155,10 @@ export function openSettingsModal(
       settings.showCurrentFlow = (e.target as HTMLInputElement).checked;
       emitChange();
     });
+    modal.querySelector('#sm-elec-assumption')?.addEventListener('change', (e) => {
+      settings.electronicAssumption = (e.target as HTMLSelectElement).value === 'realistic' ? 'realistic' : 'ideal';
+      emitChange();
+    });
     modal.querySelector('#sm-src-dir')?.addEventListener('change', (e) => {
       settings.sourceCurrentDirection = (e.target as HTMLSelectElement).value === 'passive' ? 'passive' : 'generator';
       emitChange();

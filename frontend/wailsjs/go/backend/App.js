@@ -54,6 +54,10 @@ export function SetComponentInput(arg1, arg2, arg3) {
   return window['go']['backend']['App']['SetComponentInput'](arg1, arg2, arg3);
 }
 
+export function SetElectronicAssumption(arg1) {
+  return window['go']['backend']['App']['SetElectronicAssumption'](arg1);
+}
+
 export function SetLowSystemOptimization(arg1) {
   return window['go']['backend']['App']['SetLowSystemOptimization'](arg1);
 }

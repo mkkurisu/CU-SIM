@@ -29,6 +29,8 @@ export function ScenarioAction(arg1:string,arg2:string,arg3:number):Promise<mode
 
 export function SetComponentInput(arg1:string,arg2:string,arg3:boolean):Promise<models.TickSnapshot>;
 
+export function SetElectronicAssumption(arg1:string):Promise<void>;
+
 export function SetLowSystemOptimization(arg1:boolean):Promise<void>;
 
 export function SetScopeWatch(arg1:string,arg2:boolean,arg3:Array<string>):Promise<void>;

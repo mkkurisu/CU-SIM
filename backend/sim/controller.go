@@ -33,6 +33,8 @@ type Controller struct {
 	prevScenarioLimits map[string]bool
 	electro            *ElectroState
 	mna                *mna.Engine
+	electronicAssumption string
+	mnaSynced          bool
 	scenario           *ScenarioEngine
 	lastStep           ElectroStepResult
 	lastMNA            mna.StepResult
@@ -55,6 +57,7 @@ func NewController(emitter Emitter) *Controller {
 		prevScenarioLimits: make(map[string]bool),
 		electro:            NewElectroState(),
 		mna:                mna.NewEngine(),
+		electronicAssumption: "ideal",
 		scenario:           NewScenarioEngine(),
 		scopeWatch:         make(map[string]bool),
 		scopeBuf:           make(map[string][]models.ScopeSample),
@@ -90,6 +93,7 @@ func (c *Controller) SetProject(p models.Project) (snap models.TickSnapshot) {
 	var shouldStop bool
 	c.withMu(func() {
 		c.project = cp
+		c.mnaSynced = false
 		pruneMissingBoolMaps(cp, c.inputs, c.prevScenarioLimits)
 		c.electro.PruneMissing(cp)
 		if c.isElectronicsLocked() {
@@ -98,6 +102,7 @@ func (c *Controller) SetProject(p models.Project) (snap models.TickSnapshot) {
 				c.elecSpeedInit = true
 			}
 			c.mna.PruneMissing(cp)
+			c.mnaSynced = true
 		}
 		c.analyzeLocked(0)
 		if !c.hasFaultLocked() && c.status == models.SimError {
@@ -157,6 +162,7 @@ func (c *Controller) UpdateComponentProp(id string, key string, value float64) (
 				}
 			}
 			if c.isElectronicsLocked() {
+				c.mnaSynced = false
 				c.mna.InvalidateFactor()
 			}
 		}
@@ -245,6 +251,7 @@ func (c *Controller) Reset() (snap models.TickSnapshot) {
 		c.prevScenarioLimits = make(map[string]bool)
 		c.electro.Reset()
 		c.mna.Reset()
+		c.mnaSynced = false
 		c.scopeBuf = make(map[string][]models.ScopeSample)
 		c.lastScopeEmit = time.Time{}
 		c.scenario.ResetState()

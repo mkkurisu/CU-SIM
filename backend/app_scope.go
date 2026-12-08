@@ -32,6 +32,12 @@ func (a *App) SetSourceCurrentPassive(passive bool) {
 	a.tabs.SetSourceCurrentPassive(passive)
 }
 
+// SetElectronicAssumption configures the electronics MNA assumption mode ("ideal" or "realistic").
+func (a *App) SetElectronicAssumption(mode string) {
+	defer recoverApp("SetElectronicAssumption")
+	a.tabs.SetElectronicAssumption(mode)
+}
+
 // ExportScopeCSV opens a native Save dialog and writes oscilloscope CSV samples to disk.
 func (a *App) ExportScopeCSV(defaultName string, content string) (string, error) {
 	name := strings.TrimSpace(filepath.Base(defaultName))

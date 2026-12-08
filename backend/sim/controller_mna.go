@@ -2,9 +2,11 @@ package sim
 
 import (
 	"math"
+	"strings"
 	"time"
 
 	"github.com/mkkurisu/cu-sim/backend/models"
+	"github.com/mkkurisu/cu-sim/backend/sim/mna/solver"
 )
 
 const (
@@ -31,6 +33,42 @@ func (c *Controller) isElectronicsLocked() bool {
 	return c.project.Meta.Module == "electronics"
 }
 
+func normalizeElectronicAssumption(mode string) string {
+	if strings.ToLower(strings.TrimSpace(mode)) == "realistic" {
+		return "realistic"
+	}
+	return "ideal"
+}
+
+// ElectronicAssumption returns the active electronics simulation assumption ("ideal" or "realistic").
+func (c *Controller) ElectronicAssumption() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.electronicAssumption == "realistic" {
+		return "realistic"
+	}
+	return "ideal"
+}
+
+// SetElectronicAssumption configures "ideal" or "realistic" MNA physics and refreshes active simulation.
+func (c *Controller) SetElectronicAssumption(mode string) {
+	norm := normalizeElectronicAssumption(mode)
+	c.mu.Lock()
+	c.electronicAssumption = norm
+	if norm == "realistic" {
+		c.mna.SetAssumption(solver.AssumptionRealistic)
+	} else {
+		c.mna.SetAssumption(solver.AssumptionIdeal)
+	}
+	c.mna.InvalidateFactor()
+	if c.isElectronicsLocked() && c.status != models.SimIdle {
+		c.analyzeLocked(0)
+		snap := c.snapshotLocked()
+		c.emitLocked(snap, true)
+	}
+	c.mu.Unlock()
+}
+
 // SetSourceCurrentPassive configures whether MNA independent sources use SPICE passive current sign.
 func (c *Controller) SetSourceCurrentPassive(passive bool) {
 	c.mu.Lock()
@@ -48,8 +86,12 @@ func (c *Controller) analyzeElectronicsLocked(dt float64, activeSim bool) {
 	if c.scopeEnabled && activeSim && dt > 0 && len(c.scopeWatch) > 0 {
 		watch = c.scopeWatch
 	}
+	if !c.mnaSynced {
+		c.mna.UpdateCircuit(c.project)
+		c.mnaSynced = true
+	}
 	c.mna.SetSimTime(c.simTime)
-	c.lastMNA = c.mna.Step(c.project, c.inputs, dt, activeSim, watch)
+	c.lastMNA = c.mna.StepCurrent(c.inputs, dt, activeSim, watch)
 	if len(c.lastMNA.ScopeSamples) > 0 {
 		for k, batch := range c.lastMNA.ScopeSamples {
 			buf := append(c.scopeBuf[k], batch...)

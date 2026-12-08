@@ -1,9 +1,15 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Based on CircuitJS1 (Paul Falstad and Iain Sharp, pfalstad/circuitjs1, GPL-2.0-or-later;
+// reference fork: mkkurisu/circuitjs1-CU-MNA), adapted and improved in pure Go for CU-MNA.
+
 package mna
 
 import (
-	"sync"
+	"strings"
 
 	"github.com/mkkurisu/cu-sim/backend/models"
+	"github.com/mkkurisu/cu-sim/backend/sim/mna/adapter"
+	"github.com/mkkurisu/cu-sim/backend/sim/mna/solver"
 )
 
 // StepResult holds all solved node/branch/wire electrical values and optional scope batches.
@@ -34,119 +40,81 @@ type StepResult struct {
 	ScopeSamples      map[string][]models.ScopeSample
 }
 
-// Engine executes pure Go Modified Nodal Analysis with LU caching and transient companion models.
+// Engine adapts CU-SIM models.Project calls to the CU-MNA adapter.Engine.
 type Engine struct {
-	mu                   sync.Mutex
-	simTime              float64
-	netlist              *Netlist
-	flow                 *flowSolver
-	flowSig              string
-	elems                []Elem
-	elemMem              map[string]elemMemory
-	numBranches          int
-	lu                   LUFactor
-	matKey               string
-	aBuf                 []float64
-	zBuf                 []float64
-	xBuf                 []float64
-	stats                *rollingStats
-	preRoll              *preRollBuffer
-	sourceCurrentPassive bool
-	nlFactorValid        bool
-	lastTopoHash         string
-	CacheHits            uint64
-	FactorCount          uint64
+	core *adapter.Engine
 }
 
-// NewEngine creates an initialized MNA simulation engine.
+// NewEngine creates an initialized MNA simulation engine with ideal defaults.
 func NewEngine() *Engine {
-	return &Engine{
-		elemMem: make(map[string]elemMemory),
-		stats:   newRollingStats(0.04),
-		preRoll: newPreRollBuffer(),
-	}
+	return &Engine{core: adapter.NewEngine()}
 }
 
-// SetSimTime sets the engine's monotonic simulation clock.
+// NewEngineWithOptions creates an initialized MNA simulation engine with custom SolverOptions.
+func NewEngineWithOptions(opts solver.SolverOptions) *Engine {
+	return &Engine{core: adapter.NewEngineWithOptions(opts)}
+}
+
+// SetAssumption switches between AssumptionIdeal and AssumptionRealistic.
+func (e *Engine) SetAssumption(mode solver.FidelityMode) {
+	e.core.SetAssumption(mode)
+}
+
+// SetAssumptionMode switches assumption mode from a string ("ideal" or "realistic").
+func (e *Engine) SetAssumptionMode(mode string) {
+	if strings.ToLower(strings.TrimSpace(mode)) == string(solver.AssumptionRealistic) {
+		e.core.SetAssumption(solver.AssumptionRealistic)
+		return
+	}
+	e.core.SetAssumption(solver.AssumptionIdeal)
+}
+
+// Assumption returns the active solver FidelityMode.
+func (e *Engine) Assumption() solver.FidelityMode {
+	return e.core.Assumption()
+}
+
+// SetSourceCurrentPassive toggles whether independent sources use SPICE passive sign convention.
+func (e *Engine) SetSourceCurrentPassive(passive bool) {
+	e.core.SetSourceCurrentPassive(passive)
+}
+
+// SourceCurrentPassive reports whether independent sources use SPICE passive sign convention.
+func (e *Engine) SourceCurrentPassive() bool {
+	return e.core.SourceCurrentPassive()
+}
+
+// SetSimTime sets the engine's monotonic simulation clock in seconds.
 func (e *Engine) SetSimTime(t float64) {
-	e.mu.Lock()
-	e.simTime = t
-	e.mu.Unlock()
+	e.core.SetSimTime(t)
 }
 
-// SimTime returns the engine's current simulation clock.
+// SimTime returns the engine's current simulation clock in seconds.
 func (e *Engine) SimTime() float64 {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.simTime
+	return e.core.SimTime()
 }
 
-// PreRoll returns recent background scope history for the requested target keys.
-func (e *Engine) PreRoll(keys []string) map[string]models.ScopeSeries {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.preRoll.snapshotKeys(keys)
-}
-
-// InvalidateFactor marks cached nonlinear and LU factors stale (e.g. live slider edit).
+// InvalidateFactor marks cached nonlinear and LU factors stale.
 func (e *Engine) InvalidateFactor() {
-	e.mu.Lock()
-	e.lu.Invalidate()
-	e.matKey = ""
-	e.nlFactorValid = false
-	e.mu.Unlock()
+	e.core.InvalidateFactor()
 }
 
-// Reset clears transient capacitor/inductor/diode memory, simulation time, and LU cache.
+// Reset clears transient memory, pre-roll history, simulation time, and LU cache.
 func (e *Engine) Reset() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.simTime = 0
-	e.elemMem = make(map[string]elemMemory)
-	e.lu.Invalidate()
-	e.matKey = ""
-	e.nlFactorValid = false
-	e.lastTopoHash = ""
-	e.flow = nil
-	e.flowSig = ""
-	e.stats.clear()
-	e.preRoll.clear()
-	e.CacheHits = 0
-	e.FactorCount = 0
+	e.core.Reset()
 }
 
-// PruneMissing drops transient memory for deleted components.
+// PruneMissing drops transient memory and pre-roll history for deleted components/wires.
 func (e *Engine) PruneMissing(p models.Project) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	cPresent := make(map[string]bool, len(p.Components))
-	for _, c := range p.Components {
-		cPresent[c.ID] = true
-	}
-	wPresent := make(map[string]bool, len(p.Wires))
-	for _, w := range p.Wires {
-		wPresent[w.ID] = true
-	}
-	for id := range e.elemMem {
-		if !cPresent[id] {
-			delete(e.elemMem, id)
-		} else {
-			m := e.elemMem[id]
-			m.conducting = false
-			e.elemMem[id] = m
-		}
-	}
-	e.stats.prune(cPresent, wPresent)
-	e.preRoll.prune(cPresent, wPresent)
-	e.lu.Invalidate()
-	e.matKey = ""
-	e.nlFactorValid = false
-	e.lastTopoHash = ""
-	e.flow = nil
-	e.flowSig = ""
+	e.core.PruneMissing(toAdapterProject(p))
 }
 
-// Step advances the circuit by dt (or evaluates static topology when !activeSim) and returns results.
+// UpdateCircuit compiles and installs p for subsequent StepCurrent calls.
+func (e *Engine) UpdateCircuit(p models.Project) {
+	e.core.UpdateCircuit(toAdapterProject(p))
+}
+
+// Step compiles p and advances the circuit by dt seconds.
 func (e *Engine) Step(
 	p models.Project,
 	inputs map[string]bool,
@@ -154,144 +122,35 @@ func (e *Engine) Step(
 	activeSim bool,
 	watchKeys map[string]bool,
 ) StepResult {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	nl := buildNetlist(p)
-	e.netlist = nl
-	sig := buildFlowSig(p, nl)
-	if e.flow == nil || sig != e.flowSig {
-		e.flow = newFlowSolver(p, nl)
-		e.flowSig = sig
-	}
-	elems, numBranches := buildElements(p, nl, e.elemMem)
-	updateCurrentSourceOpenState(elems, inputs)
-	nodeGMin, inLoop := computeNodeGMin(nl.NumNodes, elems, inputs)
-	updateOpenSemiconductors(elems, inLoop)
-	hasNL := hasNonlinearElements(elems)
-	e.elems = elems
-	e.numBranches = numBranches
-	for _, el := range elems {
-		if el.isolated {
-			e.elemMem[el.compID] = elemMemory{}
-			e.stats.deleteComp(el.compID)
-		}
-	}
+	return fromAdapterStepResult(e.core.Step(toAdapterProject(p), inputs, dt, activeSim, watchKeys))
+}
 
-	res := initStepResult(p, nl, elems)
-	if !activeSim {
-		for _, el := range elems {
-			if el.compType == "switch_spst" {
-				res.ComponentStates[el.compID] = isSwitchClosed(el, inputs)
-			}
-		}
-		for _, w := range p.Wires {
-			res.WireTypes[w.ID] = "NONE"
-		}
-		return res
-	}
-	if sc := detectDirectSourceShort(elems); sc != nil {
-		res.ShortCircuit = sc
-		return res
-	}
-	topoHash := buildCircuitTopoHash(nl, elems)
-	if topoHash != e.lastTopoHash {
-		resetNonlinearElems(elems, e.elemMem)
-		e.lu.Invalidate()
-		e.matKey = ""
-		e.nlFactorValid = false
-		e.lastTopoHash = topoHash
-	}
-	dim := nl.NumNodes + numBranches
-	if dim == 0 {
-		if dt > 0 {
-			e.simTime += dt
-		}
-		for _, w := range p.Wires {
-			res.WireTypes[w.ID] = "GND"
-		}
-		return res
-	}
+// StepCurrent advances the currently installed circuit by dt seconds.
+func (e *Engine) StepCurrent(
+	inputs map[string]bool,
+	dt float64,
+	activeSim bool,
+	watchKeys map[string]bool,
+) StepResult {
+	return fromAdapterStepResult(e.core.StepCurrent(inputs, dt, activeSim, watchKeys))
+}
 
-	subDt, substeps := chooseSubstepping(elems, dt)
-	e.ensureBuffers(dim)
-	topoKey := buildTopologyKey(elems, nl.NumNodes, subDt)
+// PreRoll returns recent background scope history for the requested target keys.
+func (e *Engine) PreRoll(keys []string) map[string]models.ScopeSeries {
+	return fromAdapterPreRoll(e.core.PreRoll(keys))
+}
 
-	nElems := len(elems)
-	cSumV, cSumV2, cSumI, cSumI2, cSumP := make([]float64, nElems), make([]float64, nElems), make([]float64, nElems), make([]float64, nElems), make([]float64, nElems)
-	wSumV, wSumV2, wSumI, wSumI2 := make(map[string]float64, len(p.Wires)), make(map[string]float64, len(p.Wires)), make(map[string]float64, len(p.Wires)), make(map[string]float64, len(p.Wires))
-	wireInstI := make(map[string]float64, len(p.Wires))
+// Stats returns solver factorization/cache diagnostics.
+func (e *Engine) Stats() solver.EngineStats {
+	return e.core.Stats()
+}
 
-	sc := newScopeCapture(watchKeys, substeps)
-	preRollStride := computePreRollStride(maxSourceFreq(elems), dt, subDt, substeps)
-	prevPwm := pwmStateHash(elems, e.simTime, subDt)
-	totalStepDt := 0.0
-	for s := 0; s < substeps; s++ {
-		if dt > 0 {
-			e.simTime += subDt
-		}
-		if err := e.solveSubstep(topoKey, dim, inputs, subDt, nodeGMin, hasNL); err != nil {
-			if dt > 0 {
-				e.simTime -= subDt
-			}
-			res.ShortCircuit = &models.ShortCircuitInfo{
-				Active:  true,
-				Message: "Kısa Devre / Tekil Döngü: Paralel ideal gerilim kaynakları veya kısa devre ampermetre!",
-			}
-			return res
-		}
-		commitSubstep(e.xBuf, nl.NumNodes, elems, inputs, subDt, dt > 0)
+// EstimateFrequency detects signal frequency (Hz) from CU-SIM ScopeSample slices.
+func EstimateFrequency(samples []models.ScopeSample) float64 {
+	return adapter.EstimateFrequency(toAdapterScopeSamples(samples))
+}
 
-		wDt := subDt
-		if dt <= 0 {
-			wDt = 0.001
-		}
-		totalStepDt += wDt
-		for i, el := range elems {
-			dispI := e.displayCompCurrent(el)
-			dispP := e.displayCompPower(el)
-			cSumV[i] += el.voltInst * wDt
-			cSumV2[i] += el.voltInst * el.voltInst * wDt
-			cSumI[i] += dispI * wDt
-			cSumI2[i] += dispI * dispI * wDt
-			cSumP[i] += dispP * wDt
-		}
-		if len(p.Wires) > 0 {
-			e.flow.computeWireCurrents(elems, wireInstI)
-			for _, w := range p.Wires {
-				v := nodeVolt(e.xBuf, nl.WireNodeIdx[w.ID])
-				ic := wireInstI[w.ID]
-				wSumV[w.ID] += v * wDt
-				wSumV2[w.ID] += v * v * wDt
-				wSumI[w.ID] += ic * wDt
-				wSumI2[w.ID] += ic * ic * wDt
-			}
-		}
-		if dt > 0 && (s == substeps-1 || (preRollStride < substeps && s%preRollStride == 0)) {
-			e.recordPreRoll(p, elems, wireInstI)
-		}
-		curPwm := pwmStateHash(elems, e.simTime, subDt)
-		if sc != nil {
-			sc.recordSubstep(s, s == substeps-1, e.simTime, p, elems, e.xBuf, nl.WireNodeIdx, wireInstI, e.displayCompCurrent, curPwm != prevPwm)
-		}
-		prevPwm = curPwm
-	}
-	if sc != nil {
-		res.ScopeSamples = sc.finish()
-	}
-
-	for _, el := range elems {
-		e.elemMem[el.compID] = elemMemory{
-			prevV:      el.prevV,
-			prevI:      el.prevI,
-			conducting: el.conducting,
-			v1Op:       el.v1Op,
-			v2Op:       el.v2Op,
-			semiRegion: el.semiRegion,
-		}
-	}
-	if dt <= 0 {
-		e.stats.clear()
-	}
-	e.populateResults(p, elems, inputs, totalStepDt, cSumV, cSumV2, cSumI, cSumI2, cSumP, wSumV, wSumV2, wSumI, wSumI2, wireInstI, &res)
-	return res
+// EstimateDutyCycle computes PWM duty cycle (%) over complete rising-to-rising periods.
+func EstimateDutyCycle(samples []models.ScopeSample) float64 {
+	return adapter.EstimateDutyCycle(toAdapterScopeSamples(samples))
 }

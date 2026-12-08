@@ -12,6 +12,7 @@ import {
   SaveProject,
   ScenarioAction,
   SetComponentInput,
+  SetElectronicAssumption,
   SetLowSystemOptimization,
   SetScopeWatch,
   SetSourceCurrentPassive,
@@ -52,6 +53,9 @@ export const api = {
 
   setSourceCurrentPassive: (passive: boolean): Promise<void> =>
     SetSourceCurrentPassive(passive),
+
+  setElectronicAssumption: (mode: 'ideal' | 'realistic'): Promise<void> =>
+    SetElectronicAssumption(mode),
 
   exportScopeCSV: (defaultName: string, content: string): Promise<string> =>
     ExportScopeCSV(defaultName, content),

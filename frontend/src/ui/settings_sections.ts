@@ -124,6 +124,18 @@ export function renderSettingsContent(
           : ''
       }
       ${
+        match(`${l.electronicAssumption} elektronik simülasyonu varsayımı ideal ders kitabı gerçeğe yakın parazitik esr rdc early lambda boylestad`)
+          ? `<div class="settings-row">
+              <div><div class="settings-row-title">${l.electronicAssumption}</div>
+              <div class="settings-row-desc">İdeal (Ders Kitabı): Parazitiksiz (ESR=0, R_DC=0, düz BJT/MOSFET), Boylestad el hesaplarıyla uyumlu. Gerçeğe Yakın (Parazitikli): Kondansatör ESR, bobin sargı direnci (R_DC), diyot R_s, BJT Early etkisi, MOSFET gövde diyotu ve kanal boyu modülasyonu (λ) etkin.</div></div>
+              <select class="sim-select" id="sm-elec-assumption" data-tooltip="İdeal (Ders Kitabı): Parazitiksiz ders notu/Boylestad el hesaplarıyla uyumlu çözüm. Gerçeğe Yakın (Parazitikli): Kondansatör ESR, bobin R_DC, diyot seri direnci R_s, BJT Early etkisi, MOSFET gövde diyotu ve kanal boyu modülasyonu (λ) etkinleştirilir.">
+                <option value="ideal" ${settings.electronicAssumption !== 'realistic' ? 'selected' : ''}>İdeal (Ders Kitabı)</option>
+                <option value="realistic" ${settings.electronicAssumption === 'realistic' ? 'selected' : ''}>Gerçeğe Yakın (Parazitikli)</option>
+              </select>
+            </div>`
+          : ''
+      }
+      ${
         match(`${l.sourceCurrentDir} kaynak akım yönü üreteç spice pasif`)
           ? `<div class="settings-row">
               <div><div class="settings-row-title">${l.sourceCurrentDir}</div>
