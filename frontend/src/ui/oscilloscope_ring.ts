@@ -48,7 +48,7 @@ export class ScopeRingBuffer implements ScopeRingLike {
     let didReset = false;
     if (this.count > 0) {
       const last = this.tAt(this.count - 1);
-      if (t < last - 1e-9) {
+      if (t < last - 1e-3) {
         this.clear();
         didReset = true;
       } else if (t <= last + 1e-9) {
@@ -121,43 +121,44 @@ export class ScopeRingBuffer implements ScopeRingLike {
     const existingFirst = this.tBuf[this.head];
     const existingLast = this.tAt(this.count - 1);
     const lastT = tArr[len - 1];
-    if (!Number.isFinite(lastT) || lastT > existingLast + 1e-9) return;
+    if (!Number.isFinite(lastT) || lastT < existingFirst - 2.5) return;
 
-    const olderT: number[] = [];
-    const olderV: number[] = [];
-    const olderI: number[] = [];
-    let prevT = -Infinity;
+    const olderT: number[] = [], olderV: number[] = [], olderI: number[] = [];
+    const newerT: number[] = [], newerV: number[] = [], newerI: number[] = [];
+    let prevOlder = -Infinity;
+    let prevNewer = existingLast;
     for (let k = 0; k < len; k++) {
       const t = tArr[k], v = vArr[k], cur = iArr[k];
       if (!Number.isFinite(t) || !Number.isFinite(v) || !Number.isFinite(cur)) continue;
-      if (t >= existingFirst - 1e-9) break;
-      if (t > prevT + 1e-9) {
-        olderT.push(t);
-        olderV.push(v);
-        olderI.push(cur);
-        prevT = t;
+      if (t < existingFirst - 1e-9) {
+        if (t > prevOlder + 1e-9) {
+          olderT.push(t); olderV.push(v); olderI.push(cur);
+          prevOlder = t;
+        }
+      } else if (t > prevNewer + 1e-9) {
+        newerT.push(t); newerV.push(v); newerI.push(cur);
+        prevNewer = t;
       }
     }
-    if (olderT.length === 0) return;
+    if (olderT.length === 0 && newerT.length === 0) return;
 
-    const total = olderT.length + this.count;
+    const total = olderT.length + this.count + newerT.length;
     const drop = total > this.capacity ? total - this.capacity : 0;
     const nextT = new Float64Array(this.capacity);
     const nextV = new Float64Array(this.capacity);
     const nextI = new Float64Array(this.capacity);
     let outIdx = 0;
-    for (let k = drop; k < olderT.length; k++) {
-      nextT[outIdx] = olderT[k];
-      nextV[outIdx] = olderV[k];
-      nextI[outIdx] = olderI[k];
+    for (let k = Math.min(olderT.length, drop); k < olderT.length; k++) {
+      nextT[outIdx] = olderT[k]; nextV[outIdx] = olderV[k]; nextI[outIdx] = olderI[k];
       outIdx++;
     }
-    const existStart = Math.max(0, drop - olderT.length);
-    for (let k = existStart; k < this.count; k++) {
+    for (let k = Math.max(0, Math.min(this.count, drop - olderT.length)); k < this.count; k++) {
       const s = this.slot(k);
-      nextT[outIdx] = this.tBuf[s];
-      nextV[outIdx] = this.vBuf[s];
-      nextI[outIdx] = this.iBuf[s];
+      nextT[outIdx] = this.tBuf[s]; nextV[outIdx] = this.vBuf[s]; nextI[outIdx] = this.iBuf[s];
+      outIdx++;
+    }
+    for (let k = Math.max(0, drop - olderT.length - this.count); k < newerT.length; k++) {
+      nextT[outIdx] = newerT[k]; nextV[outIdx] = newerV[k]; nextI[outIdx] = newerI[k];
       outIdx++;
     }
     this.tBuf = nextT;

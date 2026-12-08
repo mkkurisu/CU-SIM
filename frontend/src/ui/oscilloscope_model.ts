@@ -9,7 +9,6 @@ import { ScopeRingBuffer } from './oscilloscope_ring';
 import {
   assignCombinedTraceColors,
   getSegmentTraceColors,
-  sampleComponentForScope,
 } from './oscilloscope_signal';
 
 const SEGMENT_COLORS = ['#38bdf8', '#22c55e', '#f59e0b', '#a855f7', '#fb7185', '#2dd4bf'];
@@ -102,8 +101,8 @@ export function pruneScopeSegments(
 
 export function appendSegmentTickSamples(
   seg: ScopeSegment,
-  compMap: Map<string, Component>,
-  wireMap: Map<string, Wire>,
+  _compMap: Map<string, Component>,
+  _wireMap: Map<string, Wire>,
   snap: TickSnapshot
 ): void {
   normalizeSegmentTraces(seg);
@@ -113,24 +112,19 @@ export function appendSegmentTickSamples(
     return;
   }
   if (snap.status !== 'running' && snap.status !== 'paused') return;
+  if (!snap.scopeData) return;
 
   let anyReset = false;
   for (const tr of seg.traces) {
-    const key = `${tr.targetKind === 'component' ? 'c' : 'w'}:${tr.targetId}`;
-    const series = snap.scopeData?.[key];
+    const shortPrefix = tr.targetKind === 'component' ? 'c' : 'w';
+    const longPrefix = tr.targetKind === 'component' ? 'comp' : 'wire';
+    const series =
+      snap.scopeData[`${shortPrefix}:${tr.targetId}`] ??
+      snap.scopeData[`${longPrefix}:${tr.targetId}`] ??
+      snap.scopeData[tr.targetId];
     if (series && series.t?.length > 0) {
       if (tr.ring.ingestSeries(series)) anyReset = true;
-      continue;
     }
-    let v = 0, cur = 0;
-    if (tr.targetKind === 'wire' && wireMap.has(tr.targetId)) {
-      v = snap.wireVoltages?.[tr.targetId] ?? 0;
-      cur = snap.wireCurrents?.[tr.targetId] ?? 0;
-    } else if (tr.targetKind === 'component') {
-      const comp = compMap.get(tr.targetId);
-      if (comp) ({ v, cur } = sampleComponentForScope(comp, snap));
-    }
-    if (tr.ring.push(snap.simTime, v, cur)) anyReset = true;
   }
 
   const latest = seg.traces[0].ring.lastT();

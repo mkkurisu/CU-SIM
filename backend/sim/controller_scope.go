@@ -10,7 +10,7 @@ import (
 const (
 	scopeEmitInterval    = 33 * time.Millisecond
 	maxScopePending      = 4096
-	maxScopePacketPoints = 160
+	maxScopePacketPoints = 320
 )
 
 // SetScopeWatch configures which target keys ("c:<id>" or "w:<id>") collect high-res scope samples.
@@ -54,12 +54,12 @@ func (c *Controller) appendElectroScopeSampleLocked() {
 	t := round3(c.simTime)
 	for key := range c.scopeWatch {
 		var v, cur float64
-		if strings.HasPrefix(key, "w:") {
-			id := strings.TrimPrefix(key, "w:")
+		if strings.HasPrefix(key, "w:") || strings.HasPrefix(key, "wire:") {
+			id := strings.TrimPrefix(strings.TrimPrefix(key, "wire:"), "w:")
 			v = c.lastStep.WireVoltages[id]
 			cur = c.lastStep.WireCurrents[id]
-		} else if strings.HasPrefix(key, "c:") {
-			id := strings.TrimPrefix(key, "c:")
+		} else if strings.HasPrefix(key, "c:") || strings.HasPrefix(key, "comp:") {
+			id := strings.TrimPrefix(strings.TrimPrefix(key, "comp:"), "c:")
 			if mv, ok := c.lastStep.MeterValues[id]; ok {
 				for _, comp := range c.project.Components {
 					if comp.ID == id {
@@ -96,11 +96,16 @@ func packScopeSeries(samples []models.ScopeSample, maxPts int) models.ScopeSerie
 		return models.ScopeSeries{}
 	}
 	if n <= maxPts || maxPts < 4 {
-		t := make([]float64, n)
-		v := make([]float64, n)
-		cur := make([]float64, n)
-		for idx, s := range samples {
-			t[idx], v[idx], cur[idx] = s.T, s.V, s.I
+		t := make([]float64, 0, n)
+		v := make([]float64, 0, n)
+		cur := make([]float64, 0, n)
+		for _, s := range samples {
+			if m := len(t); m > 0 && s.T <= t[m-1]+1e-12 {
+				continue
+			}
+			t = append(t, s.T)
+			v = append(v, s.V)
+			cur = append(cur, s.I)
 		}
 		return models.ScopeSeries{T: t, V: v, I: cur}
 	}

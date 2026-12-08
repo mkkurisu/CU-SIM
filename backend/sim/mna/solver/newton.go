@@ -24,7 +24,7 @@ func (e *Engine) buildStateKey(topoKey string, elems []Element, inputs map[strin
 
 func (e *Engine) buildTopoKey(elems []Element, numNodes int, subDt float64) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "M:%s:%s:N%d:%.9g;", e.opts.Assumption, e.opts.Integration, numNodes, subDt)
+	fmt.Fprintf(&b, "M:%s:%s:DC%t:N%d:%.9g;", e.opts.Assumption, e.opts.Integration, e.isDCStep, numNodes, subDt)
 	for _, el := range elems {
 		b.WriteString(el.TopologySignature())
 		b.WriteByte(';')
@@ -45,7 +45,7 @@ func (e *Engine) stampStaticLinear(dim, totalNodes int, subDt float64, nodeGMin 
 	}
 	ctx := &StepContext{
 		Dt:      subDt,
-		IsDC:    subDt <= 0,
+		IsDC:    e.isDCStep || subDt <= 0,
 		Options: e.opts,
 		Inputs:  inputs,
 	}

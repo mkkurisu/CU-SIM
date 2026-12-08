@@ -21,9 +21,9 @@ export function computeRingGapThreshold(
     const dt = ring.tAt(k) - ring.tAt(k - 1);
     if (dt > 0) dts.push(dt);
   }
-  if (dts.length === 0) return floorGap;
+  if (dts.length < 4) return floorGap;
   dts.sort((a, b) => a - b);
-  return Math.max(floorGap, dts[dts.length >> 1] * 8);
+  return Math.min(winSec * 0.25, Math.max(floorGap, dts[dts.length >> 1] * 8));
 }
 
 export function traceRingWaveform(

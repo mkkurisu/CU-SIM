@@ -225,7 +225,7 @@ func (e *Engine) setCircuitLocked(c *Circuit) {
 		presentWire[w.ID] = true
 	}
 	e.rollStats.prune(presentComp, presentWire)
-	e.preRoll.prune(presentComp, presentWire)
+	e.preRoll.syncTopology(c)
 
 	e.totalNodes = nextNode
 	e.numBranches = nextBranch

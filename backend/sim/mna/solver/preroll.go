@@ -4,7 +4,12 @@
 
 package solver
 
-import "math"
+import (
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+)
 
 const (
 	preRollMaxSamples = 1024
@@ -68,36 +73,78 @@ func (r *preRollRing) snapshotSeries() ScopeSeries {
 }
 
 type preRollBuffer struct {
-	rings map[string]*preRollRing
+	rings   map[string]*preRollRing
+	wireSig map[string]string
 }
 
 func newPreRollBuffer() *preRollBuffer {
-	return &preRollBuffer{rings: make(map[string]*preRollRing)}
+	return &preRollBuffer{
+		rings:   make(map[string]*preRollRing),
+		wireSig: make(map[string]string),
+	}
 }
 
 func (b *preRollBuffer) clear() {
 	if b != nil {
 		b.rings = make(map[string]*preRollRing)
+		b.wireSig = make(map[string]string)
 	}
 }
 
-func (b *preRollBuffer) prune(cPresent, wPresent map[string]bool) {
-	if b == nil {
+func buildWireTopologySigs(c *Circuit) map[string]string {
+	sigs := make(map[string]string, len(c.Wires))
+	nodeComps := make(map[int][]string)
+	seenOnNode := make(map[int]map[string]bool)
+	for _, p := range c.Pins {
+		if p.NodeIdx <= 0 || p.CompID == "" {
+			continue
+		}
+		if seenOnNode[p.NodeIdx] == nil {
+			seenOnNode[p.NodeIdx] = make(map[string]bool)
+		}
+		if !seenOnNode[p.NodeIdx][p.CompID] {
+			seenOnNode[p.NodeIdx][p.CompID] = true
+			nodeComps[p.NodeIdx] = append(nodeComps[p.NodeIdx], p.CompID)
+		}
+	}
+	for _, comps := range nodeComps {
+		sort.Strings(comps)
+	}
+	for _, w := range c.Wires {
+		if w.NodeIdx <= 0 {
+			sigs[w.ID] = fmt.Sprintf("g:%.2f,%.2f,%.2f,%.2f", w.X1, w.Y1, w.X2, w.Y2)
+			continue
+		}
+		sigs[w.ID] = fmt.Sprintf("n:%.2f,%.2f,%.2f,%.2f|%s", w.X1, w.Y1, w.X2, w.Y2, strings.Join(nodeComps[w.NodeIdx], ","))
+	}
+	return sigs
+}
+
+func (b *preRollBuffer) syncTopology(c *Circuit) {
+	if b == nil || c == nil {
 		return
 	}
+	cPresent := make(map[string]bool, len(c.Elements))
+	for _, el := range c.Elements {
+		cPresent[el.ID()] = true
+	}
+	newSigs := buildWireTopologySigs(c)
 	for k := range b.rings {
-		if len(k) > 2 && k[:2] == "c:" {
+		if strings.HasPrefix(k, "c:") {
 			if !cPresent[k[2:]] {
 				delete(b.rings, k)
 			}
-		} else if len(k) > 2 && k[:2] == "w:" {
-			if !wPresent[k[2:]] {
+		} else if strings.HasPrefix(k, "w:") {
+			id := k[2:]
+			sig, exists := newSigs[id]
+			if !exists || b.wireSig[id] != sig {
 				delete(b.rings, k)
 			}
 		} else {
 			delete(b.rings, k)
 		}
 	}
+	b.wireSig = newSigs
 }
 
 func (b *preRollBuffer) push(key string, s ScopeSample) {
@@ -112,13 +159,32 @@ func (b *preRollBuffer) push(key string, s ScopeSample) {
 	r.push(s)
 }
 
+func (b *preRollBuffer) lookupRing(key string) *preRollRing {
+	if r := b.rings[key]; r != nil {
+		return r
+	}
+	switch {
+	case strings.HasPrefix(key, "comp:"):
+		return b.rings["c:"+strings.TrimPrefix(key, "comp:")]
+	case strings.HasPrefix(key, "wire:"):
+		return b.rings["w:"+strings.TrimPrefix(key, "wire:")]
+	case !strings.Contains(key, ":"):
+		if r := b.rings["c:"+key]; r != nil {
+			return r
+		}
+		return b.rings["w:"+key]
+	default:
+		return nil
+	}
+}
+
 func (b *preRollBuffer) snapshotKeys(keys []string) map[string]ScopeSeries {
 	if b == nil || len(keys) == 0 {
 		return nil
 	}
 	out := make(map[string]ScopeSeries, len(keys))
 	for _, k := range keys {
-		r := b.rings[k]
+		r := b.lookupRing(k)
 		if r == nil {
 			continue
 		}

@@ -94,7 +94,18 @@ func (c *Controller) analyzeElectronicsLocked(dt float64, activeSim bool) {
 	c.lastMNA = c.mna.StepCurrent(c.inputs, dt, activeSim, watch)
 	if len(c.lastMNA.ScopeSamples) > 0 {
 		for k, batch := range c.lastMNA.ScopeSamples {
-			buf := append(c.scopeBuf[k], batch...)
+			buf := c.scopeBuf[k]
+			for _, s := range batch {
+				if n := len(buf); n > 0 {
+					lastT := buf[n-1].T
+					if s.T < lastT-1e-3 {
+						buf = buf[:0]
+					} else if s.T <= lastT+1e-12 {
+						continue
+					}
+				}
+				buf = append(buf, s)
+			}
 			if len(buf) > maxScopePending {
 				buf = buf[len(buf)-maxScopePending:]
 			}

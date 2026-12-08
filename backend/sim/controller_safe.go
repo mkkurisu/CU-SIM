@@ -59,6 +59,9 @@ func (c *Controller) runLoopTickSafe(now time.Time, lastWall *time.Time, simAccu
 	if c.isElectronicsLocked() {
 		stepDt = baseDt * c.speed
 	}
+	if maxAccum := stepDt * 20; *simAccum > maxAccum {
+		*simAccum = maxAccum
+	}
 	stepped := false
 	for steps := 0; *simAccum >= stepDt && steps < 20; steps++ {
 		*simAccum -= stepDt

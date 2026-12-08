@@ -142,11 +142,29 @@ func newScopeCapture(watchKeys map[string]bool, substeps int) *scopeCapture {
 
 func (sc *scopeCapture) pushSample(key string, s int, sample ScopeSample, pwmChanged, isLast bool) {
 	if sc.direct {
-		sc.directOut[key] = append(sc.directOut[key], sample)
+		arr := sc.directOut[key]
+		if n := len(arr); n > 0 && sample.T <= arr[n-1].T+1e-9 {
+			return
+		}
+		sc.directOut[key] = append(arr, sample)
 		return
 	}
 	if b := sc.bins[key]; b != nil {
 		b.push(s, sc.substeps, sample, pwmChanged, isLast)
+	}
+}
+
+func (sc *scopeCapture) emitMatchedWatchKeys(prefix, altPrefix, id string, s int, sample ScopeSample, pwmChanged, isLast bool) {
+	if k := prefix + id; sc.watchKeys[k] {
+		sc.pushSample(k, s, sample, pwmChanged, isLast)
+	}
+	if altPrefix != "" {
+		if k := altPrefix + id; sc.watchKeys[k] {
+			sc.pushSample(k, s, sample, pwmChanged, isLast)
+		}
+	}
+	if sc.watchKeys[id] {
+		sc.pushSample(id, s, sample, pwmChanged, isLast)
 	}
 }
 
@@ -162,20 +180,14 @@ func (sc *scopeCapture) recordSubstep(
 ) {
 	tSample := math.Round(simTime*1e7) / 1e7
 	for _, st := range states {
-		k := "c:" + st.ID
-		if sc.watchKeys[k] {
-			sc.pushSample(k, s, ScopeSample{T: tSample, V: st.Voltage, I: st.Current}, pwmChanged, isLast)
-		}
+		sc.emitMatchedWatchKeys("c:", "comp:", st.ID, s, ScopeSample{T: tSample, V: st.Voltage, I: st.Current}, pwmChanged, isLast)
 	}
 	for _, w := range wires {
-		k := "w:" + w.ID
-		if sc.watchKeys[k] {
-			sc.pushSample(k, s, ScopeSample{
-				T: tSample,
-				V: nodeVoltFromBuf(xBuf, w.NodeIdx),
-				I: wireInstI[w.ID],
-			}, pwmChanged, isLast)
-		}
+		sc.emitMatchedWatchKeys("w:", "wire:", w.ID, s, ScopeSample{
+			T: tSample,
+			V: nodeVoltFromBuf(xBuf, w.NodeIdx),
+			I: wireInstI[w.ID],
+		}, pwmChanged, isLast)
 	}
 }
 

@@ -85,9 +85,11 @@ func (e *Engine) stepLocked(dt float64, inputs map[string]bool, watchKeys map[st
 	sc := newScopeCapture(watchKeys, substeps)
 	preRollStride := computePreRollStride(out.AcFrequency, dt, subDt, substeps)
 	prevPwm := pwmStateHash(e.elems, e.simTime, subDt)
+	startSimTime := e.simTime
 	totalDt := 0.0
 	for s := 0; s < substeps; s++ {
 		if err := e.runSubstepAdaptive(topoKey, dim, e.totalNodes, inputs, subDt, nodeGMin, hasNL, dt > 0, 0); err != nil {
+			e.simTime = startSimTime
 			out.ShortCircuit = &ShortCircuitInfo{
 				Active:  true,
 				Message: "Kısa Devre / Tekil Döngü: Paralel ideal gerilim kaynakları veya kısa devre ampermetre!",
@@ -116,6 +118,9 @@ func (e *Engine) stepLocked(dt float64, inputs map[string]bool, watchKeys map[st
 				wSumI[w.ID] += ic * wDt
 				wSumI2[w.ID] += ic * ic * wDt
 			}
+		}
+		if dt > 0 && s == substeps-1 {
+			e.simTime = startSimTime + dt
 		}
 		if dt > 0 && (s == substeps-1 || (preRollStride < substeps && s%preRollStride == 0)) {
 			e.recordPreRollLocked(c, wireInstI)
