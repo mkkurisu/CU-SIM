@@ -40,7 +40,7 @@ func (e *Engine) buildStepResult(
 		LedBrightness:     make(map[string]float64),
 		SemiStates:        make(map[string]SemiState),
 		AcFrequency:       out.AcFrequency,
-		Warning:           nl.Warning,
+		Warning:           pickStepWarning(out.Warning, nl.Warning),
 	}
 	if out.ShortCircuit != nil {
 		res.ShortCircuit = &ShortCircuitInfo{
@@ -218,7 +218,7 @@ func activePathsForComp(compType string, st solver.ElementState, rmsI float64, p
 		return nil
 	case "opamp":
 		if math.Abs(st.PinCurrents[2]) > thr {
-			return []int{2}
+			return []int{-1, 2}
 		}
 		return nil
 	default:
@@ -230,4 +230,11 @@ func activePathsForComp(compType string, st solver.ElementState, rmsI float64, p
 		}
 		return nil
 	}
+}
+
+func pickStepWarning(solverWarn, netWarn string) string {
+	if solverWarn != "" {
+		return solverWarn
+	}
+	return netWarn
 }

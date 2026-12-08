@@ -35,8 +35,8 @@ export function formatScopePower(w: number): string {
   return `${formatFixedClean(n, 2)}W`;
 }
 
-export function formatScopeFreq(hz: number | null): string {
-  if (hz === null) return 'DC';
+export function formatScopeFreq(hz: number | null, isDc = true): string {
+  if (hz === null) return isDc ? 'DC' : '-- Hz';
   if (hz >= 1000) return `${formatFixedClean(hz / 1000, 2)}kHz`;
   return `${formatFixedClean(hz, 1)}Hz`;
 }

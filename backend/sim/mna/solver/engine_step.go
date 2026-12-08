@@ -33,7 +33,7 @@ func (e *Engine) stepLocked(dt float64, inputs map[string]bool, watchKeys map[st
 		}
 		return out
 	}
-	if sc := DetectDirectSourceShort(e.elems); sc != nil {
+	if sc := DetectTopologicalShortCircuit(e.totalNodes, e.elems); sc != nil {
 		out.ShortCircuit = sc
 		return out
 	}
@@ -80,7 +80,7 @@ func (e *Engine) stepLocked(dt float64, inputs map[string]bool, watchKeys map[st
 
 	if len(c.Wires) > 0 && e.flow == nil {
 		e.flow = NewFlowSolver(c.Wires, c.Pins, c.Leads)
-		e.flowSig = BuildFlowSig(c.Wires, c.Pins)
+		e.flowSig = BuildFlowSig(c.Wires, c.Pins, c.Leads)
 	}
 	sc := newScopeCapture(watchKeys, substeps)
 	preRollStride := computePreRollStride(out.AcFrequency, dt, subDt, substeps)
@@ -88,13 +88,8 @@ func (e *Engine) stepLocked(dt float64, inputs map[string]bool, watchKeys map[st
 	startSimTime := e.simTime
 	totalDt := 0.0
 	for s := 0; s < substeps; s++ {
-		if err := e.runSubstepAdaptive(topoKey, dim, e.totalNodes, inputs, subDt, nodeGMin, hasNL, dt > 0, 0); err != nil {
-			e.simTime = startSimTime
-			out.ShortCircuit = &ShortCircuitInfo{
-				Active:  true,
-				Message: "Kısa Devre / Tekil Döngü: Paralel ideal gerilim kaynakları veya kısa devre ampermetre!",
-			}
-			return out
+		if warn := e.runSubstepAdaptive(topoKey, dim, e.totalNodes, inputs, subDt, nodeGMin, hasNL, dt > 0, 0); warn != "" {
+			out.Warning = warn
 		}
 		wDt := subDt
 		if dt <= 0 {
@@ -155,38 +150,52 @@ func (e *Engine) runSubstepAdaptive(
 	nodeGMin []float64,
 	hasNL, dtPositive bool,
 	depth int,
-) error {
+) string {
+	snapMem, snapX := snapshotElemsState(e.elems, e.xBuf)
 	if dtPositive {
 		e.simTime += subDt
 	}
 	if !hasNL {
 		if err := e.solveLinearSubstep(topoKey, dim, totalNodes, inputs, subDt, nodeGMin); err != nil {
-			if dtPositive {
-				e.simTime -= subDt
+			restoreElemsState(e.elems, e.xBuf, snapX, snapMem)
+			boosted := make([]float64, len(nodeGMin))
+			for i, g := range nodeGMin {
+				boosted[i] = math.Max(g, GminFloat)
 			}
-			return err
+			e.invalidateLocked()
+			if err2 := e.solveLinearSubstep(topoKey, dim, totalNodes, inputs, subDt, boosted); err2 != nil {
+				restoreElemsState(e.elems, e.xBuf, snapX, snapMem)
+				e.commitElems(totalNodes, inputs, subDt, false)
+				return "Yakınsama uyarısı: Sayısal kararlılık için önceki geçerli durum korundu."
+			}
 		}
 		e.commitElems(totalNodes, inputs, subDt, dtPositive)
-		return nil
+		return ""
 	}
 	conv, err := e.solveNonlinearSubstep(topoKey, dim, totalNodes, inputs, subDt, nodeGMin)
-	if err != nil {
-		if dtPositive {
-			e.simTime -= subDt
-		}
-		return err
-	}
-	if conv || !e.opts.EnableAdaptiveDt || !dtPositive || subDt*0.5 < e.opts.MinSubDt || depth >= 5 {
+	if err == nil && conv {
 		e.commitElems(totalNodes, inputs, subDt, dtPositive)
-		return nil
+		return ""
 	}
-	e.simTime -= subDt
-	halfDt := subDt * 0.5
-	halfKey := e.buildTopoKey(e.elems, totalNodes, halfDt)
-	if err := e.runSubstepAdaptive(halfKey, dim, totalNodes, inputs, halfDt, nodeGMin, hasNL, dtPositive, depth+1); err != nil {
-		return err
+	if e.opts.EnableAdaptiveDt && dtPositive && subDt*0.5 >= e.opts.MinSubDt && depth < 6 {
+		restoreElemsState(e.elems, e.xBuf, snapX, snapMem)
+		e.simTime -= subDt
+		halfDt := subDt * 0.5
+		halfKey := e.buildTopoKey(e.elems, totalNodes, halfDt)
+		w1 := e.runSubstepAdaptive(halfKey, dim, totalNodes, inputs, halfDt, nodeGMin, hasNL, dtPositive, depth+1)
+		w2 := e.runSubstepAdaptive(halfKey, dim, totalNodes, inputs, halfDt, nodeGMin, hasNL, dtPositive, depth+1)
+		if w2 != "" {
+			return w2
+		}
+		return w1
 	}
-	return e.runSubstepAdaptive(halfKey, dim, totalNodes, inputs, halfDt, nodeGMin, hasNL, dtPositive, depth+1)
+	if err != nil {
+		restoreElemsState(e.elems, e.xBuf, snapX, snapMem)
+		e.commitElems(totalNodes, inputs, subDt, false)
+		return "Yakınsama uyarısı: Sayısal kararlılık için önceki geçerli durum korundu."
+	}
+	e.commitElems(totalNodes, inputs, subDt, dtPositive)
+	return ""
 }
 
 func (e *Engine) commitElems(totalNodes int, inputs map[string]bool, subDt float64, updateCompanion bool) {

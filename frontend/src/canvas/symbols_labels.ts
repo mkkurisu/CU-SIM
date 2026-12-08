@@ -3,6 +3,7 @@ import type { Component, Language, SymbolStandard } from '../types/circuit';
 import { extractDisplayTag } from './id_utils';
 import type { ExtraDrawState } from './symbols_common';
 import { drawElectronicsSubLabel, drawSemiPinLetters, formatAmpShort, formatVoltShort } from './symbols_elec_label';
+import { computePowerAnalogLabelPos, drawPowerAnalogPinLetters } from './symbols_power_labels';
 
 export interface LinkedTimerInfo {
   kind: 'TON' | 'TOF';
@@ -89,6 +90,9 @@ export function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, o
       valY = comp.y + (s > 0 ? 50 : -26);
       valAlign = 'center';
     }
+  } else if (computePowerAnalogLabelPos(comp, rot, vertical, fx, fy)) {
+    drawPowerAnalogPinLetters(ctx, comp, opts.extra.isLight);
+    ({ dx, dy, align, valX, valY, valAlign } = computePowerAnalogLabelPos(comp, rot, vertical, fx, fy)!);
   } else if (CIRCLE_SOURCES.has(comp.type)) {
     if (vertical) {
       dx = 26; dy = -5; align = 'left';

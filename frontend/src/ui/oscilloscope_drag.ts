@@ -158,11 +158,12 @@ export function bindScopeCanvasPan(
   canvas: HTMLCanvasElement,
   signal: AbortSignal,
   canAltLeftPan: () => boolean,
-  onPan: (deltaX: number, plotWidth: number) => void,
+  onPan: (deltaX: number, deltaY: number, plotWidth: number, plotHeight: number) => void,
   onPanStateChange?: (panning: boolean) => void
 ): void {
   let active = false;
   let lastX = 0;
+  let lastY = 0;
 
   const stopPan = () => {
     if (!active) return;
@@ -187,6 +188,7 @@ export function bindScopeCanvasPan(
     e.stopPropagation();
     active = true;
     lastX = e.clientX;
+    lastY = e.clientY;
     canvas.classList.add('panning');
     document.body.style.cursor = 'grabbing';
     onPanStateChange?.(true);
@@ -195,10 +197,12 @@ export function bindScopeCanvasPan(
   window.addEventListener('mousemove', (e) => {
     if (!active) return;
     const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
     lastX = e.clientX;
-    if (dx === 0) return;
+    lastY = e.clientY;
+    if (dx === 0 && dy === 0) return;
     const rect = canvas.getBoundingClientRect();
-    if (rect.width > 0) onPan(dx, rect.width);
+    if (rect.width > 0) onPan(dx, dy, rect.width, rect.height);
   }, { signal });
 
   window.addEventListener('mouseup', stopPan, { signal });

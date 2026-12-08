@@ -6,7 +6,6 @@ package adapter
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/mkkurisu/cu-sim/backend/sim/mna/solver"
 )
@@ -77,7 +76,7 @@ func BuildNetlist(p Project) *Netlist {
 	}
 	for i := 0; i < len(pins); i++ {
 		for j := i + 1; j < len(pins); j++ {
-			if math.Abs(pins[i].x-pins[j].x) <= geomEps && math.Abs(pins[i].y-pins[j].y) <= geomEps {
+			if solver.PointsMatch(pins[i].x, pins[i].y, pins[j].x, pins[j].y) {
 				uf.Union(pins[i].idx, pins[j].idx)
 			}
 		}

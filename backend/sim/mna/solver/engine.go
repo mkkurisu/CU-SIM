@@ -231,7 +231,7 @@ func (e *Engine) setCircuitLocked(c *Circuit) {
 	e.numBranches = nextBranch
 	e.elemStates = make([]ElementState, len(e.elems))
 
-	fSig := BuildFlowSig(c.Wires, c.Pins)
+	fSig := BuildFlowSig(c.Wires, c.Pins, c.Leads)
 	if e.flow == nil || fSig != e.flowSig {
 		e.flow = NewFlowSolver(c.Wires, c.Pins, c.Leads)
 		e.flowSig = fSig

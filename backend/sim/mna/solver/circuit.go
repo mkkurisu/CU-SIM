@@ -35,6 +35,7 @@ type StepOutput struct {
 	WireCurrentsRms map[string]float64
 	WireTypes       map[string]string
 	ActiveWires     map[string]int
+	Warning         string
 	ShortCircuit    *ShortCircuitInfo
 	ScopeSamples    map[string][]ScopeSample
 	Stats           EngineStats

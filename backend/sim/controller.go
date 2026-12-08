@@ -20,48 +20,48 @@ type Emitter func(event string, data any)
 
 // Controller manages simulation lifecycle, electromechanical state, and throttled emits.
 type Controller struct {
-	mu                 sync.Mutex
-	tabID              string
-	status             models.SimStatus
-	tick               uint64
-	seq                uint64
-	simTime            float64
-	speed              float64
-	elecSpeedInit      bool
-	project            models.Project
-	inputs             map[string]bool
-	prevScenarioLimits map[string]bool
-	electro            *ElectroState
-	mna                *mna.Engine
+	mu                   sync.Mutex
+	tabID                string
+	status               models.SimStatus
+	tick                 uint64
+	seq                  uint64
+	simTime              float64
+	speed                float64
+	elecSpeedInit        bool
+	project              models.Project
+	inputs               map[string]bool
+	prevScenarioLimits   map[string]bool
+	electro              *ElectroState
+	mna                  *mna.Engine
 	electronicAssumption string
-	mnaSynced          bool
-	scenario           *ScenarioEngine
-	lastStep           ElectroStepResult
-	lastMNA            mna.StepResult
-	scopeEnabled       bool
-	scopeWatch         map[string]bool
-	scopeBuf           map[string][]models.ScopeSample
-	emitter            Emitter
-	lastEmit           time.Time
-	lastScopeEmit      time.Time
-	stopCh             chan struct{}
-	doneCh             chan struct{}
+	mnaSynced            bool
+	scenario             *ScenarioEngine
+	lastStep             ElectroStepResult
+	lastMNA              mna.StepResult
+	scopeEnabled         bool
+	scopeWatch           map[string]bool
+	scopeBuf             map[string][]models.ScopeSample
+	emitter              Emitter
+	lastEmit             time.Time
+	lastScopeEmit        time.Time
+	stopCh               chan struct{}
+	doneCh               chan struct{}
 }
 
 // NewController creates a simulation controller in idle state at 1x speed.
 func NewController(emitter Emitter) *Controller {
 	return &Controller{
-		status:             models.SimIdle,
-		speed:              1.0,
-		inputs:             make(map[string]bool),
-		prevScenarioLimits: make(map[string]bool),
-		electro:            NewElectroState(),
-		mna:                mna.NewEngine(),
+		status:               models.SimIdle,
+		speed:                1.0,
+		inputs:               make(map[string]bool),
+		prevScenarioLimits:   make(map[string]bool),
+		electro:              NewElectroState(),
+		mna:                  mna.NewEngine(),
 		electronicAssumption: "ideal",
-		scenario:           NewScenarioEngine(),
-		scopeWatch:         make(map[string]bool),
-		scopeBuf:           make(map[string][]models.ScopeSample),
-		emitter:            emitter,
+		scenario:             NewScenarioEngine(),
+		scopeWatch:           make(map[string]bool),
+		scopeBuf:             make(map[string][]models.ScopeSample),
+		emitter:              emitter,
 	}
 }
 

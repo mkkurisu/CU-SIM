@@ -1,4 +1,5 @@
 import type { ModuleId, PaletteItem } from '../types/circuit';
+import { POWER_ANALOG_PALETTE_ITEMS } from './palette_power';
 import { SEMICONDUCTOR_PALETTE_ITEMS } from './palette_semiconductors';
 
 const ELEC_MODS: ModuleId[] = ['electronics', 'hybrid', 'tutorial'];
@@ -136,6 +137,7 @@ export const ELECTRONICS_PALETTE_ITEMS: PaletteItem[] = [
     ],
   },
   ...SEMICONDUCTOR_PALETTE_ITEMS,
+  ...POWER_ANALOG_PALETTE_ITEMS,
   {
     type: 'led',
     domain: 'electronics',

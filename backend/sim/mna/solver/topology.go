@@ -181,3 +181,54 @@ func DetectDirectSourceShort(elems []Element) *ShortCircuitInfo {
 	}
 	return nil
 }
+
+// DetectTopologicalShortCircuit detects true ideal voltage-source / ammeter loops only.
+func DetectTopologicalShortCircuit(numNodes int, elems []Element) *ShortCircuitInfo {
+	uf := NewDSU(numNodes + 1)
+	for _, el := range elems {
+		if el.Isolated() {
+			continue
+		}
+		isIdealVS := el.IsIdealVoltageSource()
+		isAmmeter := el.Type() == "ammeter"
+		if !isIdealVS && !isAmmeter {
+			continue
+		}
+		ns := el.Nodes()
+		if len(ns) < 2 || ns[0] < 0 || ns[1] < 0 || ns[0] > numNodes || ns[1] > numNodes {
+			continue
+		}
+		if ns[0] == ns[1] {
+			msg := "Kısa Devre / Tekil Döngü: Ampermetre uçları doğrudan birleşti!"
+			if isIdealVS {
+				msg = "Kısa Devre: Gerilim kaynağı uçları doğrudan birleşti!"
+			}
+			return &ShortCircuitInfo{Active: true, Message: msg}
+		}
+		if uf.Find(ns[0]) == uf.Find(ns[1]) {
+			return &ShortCircuitInfo{
+				Active:  true,
+				Message: "Kısa Devre / Tekil Döngü: Paralel ideal gerilim kaynakları veya kısa devre ampermetresi!",
+			}
+		}
+		uf.Union(ns[0], ns[1])
+	}
+	return nil
+}
+
+func snapshotElemsState(elems []Element, x []float64) ([]any, []float64) {
+	mem := make([]any, len(elems))
+	for i, el := range elems {
+		mem[i] = el.SaveMemory()
+	}
+	xCopy := make([]float64, len(x))
+	copy(xCopy, x)
+	return mem, xCopy
+}
+
+func restoreElemsState(elems []Element, x, xCopy []float64, mem []any) {
+	for i, el := range elems {
+		el.RestoreMemory(mem[i])
+	}
+	copy(x, xCopy)
+}

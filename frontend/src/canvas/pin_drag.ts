@@ -85,12 +85,48 @@ export function getPinExitSpec(comp: Component, pinIdx: number): PinExitSpec | n
     case 'jfet_n':
     case 'jfet_p':
     case 'mosfet_n':
-    case 'mosfet_p': {
+    case 'mosfet_p':
+    case 'igbt': {
       if (pinIdx === 0) return { axis: 'x', sign: -1, minDist: 20, bodyEdge: 16 };
       const relY = comp.pins[pinIdx]?.relY ?? 0;
       const isP = comp.type === 'bjt_pnp' || comp.type === 'mosfet_p';
       const sign: -1 | 1 = relY < 0 ? -1 : relY > 0 ? 1 : pinIdx === 1 ? (isP ? 1 : -1) : (isP ? -1 : 1);
       return { axis: 'y', sign, minDist: 40, bodyEdge: 20 };
+    }
+    case 'scr':
+    case 'gto':
+    case 'triac': {
+      const p = comp.pins[pinIdx];
+      if (!p) return null;
+      if (Math.abs(p.relX) >= Math.abs(p.relY)) {
+        return { axis: 'x', sign: p.relX < 0 ? -1 : 1, minDist: 40, bodyEdge: 18 };
+      }
+      return { axis: 'y', sign: p.relY < 0 ? -1 : 1, minDist: 20, bodyEdge: 16 };
+    }
+    case 'opamp': {
+      const p = comp.pins[pinIdx];
+      if (!p) return null;
+      return { axis: 'x', sign: p.relX < 0 ? -1 : 1, minDist: 40, bodyEdge: 18 };
+    }
+    case 'reg_78xx':
+    case 'reg_lm317': {
+      const p = comp.pins[pinIdx];
+      if (!p) return null;
+      if (Math.abs(p.relX) >= Math.abs(p.relY)) {
+        return { axis: 'x', sign: p.relX < 0 ? -1 : 1, minDist: 40, bodyEdge: 20 };
+      }
+      return { axis: 'y', sign: p.relY < 0 ? -1 : 1, minDist: 20, bodyEdge: 16 };
+    }
+    case 'optocoupler': {
+      const p = comp.pins[pinIdx];
+      if (!p) return null;
+      return { axis: 'x', sign: p.relX < 0 ? -1 : 1, minDist: 40, bodyEdge: 22 };
+    }
+    case 'transformer_1ph':
+    case 'transformer_ct': {
+      const p = comp.pins[pinIdx];
+      if (!p) return null;
+      return { axis: 'x', sign: p.relX < 0 ? -1 : 1, minDist: 40, bodyEdge: 18 };
     }
     default: {
       if (comp.pins.length !== 2) return null;

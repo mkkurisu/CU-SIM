@@ -25,6 +25,7 @@ type Capacitor struct {
 	prevI       float64
 	compG       float64
 	iEq         float64
+	lastRSafe   float64
 }
 
 func NewCapacitor(id string, n0, n1 int, capVal, esr float64) *Capacitor {
@@ -53,26 +54,31 @@ func (c *Capacitor) effectiveESR(opts solver.SolverOptions) float64 {
 	return 0
 }
 
-func (c *Capacitor) companion(ctx *solver.StepContext) (float64, float64) {
+func (c *Capacitor) companion(ctx *solver.StepContext) (float64, float64, float64) {
 	if ctx.IsDC || ctx.Dt <= 0 {
-		return 1e-12, 0
+		return 1e-12, 0, 0
 	}
 	esr := c.effectiveESR(ctx.Options)
 	rc := ctx.Dt / c.Capacitance
 	if ctx.Options.Integration == solver.IntegrationTrapezoidal {
 		rc = ctx.Dt / (2.0 * c.Capacitance)
 	}
-	return 1.0 / (esr + rc), rc
+	rSafe := esr
+	if rSafe < 1e-3 && rc < 1e-2 {
+		rSafe = 1e-3
+	}
+	return 1.0 / (rSafe + rc), rc, rSafe
 }
 
 func (c *Capacitor) StampLinear(s solver.MatrixStamper, ctx *solver.StepContext) {
-	g, _ := c.companion(ctx)
+	g, _, _ := c.companion(ctx)
 	s.StampConductance(c.ExtNodes[0], c.ExtNodes[1], g)
 }
 
 func (c *Capacitor) StartIteration(_ []float64, ctx *solver.StepContext) {
-	g, rc := c.companion(ctx)
+	g, rc, rSafe := c.companion(ctx)
 	c.compG = g
+	c.lastRSafe = rSafe
 	if ctx.IsDC || ctx.Dt <= 0 {
 		c.iEq = 0
 		return
@@ -99,8 +105,7 @@ func (c *Capacitor) Commit(v []float64, _ []float64, ctx *solver.StepContext) so
 	vd := NodeVolt(v, c.ExtNodes[0]) - NodeVolt(v, c.ExtNodes[1])
 	cur := c.compG*vd - c.iEq
 	if ctx.UpdateCompanion {
-		esr := c.effectiveESR(ctx.Options)
-		c.prevV = vd - esr*cur
+		c.prevV = vd - c.lastRSafe*cur
 		c.prevI = cur
 	}
 	return solver.ElementState{

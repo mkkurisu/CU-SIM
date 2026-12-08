@@ -34,13 +34,14 @@ export function traceRingWaveform(
   w: number,
   h: number,
   maxAbs: number,
-  channel: 'v' | 'i' | 'p'
+  channel: 'v' | 'i' | 'p',
+  yShift = 0
 ): void {
   if (ring.length === 0) return;
   const winSec = Math.max(1e-9, tEnd - tStart);
   const halfH = h / 2 - 5;
   const toX = (t: number) => Math.max(0, Math.min(w, ((t - tStart) / winSec) * w));
-  const toY = (v: number) => h / 2 - (v / maxAbs) * halfH;
+  const toY = (v: number) => h / 2 - ((v - yShift) / maxAbs) * halfH;
   const pick = channel === 'v' ? (k: number) => ring.vAt(k) : channel === 'i' ? (k: number) => ring.iAt(k) : (k: number) => ring.pAt(k);
 
   const r0 = ring.firstIndexAtOrAfter(tStart);

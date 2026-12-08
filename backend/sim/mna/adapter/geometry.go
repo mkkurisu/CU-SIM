@@ -4,9 +4,13 @@
 
 package adapter
 
-import "math"
+import (
+	"math"
 
-const geomEps = 2.0
+	"github.com/mkkurisu/cu-sim/backend/sim/mna/solver"
+)
+
+const geomEps = solver.GeomEps
 
 type leadSeg struct {
 	tipX, tipY     float64
@@ -44,18 +48,7 @@ func wiresConnect(a, b Wire) bool {
 }
 
 func pointOnSegment(px, py, x1, y1, x2, y2 float64) bool {
-	dx, dy := x2-x1, y2-y1
-	lenSq := dx*dx + dy*dy
-	if lenSq <= geomEps*geomEps {
-		return math.Hypot(px-x1, py-y1) <= geomEps
-	}
-	t := ((px-x1)*dx + (py-y1)*dy) / lenSq
-	if t < 0 {
-		t = 0
-	} else if t > 1 {
-		t = 1
-	}
-	return math.Hypot(px-(x1+t*dx), py-(y1+t*dy)) <= geomEps
+	return solver.PointOnSegment(px, py, x1, y1, x2, y2)
 }
 
 func computeLeadSeg(c Component, pinIdx int) leadSeg {
@@ -120,7 +113,7 @@ func leadExitSpec(c Component, pinIdx int) (byte, float64, float64) {
 		}
 		return 0, 0, 0
 	}
-	if compType == "scr" || compType == "gto" || compType == "triac" || compType == "opamp" || compType == "reg_78xx" || compType == "reg_lm317" {
+	if compType == "scr" || compType == "gto" || compType == "triac" || compType == "opamp" {
 		if math.Abs(c.Pins[pinIdx].RelX) >= math.Abs(c.Pins[pinIdx].RelY) {
 			if c.Pins[pinIdx].RelX < 0 {
 				return 'x', -1, 18
@@ -132,7 +125,25 @@ func leadExitSpec(c Component, pinIdx int) (byte, float64, float64) {
 		}
 		return 'y', 1, 16
 	}
-	if compType == "transformer_1ph" || compType == "transformer_ct" || compType == "optocoupler" {
+	if compType == "reg_78xx" || compType == "reg_lm317" {
+		if math.Abs(c.Pins[pinIdx].RelX) >= math.Abs(c.Pins[pinIdx].RelY) {
+			if c.Pins[pinIdx].RelX < 0 {
+				return 'x', -1, 20
+			}
+			return 'x', 1, 20
+		}
+		if c.Pins[pinIdx].RelY < 0 {
+			return 'y', -1, 16
+		}
+		return 'y', 1, 16
+	}
+	if compType == "optocoupler" {
+		if c.Pins[pinIdx].RelX < 0 {
+			return 'x', -1, 22
+		}
+		return 'x', 1, 22
+	}
+	if compType == "transformer_1ph" || compType == "transformer_ct" {
 		if c.Pins[pinIdx].RelX < 0 {
 			return 'x', -1, 18
 		}

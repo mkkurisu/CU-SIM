@@ -1,6 +1,6 @@
 import type { ScopeLayoutRow, ScopeSegment, ScopeTriggerMode } from '../types/scope';
 import { applyWinStyle, clampFloatRect, type DropZone } from './oscilloscope_drag';
-import { formatMsPerDiv } from './oscilloscope_model';
+import { formatSecPerDiv } from './oscilloscope_scales';
 
 export { startSegmentDrag, type DropZone } from './oscilloscope_drag';
 
@@ -248,7 +248,7 @@ export function syncScopeToolbarDom(
 ): void {
   const selName = selected ? selected.customLabel?.trim() || selected.label : '';
   const statusTxt = selected
-    ? `${segments.length} Segment • Seçili: ${selName} (${formatMsPerDiv(selected.msPerDiv)}ms/div)`
+    ? `${segments.length} Segment • Seçili: ${selName} (${formatSecPerDiv(selected.msPerDiv)})`
     : `${segments.length} Segment`;
   if (statusEl.textContent !== statusTxt) statusEl.textContent = statusTxt;
   const trigTxt = triggerMode === 'trigger' ? '⚡ Tetikleme' : '🌊 Serbest Akış';

@@ -1,12 +1,7 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.2b-1r1 TAMAMLANDI (FAZ 3.2b-2'YE HAZIR) — CU-MNA Canlı Osiloskop Veri Hattı, Saat/`dt` Senkronizasyonu ve `ScopeRingBuffer` Çizim Düzeltmeleri TAMAMLANDI  
-**Sonraki Aşama:** FAZ 3.2b-2 — Faz 2'nin 11 yeni elemanının (`scr`, `gto`, `diac`, `triac`, `igbt`, `transformer_1ph`, `transformer_ct`, `opamp`, `optocoupler`, `reg_78xx`, `reg_lm317`) arayüz sembolleri, palet kartları, özellik formları ve canlı telemetri/osiloskop bağlantıları; ardından 1~ Motor + FFT Spektrum ve FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
-
-- **FAZ 3.2b-1r1 (Osiloskop Veri Hattı, `dt` / `SimTime` Senkronizasyonu & `ScopeRingBuffer`):**
-  - **Saat & `dt` Senkronizasyonu (`newton.go`, `engine_step.go`, `controller_safe.go`):** `buildTopoKey` / `stampStaticLinear` içine `isDCStep` eklendi (`dt == 0` LU önbellek kirliliği giderildi), `Step` son alt-adımında `e.simTime` tam `startSimTime + dt` değerine kilitlenip hata anında geri alındı, `runLoopTickSafe` akümülatörü `stepDt*20` ile sınırlandı.
-  - **Hedef Anahtarları & Akış Sırası (`scope.go`, `preroll.go`, `controller_mna.go`, `controller_scope.go`):** `c:`/`comp:`, `w:`/`wire:` ve ham `<id>` anahtarları hem canlı örneklemede hem `PreRoll` sorgularında normalize edildi; `PreRoll` topoloji/ekli eleman imzası değişen kabloların bayat önbelleğini temizler (`syncTopology`), paket sınırı `320` noktaya çıkarılıp kesin artan zaman damgası güvence altına alındı.
-  - **`ScopeRingBuffer` & Çizim (`oscilloscope_model.ts`, `oscilloscope_ring.ts`, `oscilloscope_plot.ts`, `controller_mna_test.go`, `oscilloscope_stream.test.ts`):** `scopeData` taşımayan ara 16 ms karelerin `snap.simTime` iterek 33 ms serileri silmesi kaldırıldı, geri-zaman sıfırlama eşiği `1 ms` yapıldı, asenkron `PreRoll` birleşimi esnetildi, seyrek 2 noktalı sahte çapraz çizgi engellendi ve canlı `Controller` + JS akış regresyon testleri eklendi.
+**Güncel Durum:** FAZ 3.2b-2 TAMAMLANDI — Gerçek Osiloskop (`Sec/DIV`, `Volt/DIV`, `AC/DC` Kuplaj), `100 mF` & `45°` MNA Düzeltmeleri ve Faz 2'nin 11 Güç Elektroniği / Analog Elemanının Arayüz Entegrasyonu TAMAMLANDI  
+**Sonraki Aşama:** 1~ Asenkron Motor + FFT Frekans Spektrumu ve FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
 
 ---
 
@@ -102,6 +97,7 @@ Project_CU-SIM/
 │       │   │   ├── element.go
 │       │   │   ├── engine.go
 │       │   │   ├── engine_step.go
+│       │   │   ├── geom.go
 │       │   │   ├── lu.go
 │       │   │   ├── newton.go
 │       │   │   ├── options.go
@@ -123,6 +119,7 @@ Project_CU-SIM/
 │       │       ├── helpers_test.go
 │       │       ├── opto_regulator_test.go
 │       │       ├── power_switches_test.go
+│       │       ├── rectifier_100mf_45deg_test.go
 │       │       ├── topology_mode_race_test.go
 │       │       └── transformer_opamp_test.go
 │       ├── motor.go
@@ -147,12 +144,14 @@ Project_CU-SIM/
     ├── wailsjs/ (Wails otomatik bağlayıcıları)
     ├── tests/
     │   ├── oscilloscope_metrics.test.ts
+    │   ├── oscilloscope_real_controls.test.ts
     │   ├── oscilloscope_stream.test.ts
     │   └── oscilloscope_viewport.test.ts
     └── src/
         ├── i18n.ts
         ├── main.ts
         ├── canvas/
+        │   ├── comp_bounds.ts
         │   ├── current_flow.ts
         │   ├── export_bounds.ts
         │   ├── history.ts
@@ -161,6 +160,7 @@ Project_CU-SIM/
         │   ├── interaction_helpers.ts
         │   ├── palette_electronics.ts
         │   ├── palette_items.ts
+        │   ├── palette_power.ts
         │   ├── palette_semiconductors.ts
         │   ├── pin_drag.ts
         │   ├── renderer.ts
@@ -169,6 +169,7 @@ Project_CU-SIM/
         │   ├── state_helpers.ts
         │   ├── svg_context.ts
         │   ├── symbols.ts
+        │   ├── symbols_analog.ts
         │   ├── symbols_ansi.ts
         │   ├── symbols_common.ts
         │   ├── symbols_devices.ts
@@ -180,6 +181,8 @@ Project_CU-SIM/
         │   ├── symbols_labels.ts
         │   ├── symbols_limit.ts
         │   ├── symbols_new.ts
+        │   ├── symbols_power.ts
+        │   ├── symbols_power_labels.ts
         │   ├── symbols_semiconductors.ts
         │   ├── viewport.ts
         │   ├── voltage_color.ts
@@ -189,6 +192,7 @@ Project_CU-SIM/
         │   └── app_info.ts
         ├── data/
         │   ├── motor_presets.ts
+        │   ├── power_presets.ts
         │   └── semiconductor_presets.ts
         ├── services/
         │   ├── api.ts
@@ -211,6 +215,7 @@ Project_CU-SIM/
         │   ├── dialogs.ts
         │   ├── elec_control_panel.ts
         │   ├── elec_hud.ts
+        │   ├── elec_hud_power.ts
         │   ├── elec_hud_semi.ts
         │   ├── launcher.ts
         │   ├── menubar.ts
@@ -227,6 +232,7 @@ Project_CU-SIM/
         │   ├── oscilloscope_plot.ts
         │   ├── oscilloscope_props.ts
         │   ├── oscilloscope_ring.ts
+        │   ├── oscilloscope_scales.ts
         │   ├── oscilloscope_segment.ts
         │   ├── oscilloscope_signal.ts
         │   ├── oscilloscope_viewport.ts
@@ -236,12 +242,15 @@ Project_CU-SIM/
         │   ├── properties_electronics.ts
         │   ├── properties_fields.ts
         │   ├── properties_motor.ts
+        │   ├── properties_power.ts
+        │   ├── properties_power_fields.ts
         │   ├── properties_semiconductors.ts
         │   ├── settings_modal.ts
         │   ├── settings_sections.ts
         │   ├── sidebar.ts
         │   ├── slider_add_popup.ts
         │   ├── slider_defs.ts
+        │   ├── slider_defs_power.ts
         │   ├── slider_throttle.ts
         │   ├── sliders.ts
         │   ├── tabbar.ts
@@ -419,6 +428,10 @@ Project_CU-SIM/
   - **Saat & `dt` Senkronizasyonu (`newton.go`, `engine_step.go`, `controller_safe.go`):** `buildTopoKey`/`stampStaticLinear` içine `isDCStep` eklenerek `dt == 0` LU önbellek kirliliği giderildi; `Step` son alt-adımında `e.simTime = startSimTime + dt` kilitlenip kısa devre hatasında geri alındı ve `runLoopTickSafe` akümülatörü `stepDt*20` ile sınırlandı.
   - **Hedef Anahtarları & Akış Sırası (`scope.go`, `preroll.go`, `controller_mna.go`, `controller_scope.go`):** `c:`/`comp:`, `w:`/`wire:` ve ham `<id>` anahtarları hem canlı örneklemede hem `PreRoll` sorgularında normalize edildi; `PreRoll` topoloji/ekli eleman imzası değişen kabloların bayat önbelleğini temizler (`syncTopology`), paket sınırı `320` noktaya çıkarılıp kesin artan zaman damgası güvence altına alındı.
   - **`ScopeRingBuffer` & Uçtan Uca Doğrulama (`oscilloscope_model.ts`, `oscilloscope_ring.ts`, `oscilloscope_plot.ts`, `controller_mna_test.go`, `oscilloscope_stream.test.ts`):** `scopeData` taşımayan ara 16 ms karelerin `snap.simTime` iterek 33 ms serileri silmesi kaldırıldı, geri-zaman eşiği `1 ms` yapıldı, asenkron `PreRoll` birleşimi esnetildi, seyrek 2 noktalı sahte çapraz çizgi engellendi ve canlı `Controller` + JS akış regresyon testleri eklendi.
+- **FAZ 3.2b-2 (Gerçek Osiloskop `Sec/DIV` / `Volt/DIV` / `AC-DC` Kuplaj, `100 mF` & `45°` MNA Düzeltmeleri ve Faz 2 Eleman Arayüzü):**
+  - **Gerçek Osiloskop Kontrolleri & Frekans Doğruluğu (`oscilloscope_scales.ts`, `oscilloscope*.ts`, `oscilloscope_metrics.ts`):** Dinamik `dataSpan*1.25` tavanı ve `Ctrl+Shift+Scroll` kaldırıldı; `Ctrl+Scroll` + `+/-` butonları sabit 1–2–5 `Sec/DIV` (`100µs–500ms/div`) kademelerine, `Shift+Scroll` sabit 1–2–5 `Volt/DIV` (`10mV–500V/div`) kademelerine alındı (`Auto` düğmesi ile sıfırlama); segment başlıklarına/menüsüne `DC`/`AC` kuplaj (`V - Vavg` merkezleme, `Manual` modda orta tuş dikey `vOffset` sürükleme) eklendi; `DC` etiketi yalnızca gerçek düz sinyale (`Vpp <= max(1e-3, 0.01*Vmax)`) sınırlandırılıp ham halka tampon + `<= 2000` örnek geri dönüşüyle `50 Hz` sinüsün geniş/dar pencerelerde `DC` görünmesi engellendi.
+  - **`100 mF` Yakınsama Kararlılığı, Hata Ayrımı & `45°` Köprü Kablo Akımı (`solver/geom.go`, `reactive.go`, `topology.go`, `newton.go`, `engine_step.go`, `wire_flow.go`, `rectifier_100mf_45deg_test.go`):** İdeal kondansatöre `rSafe >= 1 mΩ` + alt-adım bölünmesi + `Gmin/SourceStepping` güvenli düşüşü eklendi ve gerçek topolojik kısa devre (`DetectTopologicalShortCircuit`) NR yakınsama uyarısından ayrıldı; `BuildNetlist` ve `wire_flow.go` ortak `<= 2 px` Öklid geometrisinde birleştirilerek `45°` baklava köprü çıkış kablosu akımı doğrulandı.
+  - **Faz 2'nin 11 Elemanının Tam Arayüz Entegrasyonu (`palette_power.ts`, `symbols_power.ts`, `symbols_analog.ts`, `symbols_power_labels.ts`, `power_presets.ts`, `properties_power*.ts`, `elec_hud_power.ts`, `slider_defs_power.ts`):** `scr`, `gto`, `diac`, `triac`, `igbt`, `transformer_1ph`, `transformer_ct`, `opamp`, `optocoupler`, `reg_78xx`, `reg_lm317` elemanları `Güç Elektroniği`, `Analog & Entegreler` ve `Transformatörler` palet kategorilerine, ANSI/DIN/IEC 2D Canvas sembollerine, pin harflerine, katalog önayarlarına, özellik modalına, canlı HUD telemetrisine, sürgülere ve osiloskop izlemeye eksiksiz bağlandı.
 
 ---
 

@@ -1,4 +1,6 @@
 import type { Component } from '../types/circuit';
+import { collectPowerAnalogProps } from './properties_power';
+import { renderPowerAnalogFields } from './properties_power_fields';
 import { collectSemiconductorProps, renderSemiconductorFields } from './properties_semiconductors';
 
 const LED_COLORS = ['red', 'green', 'yellow', 'blue', 'white'];
@@ -6,6 +8,8 @@ const LED_COLORS = ['red', 'green', 'yellow', 'blue', 'white'];
 export function renderElectronicsFields(comp: Component): string | null {
   const semiHtml = renderSemiconductorFields(comp);
   if (semiHtml !== null) return semiHtml;
+  const pwrHtml = renderPowerAnalogFields(comp);
+  if (pwrHtml !== null) return pwrHtml;
   const p = comp.props || {};
   switch (comp.type) {
     case 'dc_source':
@@ -157,6 +161,9 @@ export function collectElectronicsProps(
   readNum: (sel: string, fallback: number, positiveOnly?: boolean) => number
 ): boolean {
   if (collectSemiconductorProps(comp, modal, next, readNum)) {
+    return true;
+  }
+  if (collectPowerAnalogProps(comp, modal, next, readNum)) {
     return true;
   }
   switch (comp.type) {

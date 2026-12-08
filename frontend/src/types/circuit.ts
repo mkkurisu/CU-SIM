@@ -1,5 +1,6 @@
 import type {
   ScopeCanvasTagHit,
+  ScopeCoupling,
   ScopeDefaults,
   ScopeFloatingRect,
   ScopeInfoFlags,
@@ -14,6 +15,7 @@ import type {
 
 export type {
   ScopeCanvasTagHit,
+  ScopeCoupling,
   ScopeDefaults,
   ScopeFloatingRect,
   ScopeInfoFlags,
@@ -49,6 +51,9 @@ export type PaletteCategory =
   | 'protection'
   | 'passive'
   | 'active'
+  | 'power'
+  | 'analog'
+  | 'transformers'
   | 'measurement';
 
 export interface AppSettings {

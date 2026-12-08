@@ -13,6 +13,8 @@ export interface CrosshairTraceData {
   vColor: string;
   iColor: string;
   pColor: string;
+  vShift?: number;
+  isAC?: boolean;
 }
 
 export function drawScopeCrosshair(
@@ -47,8 +49,8 @@ export function drawScopeCrosshair(
     if (!pt) continue;
     const prefix = multi ? `${tr.label} ` : '';
     if (tr.showV) {
-      drawDot(ctx, x, clampY(h / 2 - (pt.v / tr.scaleV) * halfH, h), tr.vColor);
-      lines.push({ txt: `${prefix}V=${formatScopeVolt(pt.v)}`, col: tr.vColor });
+      drawDot(ctx, x, clampY(h / 2 - ((pt.v - (tr.vShift ?? 0)) / tr.scaleV) * halfH, h), tr.vColor);
+      lines.push({ txt: `${prefix}V=${formatScopeVolt(pt.v)}${tr.isAC ? ' (AC)' : ''}`, col: tr.vColor });
     }
     if (tr.showI) {
       drawDot(ctx, x, clampY(h / 2 - (pt.i / tr.scaleI) * halfH, h), tr.iColor);

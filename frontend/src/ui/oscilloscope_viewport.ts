@@ -43,11 +43,6 @@ export function computeLeftBaselineX(vp: ResolvedViewport, width: number): numbe
   return Math.max(0, Math.min(width, ((vp.tFirst - vp.viewStart) / vp.span) * width));
 }
 
-export function computeMaxZoomSpan(tFirst: number | null, tLatest: number | null): number {
-  const dataSpan = tFirst !== null && tLatest !== null ? Math.max(0, tLatest - tFirst) : 0;
-  return Math.min(2.0, Math.max(0.5, dataSpan * 1.25));
-}
-
 export function findStableRisingTrigger(
   ring: ScopeRingLike,
   latestT: number,

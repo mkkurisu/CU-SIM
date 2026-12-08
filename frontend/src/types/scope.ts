@@ -1,6 +1,7 @@
 export type ScopeTriggerMode = 'free' | 'trigger';
 export type ScopeScaleMode = 'auto' | 'max' | 'manual';
 export type ScopePlotMode = 'yt' | 'xy_vi' | 'xy_traces';
+export type ScopeCoupling = 'dc' | 'ac';
 
 export interface ScopeSample {
   t: number;
@@ -102,6 +103,10 @@ export interface ScopeSegment {
   plotMode?: ScopePlotMode;
   triggerMode?: ScopeTriggerMode;
   scaleMode?: ScopeScaleMode;
+  coupling?: ScopeCoupling;
+  voltPerDiv?: number;
+  vOffset?: number;
+  lastAutoScaleV?: number;
   manualMaxV?: number;
   manualMaxI?: number;
   manualMaxP?: number;
@@ -124,6 +129,7 @@ export interface ScopeDefaults {
   msPerDiv: number;
   triggerMode: ScopeTriggerMode;
   scaleMode: ScopeScaleMode;
+  coupling: ScopeCoupling;
   manualMaxV: number;
   manualMaxI: number;
   manualMaxP: number;
@@ -161,6 +167,7 @@ export const DEFAULT_SCOPE_DEFAULTS: ScopeDefaults = {
   msPerDiv: 10,
   triggerMode: 'free',
   scaleMode: 'auto',
+  coupling: 'dc',
   manualMaxV: 12,
   manualMaxI: 0.05,
   manualMaxP: 1,
@@ -181,6 +188,7 @@ export function loadScopeDefaults(): ScopeDefaults {
       msPerDiv: typeof p.msPerDiv === 'number' && p.msPerDiv > 0 ? p.msPerDiv : DEFAULT_SCOPE_DEFAULTS.msPerDiv,
       triggerMode: p.triggerMode === 'trigger' ? 'trigger' : 'free',
       scaleMode: p.scaleMode === 'max' || p.scaleMode === 'manual' ? p.scaleMode : 'auto',
+      coupling: p.coupling === 'ac' ? 'ac' : 'dc',
       manualMaxV: typeof p.manualMaxV === 'number' && p.manualMaxV > 0 ? p.manualMaxV : 12,
       manualMaxI: typeof p.manualMaxI === 'number' && p.manualMaxI > 0 ? p.manualMaxI : 0.05,
       manualMaxP: typeof p.manualMaxP === 'number' && p.manualMaxP > 0 ? p.manualMaxP : 1,

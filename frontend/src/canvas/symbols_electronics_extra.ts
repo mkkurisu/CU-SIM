@@ -1,4 +1,6 @@
 import type { Component, SymbolStandard } from '../types/circuit';
+import { drawAnalogSymbol } from './symbols_analog';
+import { drawPowerSymbol } from './symbols_power';
 import { drawSemiconductorSymbol } from './symbols_semiconductors';
 
 export function drawExtraElectronicsSymbol(
@@ -7,7 +9,11 @@ export function drawExtraElectronicsSymbol(
   standard: SymbolStandard,
   opts: { active: boolean; isLight: boolean; halfLen: number; semiRegion?: string; semiOverload?: boolean }
 ): boolean {
-  if (drawSemiconductorSymbol(ctx, comp, standard, opts)) {
+  if (
+    drawSemiconductorSymbol(ctx, comp, standard, opts) ||
+    drawPowerSymbol(ctx, comp, opts) ||
+    drawAnalogSymbol(ctx, comp, opts)
+  ) {
     return true;
   }
   const hl = opts.halfLen;

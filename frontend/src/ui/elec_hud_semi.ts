@@ -4,6 +4,7 @@ import {
   formatVoltShort,
 } from '../canvas/symbols_elec_label';
 import type { Component, SemiState, TickSnapshot } from '../types/circuit';
+import { formatPowerSpec, renderPowerHud } from './elec_hud_power';
 
 const SEMI_HUD_TYPES = new Set([
   'diode', 'zener_diode', 'bjt_npn', 'bjt_pnp', 'jfet_n', 'jfet_p', 'mosfet_n', 'mosfet_p',
@@ -31,11 +32,13 @@ export function formatSemiSpec(c: Component): string | null {
       return `${c.type === 'mosfet_p' ? 'P-' : 'N-'}${dep ? 'D' : 'E'}-MOS`;
     }
     default:
-      return null;
+      return formatPowerSpec(c);
   }
 }
 
 export function renderSemiHud(c: Component, snap: TickSnapshot, esc: (s: string) => string): string | null {
+  const pwrHtml = renderPowerHud(c, snap, esc);
+  if (pwrHtml !== null) return pwrHtml;
   if (!SEMI_HUD_TYPES.has(c.type)) return null;
   const st: SemiState | undefined = snap.semiStates?.[c.id];
   const spec = formatSemiSpec(c) || c.type;

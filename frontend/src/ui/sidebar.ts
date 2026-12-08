@@ -14,6 +14,9 @@ const CATEGORIES: Array<{ id: PaletteCategory; label: string }> = [
   { id: 'protection', label: 'Koruma' },
   { id: 'passive', label: 'Pasif Elemanlar' },
   { id: 'active', label: 'Aktif Elemanlar' },
+  { id: 'power', label: 'Güç Elektroniği' },
+  { id: 'analog', label: 'Analog & Entegreler' },
+  { id: 'transformers', label: 'Transformatörler' },
   { id: 'measurement', label: 'Ölçüm Elemanları' },
 ];
 

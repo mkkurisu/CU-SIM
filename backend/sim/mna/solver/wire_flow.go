@@ -11,8 +11,6 @@ import (
 	"strings"
 )
 
-const flowGeomEps = 2.0
-
 // WireSeg describes a geometric copper wire segment bound to an MNA node index.
 type WireSeg struct {
 	ID      string
@@ -87,14 +85,19 @@ func NewFlowSolver(wires []WireSeg, pins []PinGeom, leads []LeadGeom) *FlowSolve
 }
 
 // BuildFlowSig computes a geometric signature to cache FlowSolver across steady topologies.
-func BuildFlowSig(wires []WireSeg, pins []PinGeom) string {
+func BuildFlowSig(wires []WireSeg, pins []PinGeom, leads []LeadGeom) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "W%d;P%d;", len(wires), len(pins))
+	fmt.Fprintf(&b, "W%d;P%d;L%d;", len(wires), len(pins), len(leads))
 	for _, w := range wires {
-		fmt.Fprintf(&b, "%s:%.1f,%.1f,%.1f,%.1f:%d;", w.ID, w.X1, w.Y1, w.X2, w.Y2, w.NodeIdx)
+		fmt.Fprintf(&b, "%s:%.2f,%.2f,%.2f,%.2f:%d;", w.ID, w.X1, w.Y1, w.X2, w.Y2, w.NodeIdx)
 	}
 	for _, p := range pins {
-		fmt.Fprintf(&b, "%s#%d:%.1f,%.1f:%d;", p.CompID, p.PinIdx, p.X, p.Y, p.NodeIdx)
+		fmt.Fprintf(&b, "%s#%d:%.2f,%.2f:%d;", p.CompID, p.PinIdx, p.X, p.Y, p.NodeIdx)
+	}
+	for _, l := range leads {
+		if l.Valid {
+			fmt.Fprintf(&b, "L%s#%d:%.2f,%.2f,%.2f,%.2f;", l.CompID, l.PinIdx, l.TipX, l.TipY, l.InnerX, l.InnerY)
+		}
 	}
 	return b.String()
 }
@@ -136,9 +139,10 @@ func buildNetFlowGraph(
 ) *netFlowGraph {
 	type pt struct{ x, y float64 }
 	var pts []pt
-	addPt := func(x, y float64) int {
+	const exactEps = 1e-3
+	addPtExact := func(x, y float64) int {
 		for i, q := range pts {
-			if math.Abs(q.x-x) <= flowGeomEps && math.Abs(q.y-y) <= flowGeomEps {
+			if math.Abs(q.x-x) <= exactEps && math.Abs(q.y-y) <= exactEps {
 				return i
 			}
 		}
@@ -146,20 +150,20 @@ func buildNetFlowGraph(
 		return len(pts) - 1
 	}
 
-	for _, w := range wires {
-		addPt(w.X1, w.Y1)
-		addPt(w.X2, w.Y2)
+	wireEnds := make([][2]int, len(wires))
+	for i, w := range wires {
+		wireEnds[i] = [2]int{addPtExact(w.X1, w.Y1), addPtExact(w.X2, w.Y2)}
 	}
 	for i := 0; i < len(wires); i++ {
 		for j := i + 1; j < len(wires); j++ {
 			if ix, iy, ok := wireSegmentsIntersect(wires[i], wires[j]); ok {
-				addPt(ix, iy)
+				addPtExact(ix, iy)
 			}
 		}
 	}
 	pinVerts := make(map[string][]int)
 	for _, pe := range pins {
-		v := addPt(pe.X, pe.Y)
+		v := addPtExact(pe.X, pe.Y)
 		list := pinVerts[pe.CompID]
 		for len(list) <= pe.PinIdx {
 			list = append(list, -1)
@@ -170,19 +174,45 @@ func buildNetFlowGraph(
 
 	islandUF := NewDSU(len(pts))
 	var edges []netEdge
-	for _, w := range wires {
+	seenJumper := make(map[uint64]bool)
+	addJumper := func(u, v int) {
+		if u == v || u < 0 || v < 0 {
+			return
+		}
+		a, b := u, v
+		if a > b {
+			a, b = b, a
+		}
+		key := uint64(a)<<32 | uint64(b)
+		if seenJumper[key] {
+			return
+		}
+		seenJumper[key] = true
+		edges = append(edges, netEdge{u: u, v: v, g: 1e4})
+		islandUF.Union(u, v)
+	}
+
+	for wi, w := range wires {
 		dx, dy := w.X2-w.X1, w.Y2-w.Y1
 		wLen := math.Hypot(dx, dy)
 		if wLen < 0.5 {
 			continue
 		}
+		vStart, vEnd := wireEnds[wi][0], wireEnds[wi][1]
 		type proj struct {
 			idx int
 			t   float64
 		}
-		var onWire []proj
+		onWire := []proj{{idx: vStart, t: 0}, {idx: vEnd, t: 1}}
 		for i, q := range pts {
-			if pointOnSegEps(q.x, q.y, w.X1, w.Y1, w.X2, w.Y2, flowGeomEps+0.25) {
+			if i == vStart || i == vEnd {
+				continue
+			}
+			if PointsMatch(q.x, q.y, w.X1, w.Y1) {
+				addJumper(i, vStart)
+			} else if PointsMatch(q.x, q.y, w.X2, w.Y2) {
+				addJumper(i, vEnd)
+			} else if PointOnSegment(q.x, q.y, w.X1, w.Y1, w.X2, w.Y2) {
 				t := ((q.x-w.X1)*dx + (q.y-w.Y1)*dy) / (wLen * wLen)
 				onWire = append(onWire, proj{idx: i, t: t})
 			}
@@ -217,7 +247,7 @@ func buildNetFlowGraph(
 		}
 		onLead := []lproj{{idx: u, t: 0}}
 		for v, q := range pts {
-			if v != u && pointOnSegEps(q.x, q.y, s.TipX, s.TipY, s.InnerX, s.InnerY, flowGeomEps+0.25) {
+			if v != u && PointOnSegment(q.x, q.y, s.TipX, s.TipY, s.InnerX, s.InnerY) {
 				t := ((q.x-s.TipX)*ldx + (q.y-s.TipY)*ldy) / lLenSq
 				onLead = append(onLead, lproj{idx: v, t: t})
 			}
@@ -225,11 +255,7 @@ func buildNetFlowGraph(
 		if len(onLead) > 1 {
 			sort.Slice(onLead, func(a, b int) bool { return onLead[a].t < onLead[b].t })
 			for k := 0; k+1 < len(onLead); k++ {
-				a, b := onLead[k].idx, onLead[k+1].idx
-				if a != b {
-					edges = append(edges, netEdge{u: a, v: b, g: 1e4})
-					islandUF.Union(a, b)
-				}
+				addJumper(onLead[k].idx, onLead[k+1].idx)
 			}
 		}
 	}
@@ -238,9 +264,8 @@ func buildNetFlowGraph(
 		v1 := pinVerts[pins[i].CompID][pins[i].PinIdx]
 		for j := i + 1; j < len(pins); j++ {
 			v2 := pinVerts[pins[j].CompID][pins[j].PinIdx]
-			if v1 != v2 && math.Abs(pins[i].X-pins[j].X) <= flowGeomEps && math.Abs(pins[i].Y-pins[j].Y) <= flowGeomEps {
-				edges = append(edges, netEdge{u: v1, v: v2, g: 1e4})
-				islandUF.Union(v1, v2)
+			if v1 != v2 && PointsMatch(pins[i].X, pins[i].Y, pins[j].X, pins[j].Y) {
+				addJumper(v1, v2)
 			}
 		}
 	}
@@ -256,8 +281,7 @@ func buildNetFlowGraph(
 		}
 		for i := 1; i < len(gVerts); i++ {
 			if islandUF.Find(gVerts[0]) != islandUF.Find(gVerts[i]) {
-				edges = append(edges, netEdge{u: gVerts[0], v: gVerts[i], g: 1e4})
-				islandUF.Union(gVerts[0], gVerts[i])
+				addJumper(gVerts[0], gVerts[i])
 			}
 		}
 	}

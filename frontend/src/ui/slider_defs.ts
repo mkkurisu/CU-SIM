@@ -1,4 +1,5 @@
 import type { Component } from '../types/circuit';
+import { getPowerSliderDefs, getPowerSliderFallback } from './slider_defs_power';
 
 export interface SliderParamDef {
   key: string;
@@ -227,11 +228,13 @@ export function getSliderDefs(comp: Component): SliderParamDef[] {
         },
       ];
     default:
-      return [];
+      return getPowerSliderDefs(comp);
   }
 }
 
 export function getSliderFallback(key: string, compType?: string): number {
+  const pwr = getPowerSliderFallback(key);
+  if (pwr !== null) return pwr;
   switch (key) {
     case 'loadRatio':
       return 1.0;

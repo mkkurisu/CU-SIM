@@ -1,15 +1,19 @@
 import type { Component, TickSnapshot } from '../types/circuit';
 import type { ScopeSegment, ScopeSeries, ScopeTraceItem, ScopeTriggerMode } from '../types/scope';
 import {
-  computeMaxZoomSpan,
+  MS_PER_DIV_STEPS,
+  nearestVoltPerDiv,
+  stepMsPerDiv,
+  stepVoltPerDiv,
+  VERTICAL_HALF_DIVS,
+} from './oscilloscope_scales';
+import {
   panViewport,
   resolveSegmentViewport,
   zoomAtCursor,
 } from './oscilloscope_viewport';
 
-export const MS_PER_DIV_STEPS = [
-  0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200,
-];
+export { MS_PER_DIV_STEPS, stepMsPerDiv, stepVoltPerDiv, nearestVoltPerDiv };
 
 export const TRACE_PALETTE: Array<{ v: string; i: string; p: string }> = [
   { v: '#38bdf8', i: '#f59e0b', p: '#c084fc' },
@@ -20,31 +24,14 @@ export const TRACE_PALETTE: Array<{ v: string; i: string; p: string }> = [
   { v: '#2dd4bf', i: '#eab308', p: '#f472b6' },
 ];
 
-export function stepMsPerDiv(current: number, dir: -1 | 1): number {
-  let idx = MS_PER_DIV_STEPS.findIndex((s) => s >= current - 1e-6);
-  if (idx < 0) idx = MS_PER_DIV_STEPS.length - 1;
-  return MS_PER_DIV_STEPS[Math.min(MS_PER_DIV_STEPS.length - 1, Math.max(0, idx + dir))];
-}
-
-export function stepMsPerDivFine(current: number, dir: -1 | 1): number {
-  const factor = dir < 0 ? 0.85 : 1.18;
-  const raw = Math.min(200, Math.max(0.02, current * factor));
-  return raw < 1 ? +raw.toFixed(2) : raw < 10 ? +raw.toFixed(1) : Math.round(raw);
-}
-
 export function applySegmentZoom(
   seg: ScopeSegment,
   dir: -1 | 1,
-  fine: boolean,
   cursorRatio: number,
   panelTriggerMode: ScopeTriggerMode
 ): void {
   const vp = resolveSegmentViewport(seg, panelTriggerMode);
-  let nextMs = fine ? stepMsPerDivFine(seg.msPerDiv, dir) : stepMsPerDiv(seg.msPerDiv, dir);
-  if (dir > 0 && vp.tFirst !== null && vp.tLatest !== null) {
-    const maxMs = computeMaxZoomSpan(vp.tFirst, vp.tLatest) * 100;
-    nextMs = Math.min(nextMs, Math.max(seg.msPerDiv, maxMs));
-  }
+  const nextMs = stepMsPerDiv(seg.msPerDiv, dir);
   const newSpan = Math.max(0.0002, (nextMs / 1000) * 10);
   const zoomed = zoomAtCursor(
     { viewStart: vp.viewStart, viewEnd: vp.viewEnd, followLive: seg.followLive !== false, frozen: seg.frozen },
@@ -55,18 +42,52 @@ export function applySegmentZoom(
   seg.viewEnd = zoomed.viewEnd;
 }
 
+export function applySegmentVoltZoom(seg: ScopeSegment, dir: -1 | 1): void {
+  let baseVDiv: number;
+  if (seg.scaleMode === 'manual') {
+    baseVDiv = seg.voltPerDiv ?? nearestVoltPerDiv((seg.manualMaxV ?? 12) / VERTICAL_HALF_DIVS);
+  } else {
+    const autoHalf = Math.max(0.02, seg.lastAutoScaleV ?? seg.manualMaxV ?? 10);
+    baseVDiv = nearestVoltPerDiv(autoHalf / VERTICAL_HALF_DIVS);
+  }
+  const nextVDiv = stepVoltPerDiv(baseVDiv, dir);
+  seg.scaleMode = 'manual';
+  seg.voltPerDiv = nextVDiv;
+  seg.manualMaxV = nextVDiv * VERTICAL_HALF_DIVS;
+}
+
+export function resetSegmentVerticalAuto(seg: ScopeSegment): void {
+  seg.scaleMode = 'auto';
+  seg.vOffset = 0;
+  seg.peakMaxV = 0;
+  seg.peakMaxI = 0;
+  seg.peakMaxP = 0;
+}
+
 export function applySegmentPan(
   seg: ScopeSegment,
   deltaX: number,
+  deltaY: number,
   plotWidth: number,
+  plotHeight: number,
   panelTriggerMode: ScopeTriggerMode
 ): boolean {
+  let changed = false;
   const vp = resolveSegmentViewport(seg, panelTriggerMode);
-  if (vp.tFirst === null || vp.tLatest === null) return false;
-  const panned = panViewport(vp.viewEnd, vp.span, deltaX, plotWidth, vp.tFirst, vp.tLatest);
-  seg.followLive = false;
-  seg.viewEnd = panned.viewEnd;
-  return true;
+  if (deltaX !== 0 && vp.tFirst !== null && vp.tLatest !== null) {
+    const panned = panViewport(vp.viewEnd, vp.span, deltaX, plotWidth, vp.tFirst, vp.tLatest);
+    seg.followLive = false;
+    seg.viewEnd = panned.viewEnd;
+    changed = true;
+  }
+  if (seg.scaleMode === 'manual' && deltaY !== 0 && plotHeight > 0) {
+    const halfH = Math.max(10, plotHeight / 2 - 5);
+    const vDiv = seg.voltPerDiv ?? nearestVoltPerDiv((seg.manualMaxV ?? 12) / VERTICAL_HALF_DIVS);
+    const scaleV = vDiv * VERTICAL_HALF_DIVS;
+    seg.vOffset = (seg.vOffset ?? 0) - (deltaY / halfH) * scaleV;
+    changed = true;
+  }
+  return changed;
 }
 
 export function toggleSegmentFreeze(seg: ScopeSegment, panelTriggerMode: ScopeTriggerMode): void {

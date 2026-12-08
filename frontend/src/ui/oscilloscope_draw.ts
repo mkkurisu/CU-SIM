@@ -8,6 +8,11 @@ import { drawScopeCrosshair, type CrosshairTraceData } from './oscilloscope_curs
 import { formatScopeAmp, formatScopePower, formatScopeVolt } from './oscilloscope_format';
 import { type ScopeMetrics } from './oscilloscope_metrics';
 import { traceRingWaveform } from './oscilloscope_plot';
+import {
+  formatVoltPerDiv,
+  nearestVoltPerDiv,
+  VERTICAL_HALF_DIVS,
+} from './oscilloscope_scales';
 import { getSegmentTraceColors } from './oscilloscope_signal';
 import { computeLeftBaselineX, resolveSegmentViewport, type ResolvedViewport } from './oscilloscope_viewport';
 import { drawScopeXYWaveform } from './oscilloscope_xy';
@@ -116,8 +121,10 @@ export function drawScopeSegmentWaveform(
     ctx.restore();
   }
 
+  const isAC = seg.coupling === 'ac';
   let visMaxV = 0.05, visMaxI = 1e-4, visMaxP = 1e-4;
   let anyV = false, anyI = false, anyP = false;
+  const traceVAvgs: number[] = [];
   for (const tr of traces) {
     if (tr.showV) anyV = true;
     if (tr.showI) anyI = true;
@@ -125,15 +132,22 @@ export function drawScopeSegmentWaveform(
     const r0 = tr.ring.lowerBound(vp.viewStart);
     const r1 = tr.ring.upperBound(vp.viewEnd);
     const st = r1 >= r0 ? tr.ring.computeWindowStats(r0, r1) : null;
+    traceVAvgs.push(st?.vAvg ?? 0);
     if (st) {
-      visMaxV = Math.max(visMaxV, Math.abs(st.vMin), Math.abs(st.vMax));
+      const vAmp = isAC
+        ? Math.max(Math.abs(st.vMax - st.vAvg), Math.abs(st.vMin - st.vAvg))
+        : Math.max(Math.abs(st.vMin), Math.abs(st.vMax));
+      visMaxV = Math.max(visMaxV, vAmp);
       visMaxI = Math.max(visMaxI, Math.abs(st.iMin), Math.abs(st.iMax));
       visMaxP = Math.max(visMaxP, Math.abs(st.vMin * st.iMin), Math.abs(st.vMax * st.iMax), Math.abs(st.vMin * st.iMax), Math.abs(st.vMax * st.iMin));
     }
   }
 
   const scaleMode = seg.scaleMode ?? 'auto';
+  seg.lastAutoScaleV = Math.max(0.05, visMaxV) * 1.15;
   let scaleV = visMaxV * 1.15, scaleI = visMaxI * 1.15, scaleP = visMaxP * 1.15;
+  let manualVDiv = 0;
+  let vOffset = 0;
   if (scaleMode === 'max') {
     seg.peakMaxV = Math.max(seg.peakMaxV ?? 0, visMaxV);
     seg.peakMaxI = Math.max(seg.peakMaxI ?? 0, visMaxI);
@@ -142,7 +156,9 @@ export function drawScopeSegmentWaveform(
     scaleI = Math.max(1e-4, seg.peakMaxI) * 1.15;
     scaleP = Math.max(1e-4, seg.peakMaxP) * 1.15;
   } else if (scaleMode === 'manual') {
-    scaleV = Math.max(0.01, seg.manualMaxV ?? 12);
+    manualVDiv = seg.voltPerDiv ?? nearestVoltPerDiv((seg.manualMaxV ?? 12) / VERTICAL_HALF_DIVS);
+    scaleV = manualVDiv * VERTICAL_HALF_DIVS;
+    vOffset = seg.vOffset ?? 0;
     scaleI = Math.max(1e-5, seg.manualMaxI ?? 0.05);
     scaleP = Math.max(1e-4, seg.manualMaxP ?? scaleV * scaleI);
   }
@@ -185,16 +201,17 @@ export function drawScopeSegmentWaveform(
     ctx.restore();
   };
 
-  for (const tr of traces) {
-    if (tr.showV) strokeCh(tr.vColor, 2.0, undefined, () => traceRingWaveform(ctx, tr.ring, vp.viewStart, vp.viewEnd, w, h, scaleV, 'v'));
+  traces.forEach((tr, idx) => {
+    const vShift = (isAC ? traceVAvgs[idx] : 0) - (scaleMode === 'manual' ? vOffset : 0);
+    if (tr.showV) strokeCh(tr.vColor, 2.0, undefined, () => traceRingWaveform(ctx, tr.ring, vp.viewStart, vp.viewEnd, w, h, scaleV, 'v', vShift));
     if (tr.showI) strokeCh(tr.iColor, 1.6, [5, 3], () => traceRingWaveform(ctx, tr.ring, vp.viewStart, vp.viewEnd, w, h, scaleI, 'i'));
     if (tr.showP) strokeCh(tr.pColor, 1.5, [2, 2], () => traceRingWaveform(ctx, tr.ring, vp.viewStart, vp.viewEnd, w, h, scaleP, 'p'));
     chTraces.push({
       label: tr.label, ring: tr.ring,
       scaleV, scaleI, scaleP, showV: tr.showV, showI: tr.showI, showP: tr.showP,
-      vColor: tr.vColor, iColor: tr.iColor, pColor: tr.pColor,
+      vColor: tr.vColor, iColor: tr.iColor, pColor: tr.pColor, vShift, isAC,
     });
-  }
+  });
 
   const info = seg.info ?? DEFAULT_SCOPE_INFO;
   const tagHits: ScopeCanvasTagHit[] = [];
@@ -206,7 +223,11 @@ export function drawScopeSegmentWaveform(
   if (anyV) {
     let topY = 12;
     if (info.scaleTags) {
-      drawTag(ctx, tagHits, `V ±${formatScopeVolt(scaleV)}`, 6, topY, vCol, 'left', 'top', 'Gerilim dikey eksen ölçeği (±tepe değer)');
+      const offStr = scaleMode === 'manual' && Math.abs(vOffset) > 1e-4 ? ` ${vOffset >= 0 ? '+' : ''}${formatScopeVolt(vOffset)}` : '';
+      const vTag = scaleMode === 'manual'
+        ? `V ${formatVoltPerDiv(manualVDiv)}${isAC ? ' AC' : ''}${offStr}`
+        : `V ±${formatScopeVolt(scaleV)}${isAC ? ' AC' : ''}`;
+      drawTag(ctx, tagHits, vTag, 6, topY, vCol, 'left', 'top', 'Gerilim dikey eksen ölçeği (Shift+Tekerlek ile Volt/DIV değiştir)');
       topY += 13;
     }
     if (info.vMaxMin && metrics) {

@@ -1,5 +1,6 @@
 import type { Component } from '../types/circuit';
 import type { ExtraDrawState } from './symbols_common';
+import { drawPowerAnalogSubLabel } from './symbols_power_labels';
 
 export function drawElectronicsSubLabel(
   ctx: CanvasRenderingContext2D,
@@ -97,7 +98,7 @@ export function drawElectronicsSubLabel(
       return true;
     }
     default:
-      return false;
+      return drawPowerAnalogSubLabel(ctx, comp, extra, valX, valY, subCol);
   }
 }
 

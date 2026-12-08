@@ -10,7 +10,6 @@ import { traceRingWaveform, type Path2DLike } from '../src/ui/oscilloscope_plot.
 import { ScopeRingBuffer } from '../src/ui/oscilloscope_ring.ts';
 import {
   computeLeftBaselineX,
-  computeMaxZoomSpan,
   panViewport,
   resolveSegmentViewport,
   zoomAtCursor,
@@ -94,11 +93,6 @@ test('zoomAtCursor locks to right edge in live mode and keeps viewEnd clamped in
   const vpShort = resolveSegmentViewport(segShort, 'free');
   const bx = computeLeftBaselineX(vpShort, 500);
   assert.ok(Math.abs(bx - 400) < 1e-6, `expected 80ms empty left baseline = 400px, got ${bx}`);
-
-  // Max zoom-out span guard prevents blanking 90% of screen.
-  assert.equal(computeMaxZoomSpan(0.0, 0.1), 0.5);
-  assert.equal(computeMaxZoomSpan(0.0, 1.0), 1.25);
-  assert.equal(computeMaxZoomSpan(0.0, 10.0), 2.0);
 });
 
 test('panViewport shifts window proportionally and clamps strictly within [tFirst + span, tLatest]', () => {

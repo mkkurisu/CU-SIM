@@ -223,21 +223,6 @@ func (isl *copperIsland) solve(inj []float64, out map[string]float64) {
 	}
 }
 
-func pointOnSegEps(px, py, x1, y1, x2, y2, eps float64) bool {
-	dx, dy := x2-x1, y2-y1
-	lenSq := dx*dx + dy*dy
-	if lenSq <= eps*eps {
-		return math.Hypot(px-x1, py-y1) <= eps
-	}
-	t := ((px-x1)*dx + (py-y1)*dy) / lenSq
-	if t < 0 {
-		t = 0
-	} else if t > 1 {
-		t = 1
-	}
-	return math.Hypot(px-(x1+t*dx), py-(y1+t*dy)) <= eps
-}
-
 func wireSegmentsIntersect(a, b WireSeg) (float64, float64, bool) {
 	dax, day := a.X2-a.X1, a.Y2-a.Y1
 	dbx, dby := b.X2-b.X1, b.Y2-b.Y1

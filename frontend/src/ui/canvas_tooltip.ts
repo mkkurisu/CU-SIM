@@ -186,12 +186,10 @@ export class HoverTooltip {
         rows.push(`<div class="tooltip-live">Ölçüm: ${txt}</div>`);
       }
     } else if (
+      formatSemiSpec(c) !== null ||
       c.type === 'dc_source' || c.type === 'dc_current_source' || c.type === 'ac_source' ||
       c.type === 'pwm_source' || c.type === 'potentiometer' || c.type === 'capacitor' ||
-      c.type === 'inductor' || c.type === 'diode' || c.type === 'zener_diode' ||
-      c.type === 'bjt_npn' || c.type === 'bjt_pnp' || c.type === 'jfet_n' ||
-      c.type === 'jfet_p' || c.type === 'mosfet_n' || c.type === 'mosfet_p' ||
-      c.type === 'led' || c.type === 'switch_spst' || c.type === 'gnd'
+      c.type === 'inductor' || c.type === 'led' || c.type === 'switch_spst' || c.type === 'gnd'
     ) {
       const semiSpec = formatSemiSpec(c);
       if (semiSpec) rows.push(esc(semiSpec));

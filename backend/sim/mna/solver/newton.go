@@ -246,21 +246,29 @@ func (e *Engine) solveNonlinearSubstep(
 	if maxIter <= 0 {
 		maxIter = 100
 	}
-	if conv, err := e.solveNLPass(topoKey, dim, totalNodes, inputs, subDt, nodeGMin, 0, 1.0, maxIter); err != nil {
-		return false, err
-	} else if conv {
+	conv, lastErr := e.solveNLPass(topoKey, dim, totalNodes, inputs, subDt, nodeGMin, 0, 1.0, maxIter)
+	if err := lastErr; err == nil && conv {
 		return true, nil
 	}
 
 	if e.opts.EnableGminStepping {
 		e.resetAllNonLinear()
+		haveSafe := false
 		for _, gBoost := range []float64{1e-3, 1e-4, 1e-5, 1e-6, 1e-8, 0} {
-			conv, err := e.solveNLPass(topoKey, dim, totalNodes, inputs, subDt, nodeGMin, gBoost, 1.0, 35)
-			if err != nil {
-				return false, err
+			c, err := e.solveNLPass(topoKey, dim, totalNodes, inputs, subDt, nodeGMin, gBoost, 1.0, 35)
+			if err == nil && gBoost == 1e-8 {
+				haveSafe = true
 			}
-			if gBoost == 0 && conv {
+			if err == nil && gBoost == 0 && c {
 				return true, nil
+			}
+			if err != nil {
+				lastErr = err
+				if gBoost == 0 && haveSafe {
+					if cSafe, errSafe := e.solveNLPass(topoKey, dim, totalNodes, inputs, subDt, nodeGMin, 1e-8, 1.0, 35); errSafe == nil && cSafe {
+						return true, nil
+					}
+				}
 			}
 		}
 	}
@@ -268,14 +276,18 @@ func (e *Engine) solveNonlinearSubstep(
 	if e.opts.EnableSourceStepping {
 		e.resetAllNonLinear()
 		for _, scale := range []float64{0.05, 0.2, 0.5, 0.8, 1.0} {
-			conv, err := e.solveNLPass(topoKey, dim, totalNodes, inputs, subDt, nodeGMin, 0, scale, 40)
+			c, err := e.solveNLPass(topoKey, dim, totalNodes, inputs, subDt, nodeGMin, 0, scale, 40)
 			if err != nil {
-				return false, err
+				c, err = e.solveNLPass(topoKey, dim, totalNodes, inputs, subDt, nodeGMin, 1e-8, scale, 40)
 			}
-			if scale == 1.0 && conv {
+			if err != nil {
+				lastErr = err
+				break
+			}
+			if scale == 1.0 && c {
 				return true, nil
 			}
 		}
 	}
-	return false, nil
+	return false, lastErr
 }

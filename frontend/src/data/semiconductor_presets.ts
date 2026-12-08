@@ -1,3 +1,5 @@
+import { getPowerPresets } from './power_presets';
+
 export interface SemiconductorPreset {
   id: string;
   label: string;
@@ -158,7 +160,7 @@ export function getSemiconductorPresets(compType: string): SemiconductorPreset[]
     case 'jfet_p': return JFET_P_PRESETS;
     case 'mosfet_n': return MOSFET_N_PRESETS;
     case 'mosfet_p': return MOSFET_P_PRESETS;
-    default: return [];
+    default: return getPowerPresets(compType);
   }
 }
 

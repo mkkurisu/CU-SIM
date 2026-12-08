@@ -9,6 +9,7 @@ export interface ScopeMenuActions {
   onSetPlotMode: (mode: ScopePlotMode) => void;
   onToggleDock: () => void;
   onSetScaleMode: (mode: ScopeScaleMode) => void;
+  onToggleCoupling: () => void;
   onToggleFreeze: () => void;
   onReset: () => void;
   onExportCSV: () => void;
@@ -141,6 +142,8 @@ export function openScopeContextMenu(
   scaleWrap.appendChild(scaleSub);
   menu.appendChild(scaleWrap);
 
+  const isAC = seg.coupling === 'ac';
+  addItem(`Kuplaj: ${isAC ? 'AC → DC' : 'DC → AC (Ripple)'}`, actions.onToggleCoupling);
   addItem(seg.frozen ? '▶ Devam Et' : '⏸ Duraklat', actions.onToggleFreeze);
   addItem('↺ Sıfırla (Reset)', actions.onReset);
   addItem('📄 CSV Dışa Aktar...', actions.onExportCSV);

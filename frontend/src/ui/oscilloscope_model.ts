@@ -6,6 +6,7 @@ import {
   type ScopeTraceItem,
 } from '../types/scope';
 import { ScopeRingBuffer } from './oscilloscope_ring';
+import { formatSecPerDiv } from './oscilloscope_scales';
 import {
   assignCombinedTraceColors,
   getSegmentTraceColors,
@@ -31,7 +32,8 @@ export function createScopeSegment(
     targetKind, targetId, label, color, msPerDiv: def.msPerDiv, frozen: false,
     followLive: true, viewEnd: 0,
     showV: def.showV, showI: def.showI, showP: def.showP,
-    triggerMode: def.triggerMode, scaleMode: def.scaleMode,
+    triggerMode: def.triggerMode, scaleMode: def.scaleMode, coupling: def.coupling,
+    voltPerDiv: undefined, vOffset: 0,
     manualMaxV: def.manualMaxV, manualMaxI: def.manualMaxI, manualMaxP: def.manualMaxP,
     peakMaxV: 0, peakMaxI: 0, peakMaxP: 0, info: { ...def.info },
     undocked: false, traces: [trace],
@@ -180,12 +182,29 @@ export function resetScopeSegment(seg: ScopeSegment): void {
   normalizeSegmentTraces(seg);
   for (const tr of seg.traces) tr.ring.clear();
   seg.peakMaxV = 0; seg.peakMaxI = 0; seg.peakMaxP = 0;
+  seg.vOffset = 0;
   seg.followLive = true;
   seg.viewEnd = 0;
 }
 
+export const METRIC_CHIPS: Array<{ key: string; tip: string }> = [
+  { key: 'ac', tip: 'AC Kuplaj Aktif (DC bileşen Vavg çıkarıldı)' },
+  { key: 'vRms', tip: 'Etkin Gerilim (Vrms) — AC/DC RMS gerilim değeri' },
+  { key: 'vAvg', tip: 'Ortalama Gerilim (Vavg) — Doğrultucu ve PWM ortalama değeri' },
+  { key: 'vPp', tip: 'Tepeden Tepeye Gerilim (Vpp = Vmax − Vmin)' },
+  { key: 'iRms', tip: 'Etkin Akım (Irms) — RMS akım değeri' },
+  { key: 'iAvg', tip: 'Ortalama Akım (Iavg) — Periyot boyunca ortalama akım' },
+  { key: 'pAvg', tip: 'Ortalama Güç (Pavg) — p(t) = v(t)·i(t) ortalama güç' },
+  { key: 'freq', tip: 'Ölçülen Sinyal Frekansı (Hz) veya DC' },
+  { key: 'duty', tip: 'Görev Döngüsü (Duty Cycle %) — Yüksek kalma yüzdesi' },
+  { key: 'phase', tip: 'Faz Açısı (Phase °) — Gerilim ve akım arasındaki faz farkı' },
+  { key: 'vDiv', tip: 'Dikey Gerilim Ölçeği (Volt/DIV) — Shift+Tekerlek ile değiştir' },
+  { key: 'msDiv', tip: 'Yatay Zaman Ölçeği (Sec/DIV) — Ctrl+Tekerlek ile değiştir' },
+  { key: 'paused', tip: 'Segment dalga kaydı duraklatıldı' },
+];
+
 export function formatMsPerDiv(v: number): string {
-  return Number(v.toFixed(2)).toString();
+  return formatSecPerDiv(v);
 }
 
 export function bindScopeResizer(
