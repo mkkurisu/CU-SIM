@@ -41,6 +41,7 @@ type Controller struct {
 	scopeBuf           map[string][]models.ScopeSample
 	emitter            Emitter
 	lastEmit           time.Time
+	lastScopeEmit      time.Time
 	stopCh             chan struct{}
 	doneCh             chan struct{}
 }
@@ -245,6 +246,7 @@ func (c *Controller) Reset() (snap models.TickSnapshot) {
 		c.electro.Reset()
 		c.mna.Reset()
 		c.scopeBuf = make(map[string][]models.ScopeSample)
+		c.lastScopeEmit = time.Time{}
 		c.scenario.ResetState()
 		c.analyzeLocked(0)
 		snap = c.snapshotLocked()

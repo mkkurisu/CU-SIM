@@ -7,9 +7,9 @@ import (
 )
 
 const (
-	preRollMaxSamples = 2000
+	preRollMaxSamples = 1024
 	preRollMaxWindow  = 2.0
-	preRollTargetDt   = 0.001
+	preRollTargetDt   = 0.002
 )
 
 type preRollRing struct {
@@ -46,21 +46,25 @@ func (r *preRollRing) push(s models.ScopeSample) {
 	r.lastT = s.T
 }
 
-func (r *preRollRing) snapshot() []models.ScopeSample {
+func (r *preRollRing) snapshotSeries() models.ScopeSeries {
 	if r.count == 0 {
-		return nil
+		return models.ScopeSeries{}
 	}
 	cutoff := r.lastT - preRollMaxWindow
 	capLen := len(r.buf)
-	out := make([]models.ScopeSample, 0, r.count)
+	tOut := make([]float64, 0, r.count)
+	vOut := make([]float64, 0, r.count)
+	iOut := make([]float64, 0, r.count)
 	for i := 0; i < r.count; i++ {
 		idx := (r.head + i) % capLen
 		s := r.buf[idx]
 		if s.T >= cutoff-1e-9 {
-			out = append(out, s)
+			tOut = append(tOut, s.T)
+			vOut = append(vOut, s.V)
+			iOut = append(iOut, s.I)
 		}
 	}
-	return out
+	return models.ScopeSeries{T: tOut, V: vOut, I: iOut}
 }
 
 type preRollBuffer struct {
@@ -109,18 +113,18 @@ func (b *preRollBuffer) push(key string, s models.ScopeSample) {
 	r.push(s)
 }
 
-func (b *preRollBuffer) snapshotKeys(keys []string) map[string][]models.ScopeSample {
+func (b *preRollBuffer) snapshotKeys(keys []string) map[string]models.ScopeSeries {
 	if b == nil || len(keys) == 0 {
 		return nil
 	}
-	out := make(map[string][]models.ScopeSample, len(keys))
+	out := make(map[string]models.ScopeSeries, len(keys))
 	for _, k := range keys {
 		r := b.rings[k]
 		if r == nil {
 			continue
 		}
-		if samples := r.snapshot(); len(samples) > 0 {
-			out[k] = samples
+		if series := r.snapshotSeries(); len(series.T) > 0 {
+			out[k] = series
 		}
 	}
 	if len(out) == 0 {

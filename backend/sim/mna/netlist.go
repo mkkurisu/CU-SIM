@@ -7,7 +7,7 @@ import (
 	"github.com/mkkurisu/cu-sim/backend/models"
 )
 
-const geomEps = 1.0
+const geomEps = 2.0
 
 type dsu struct{ parent []int }
 

@@ -17,16 +17,6 @@ export function drawScopeXYWaveform(
     x: number, y: number, color: string, align: CanvasTextAlign, edge: 'top' | 'bottom', tooltip: string
   ) => void
 ): ScopeCanvasTagHit[] {
-  // Draw 4-quadrant axes centered at (0, 0)
-  ctx.save();
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
-  ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
-  ctx.stroke();
-  ctx.restore();
-
   const traces = seg.traces ?? [];
   if (traces.length === 0 || vp.tFirst === null || vp.tLatest === null) return [];
 
@@ -94,17 +84,18 @@ export function drawScopeXYWaveform(
   });
   ctx.stroke();
 
-  // Bright operating point (Q-point) marker at latest sample
+  // Operating point (Q-point) marker at latest sample (no shadowBlur for 60 FPS)
   const qPt = pts[pts.length - 1];
   const qx = toPx(qPt.x);
   const qy = toPy(qPt.y);
-  ctx.shadowColor = '#facc15';
-  ctx.shadowBlur = 10;
+  ctx.fillStyle = 'rgba(250, 204, 21, 0.26)';
+  ctx.beginPath();
+  ctx.arc(qx, qy, 7.5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = '#fde047';
   ctx.beginPath();
   ctx.arc(qx, qy, 4.2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.shadowBlur = 0;
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 1.2;
   ctx.stroke();

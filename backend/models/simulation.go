@@ -24,11 +24,18 @@ type ShortCircuitInfo struct {
 	WireIDs []string `json:"wireIds"`
 }
 
-// ScopeSample stores a single time-series voltage/current sample for live oscilloscope plotting.
+// ScopeSample stores a single time-series voltage/current sample for internal simulation buffers.
 type ScopeSample struct {
 	T float64 `json:"t"`
 	V float64 `json:"v"`
 	I float64 `json:"i"`
+}
+
+// ScopeSeries stores compact flat numeric arrays (t, v, i) for low-overhead IPC streaming.
+type ScopeSeries struct {
+	T []float64 `json:"t"`
+	V []float64 `json:"v"`
+	I []float64 `json:"i"`
 }
 
 // SemiState holds live semiconductor operating region, terminal quantities, and overload status.
@@ -84,7 +91,7 @@ type TickSnapshot struct {
 	MeterValues         map[string]float64         `json:"meterValues"`
 	SwitchPositions     map[string]int             `json:"switchPositions"`
 	SemiStates          map[string]SemiState       `json:"semiStates,omitempty"`
-	ScopeSamples        map[string][]ScopeSample   `json:"scopeSamples,omitempty"`
+	ScopeData           map[string]ScopeSeries     `json:"scopeData,omitempty"`
 	ShortCircuit        *ShortCircuitInfo          `json:"shortCircuit"`
 	Scenario            *ScenarioSnapshot          `json:"scenario,omitempty"`
 }

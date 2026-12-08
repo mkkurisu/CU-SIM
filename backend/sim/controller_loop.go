@@ -131,7 +131,10 @@ func (c *Controller) advanceTickLocked(dt float64) {
 func (c *Controller) snapshotWithScopeLocked() models.TickSnapshot {
 	snap := c.snapshotLocked()
 	if c.scopeEnabled {
-		snap.ScopeSamples = c.drainScopeBufLocked()
+		snap.ScopeData = c.drainScopeBufLocked()
+		if len(snap.ScopeData) > 0 {
+			c.lastScopeEmit = time.Now()
+		}
 	}
 	return snap
 }
@@ -169,7 +172,12 @@ func (c *Controller) maybeEmitLoopLocked() {
 	}
 	if now := time.Now(); c.lastEmit.IsZero() || now.Sub(c.lastEmit) >= interval {
 		c.lastEmit = now
-		c.emitter("sim:tick", c.snapshotWithScopeLocked())
+		dueScope := c.scopeEnabled && (c.lastScopeEmit.IsZero() || now.Sub(c.lastScopeEmit) >= scopeEmitInterval)
+		if dueScope {
+			c.emitter("sim:tick", c.snapshotWithScopeLocked())
+		} else {
+			c.emitter("sim:tick", c.snapshotLocked())
+		}
 	}
 }
 

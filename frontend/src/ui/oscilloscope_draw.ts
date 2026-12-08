@@ -9,7 +9,7 @@ import { formatScopeAmp, formatScopePower, formatScopeVolt } from './oscilloscop
 import { type ScopeMetrics } from './oscilloscope_metrics';
 import { traceRingWaveform } from './oscilloscope_plot';
 import { getSegmentTraceColors } from './oscilloscope_signal';
-import { resolveSegmentViewport, type ResolvedViewport } from './oscilloscope_viewport';
+import { computeLeftBaselineX, resolveSegmentViewport, type ResolvedViewport } from './oscilloscope_viewport';
 import { drawScopeXYWaveform } from './oscilloscope_xy';
 
 export {
@@ -19,6 +19,50 @@ export {
   sampleComponentForScope,
 } from './oscilloscope_signal';
 
+interface BgCacheEntry {
+  w: number;
+  h: number;
+  dpr: number;
+  isXY: boolean;
+  canvas: OffscreenCanvas | HTMLCanvasElement;
+}
+
+const bgCache = new WeakMap<HTMLCanvasElement, BgCacheEntry>();
+
+function getStaticBgCanvas(
+  host: HTMLCanvasElement,
+  w: number,
+  h: number,
+  dpr: number,
+  isXY: boolean
+): OffscreenCanvas | HTMLCanvasElement {
+  const prev = bgCache.get(host);
+  if (prev && prev.w === w && prev.h === h && prev.dpr === dpr && prev.isXY === isXY) {
+    return prev.canvas;
+  }
+  const pw = Math.floor(w * dpr);
+  const ph = Math.floor(h * dpr);
+  let off: OffscreenCanvas | HTMLCanvasElement;
+  if (typeof OffscreenCanvas !== 'undefined') {
+    off = new OffscreenCanvas(pw, ph);
+  } else {
+    const c = document.createElement('canvas');
+    c.width = pw;
+    c.height = ph;
+    off = c;
+  }
+  const bCtx = off.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (bCtx) {
+    bCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bCtx.fillStyle = '#070c17';
+    bCtx.fillRect(0, 0, w, h);
+    if (isXY) drawXYAxes(bCtx, w, h);
+    else drawGraticule(bCtx, w, h);
+  }
+  bgCache.set(host, { w, h, dpr, isXY, canvas: off });
+  return off;
+}
+
 export function drawScopeSegmentWaveform(
   canvas: HTMLCanvasElement,
   seg: ScopeSegment,
@@ -27,25 +71,35 @@ export function drawScopeSegmentWaveform(
   metrics?: ScopeMetrics,
   resolvedVp?: ResolvedViewport
 ): ScopeCanvasTagHit[] {
-  const rect = canvas.getBoundingClientRect();
-  const w = Math.max(120, Math.floor(rect.width));
-  const h = Math.max(44, Math.floor(rect.height));
+  const cw = canvas.clientWidth;
+  const ch = canvas.clientHeight;
+  let w = cw;
+  let h = ch;
+  if (w <= 0 || h <= 0) {
+    const rect = canvas.getBoundingClientRect();
+    w = rect.width;
+    h = rect.height;
+  }
+  w = Math.max(120, Math.floor(w));
+  h = Math.max(44, Math.floor(h));
   const dpr = window.devicePixelRatio || 1;
-  if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
+  const pw = Math.floor(w * dpr);
+  const ph = Math.floor(h * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
   }
   const ctx = canvas.getContext('2d');
   if (!ctx) return [];
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  ctx.fillStyle = '#070c17';
-  ctx.fillRect(0, 0, w, h);
-  drawGraticule(ctx, w, h);
+  const isXY = seg.plotMode === 'xy_vi' || seg.plotMode === 'xy_traces';
+  const bg = getStaticBgCanvas(canvas, w, h, dpr, isXY);
+  ctx.drawImage(bg, 0, 0, w, h);
 
   const traces = seg.traces?.length ? seg.traces : [];
   const vp = resolvedVp ?? resolveSegmentViewport(seg, panelTriggerMode);
-  if (seg.plotMode === 'xy_vi' || seg.plotMode === 'xy_traces') {
+  if (isXY) {
     return drawScopeXYWaveform(ctx, w, h, seg, vp, drawTag);
   }
   if (vp.tFirst === null || vp.tLatest === null || traces.every((t) => t.ring.length < 2)) {
@@ -94,6 +148,32 @@ export function drawScopeSegmentWaveform(
   }
 
   const chTraces: CrosshairTraceData[] = [];
+  const xBaselineEnd = computeLeftBaselineX(vp, w);
+  if (xBaselineEnd > 0.5) {
+    const baseColors = traces[0] ?? getSegmentTraceColors(seg);
+    const bvCol = 'vColor' in baseColors ? baseColors.vColor : '#38bdf8';
+    const biCol = 'iColor' in baseColors ? baseColors.iColor : '#f59e0b';
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    ctx.lineWidth = 1.2;
+    if (anyV) {
+      ctx.strokeStyle = bvCol;
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(xBaselineEnd, h / 2);
+      ctx.stroke();
+    }
+    if (anyI) {
+      ctx.strokeStyle = biCol;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(xBaselineEnd, h / 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   const strokeCh = (color: string, lineWidth: number, dash: number[] | undefined, drawFn: () => void) => {
     ctx.save();
     ctx.strokeStyle = color;
@@ -154,7 +234,7 @@ export function drawScopeSegmentWaveform(
   return tagHits;
 }
 
-function drawGraticule(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+function drawGraticule(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number): void {
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -163,6 +243,15 @@ function drawGraticule(ctx: CanvasRenderingContext2D, w: number, h: number): voi
   ctx.stroke();
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
   ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+}
+
+function drawXYAxes(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number): void {
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
+  ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
+  ctx.stroke();
 }
 
 function drawTag(

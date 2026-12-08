@@ -1,6 +1,6 @@
 # CU-ECAD — Proje Durum Özeti (`PROJECT_STATE.md`)
 
-**Güncel Durum:** FAZ 3.2a-r1 TAMAMLANDI (FAZ 3.2b'YE HAZIR) — Modül Bazlı Favoriler, Çoklu Ada Topraklama, PNP BJT Yakınsama, Slider Çökme Koruması, Akım Noktası Yönü ve Etiket Denetimi TAMAMLANDI  
+**Güncel Durum:** FAZ 3.2a-r2 TAMAMLANDI (FAZ 3.2b'YE HAZIR) — Osiloskop 60 FPS Optimizasyonu, Sağ-Kenar Kilitli Zoom, P-MOSFET / JFET / BJT Fizik Düzeltmeleri ve Sürükle-Bırak T-Bağlantı Kararlılığı TAMAMLANDI  
 **Sonraki Aşama:** FAZ 3.2b — Güç Elektroniği (IGBT, SCR/TRIAC, Optokuplör, 78XX/LM317), 1~ Trafo & 1~ Motor + FFT Spektrum; ardından FAZ 4 — Sanal PLC (Siemens S7-200 CPU 224XP Standardı)
 
 ---
@@ -47,6 +47,7 @@ Project_CU-SIM/
 │       ├── controller_mna.go
 │       ├── controller_mna_test.go
 │       ├── controller_safe.go
+│       ├── controller_scope.go
 │       ├── controller_test.go
 │       ├── electromech.go
 │       ├── electromech_test.go
@@ -71,6 +72,7 @@ Project_CU-SIM/
 │       │   ├── faz32a_diode_test.go
 │       │   ├── faz32a_transistor_test.go
 │       │   ├── faz32ar1_test.go
+│       │   ├── faz32ar2_test.go
 │       │   ├── freq.go
 │       │   ├── freq_test.go
 │       │   ├── geometry.go
@@ -83,6 +85,7 @@ Project_CU-SIM/
 │       │   ├── semiconductors_bjt.go
 │       │   ├── semiconductors_diode.go
 │       │   ├── semiconductors_fet.go
+│       │   ├── semiconductors_jfet.go
 │       │   ├── source_sign.go
 │       │   ├── stamps.go
 │       │   ├── stamps_eval.go
@@ -369,13 +372,18 @@ Project_CU-SIM/
   - **Çoklu Ada Topraklama & PNP BJT Yakınsama (`netlist_islands.go`, `netlist.go`, `stamps.go`, `semiconductors_bjt.go`, `engine_solve.go`):** `GND` bulunmayan her bağımsız devre adasına kendi geçici `0 V` referans düğümü atandı ve açık-uçlu kontrolleri bakır düğüm bazında ayrıştırıldı; BJT Newton-Raphson çözücüsüne çift yönlü `limitBJTJunction`, yineleme bazlı sönümleme (under-relaxation) ve `120` iterasyon desteği eklenerek saf DC'deki PNP salınımı giderildi.
   - **Eşzamanlılık Koruması, Derin Kopya & Sürgü Throttle (`models/clone.go`, `app_safe.go`, `app.go`, `sim/controller_safe.go`, `mna/engine.go`, `ui/slider_throttle.ts`):** `Project.Clone()` derin kopyası, `App.mu` / `mna.Engine.mu` kilitleri ve tüm simülasyon/Wails metodlarında `recover()` koruması ile hızlı canlı sürgü değişimlerinde yaşanan eşzamanlı map çökmesi engellendi; frontend'de `40 ms` `SliderPropDispatcher` + `inFlight` kilidi eklendi.
   - **Akım Noktası Yönü & Etiket Konumu Denetimi (`engine_output.go`, `current_flow.ts`, `pin_drag.ts`, `wire_jumps.ts`, `symbols_electronics.ts`, `symbols_labels.ts`):** Kaynak içi akım noktaları üreteç modunda `[1, 0]` (`-` → `+`) olarak hizalandı, `+`/`−` glifleri akım yolu ekseninden temizlenip kırmızı çakışma giderildi, yalnızca `VAC` hatların AC salınımı yapması sağlandı; tüm elektronik/elektromekanik eleman etiket ve alt değerleri (özellikle 3 pinli yarı iletkenlerde `x + r + 8`) dönme ve ayna yönlerine göre pin/gövde dışına alındı.
+- **FAZ 3.2a-r2 Düzeltmeleri (Osiloskop 60 FPS, Sağ-Kenar Kilitli Zoom, P-MOSFET / JFET / BJT Fizik & T-Bağlantı Kararlılığı):**
+  - **P-MOSFET / PNP Pin Düzeni & Pin Harfleri (`palette_semiconductors.ts`, `symbols_semiconductors.ts`, `symbols_elec_label.ts`, `pin_drag.ts`):** `mosfet_p` (`S` üstte, `D` altta) ve `bjt_pnp` (`E` üstte, `C` altta) standart yüksek-taraf şematik yönüne alındı; 3 pinli tüm yarı iletkenlerde döndürme/aynalama uyumlu **`B/C/E`** ve **`G/D/S`** pin harfleri eklendi.
+  - **Yüzen Gate, JFET Kelepçesi & BJT Doyum (`semiconductors_fet.go`, `semiconductors_jfet.go`, `semiconductors_bjt.go`, `topology_gmin.go`):** Gate–Source arasına `100 MΩ` (`1e-8 S`) sızıntı iletkeni ve Gate düğümüne `gminLoop` uygulanarak boşta kalan Gate'in Source potansiyelinde (`Kesim`) kalması sağlandı, ters-kanal/bölge/telemetri tutarlılığı düzeltildi; JFET Gate–Source/Gate–Drain ileri polarmada diyot kelepçesi + `|Vgs| <= 0.7 V` kanal sınırı eklendi; BJT `|Vce| <= vceSat + 0.05 V` iletiminde `Doyum` etiketlendi.
+  - **2 px T-Bağlantı & Topoloji Değişiminde Temiz DC Çözüm (`netlist.go`, `geometry.go`, `lead_geometry.go`, `wire_geometry.ts`, `engine.go`, `engine_solve.go`):** Hem Go netlist hem frontend geometride `<= 2 px` Öklid pin-on-wire T-bağlantısı sağlandı; `UpdateCircuit` topoloji hash'i değiştiğinde doğrusal olmayan eleman önbellekleri temizlenerek Gmin/kaynak basamaklı temiz DC çalışma noktası çözüldü.
+  - **Osiloskop 60 FPS IPC & Çizim Optimizasyonu (`simulation.go`, `controller_scope.go`, `preroll.go`, `oscilloscope*.ts`):** Yalnızca aktif hedeflere 30 Hz (`~33 ms`) `ScopeSeries` (`t, v, i` düz diziler, `<= 160` nokta/paket) ve `<= 1024` nokta RAM ön-tamponu uygulandı; metrik/DOM güncellemeleri `110 ms` (~9 Hz) önbelleklendi, tek paylaşılan `requestAnimationFrame` döngüsü + `OffscreenCanvas` ızgara önbelleği + piksel başına 1 `(min, max)` çifti kullanıldı; zoom canlı modda sağ kenara (`tLatest`) kilitlendi, orta tuşla pan `<= tLatest` ile sınırlandı ve boş sol bölgeye soluk `0V/0A` taban çizgisi eklendi.
 
 ---
 
 ## 5. Sonraki Aşamalar ve Gelecek Vizyon Kararları
 - **FAZ 3.2 (Yarı İletkenler, Güç Elektroniği, Trafo & 1~ Motor + İleri Osiloskop Analizleri):**
   - Diyot model seçimi (İdeal / Pratik / Komple) & Zener ($V_Z, Z_Z$), BJT (NPN/PNP, $\beta$, $V_{BE}=0.7\text{V}$, $V_{CE\text{sat}}=0.3\text{V}$), JFET & D-MOSFET (Shockley $I_D = I_{DSS}(1 - V_{GS}/V_P)^2$), E-MOSFET ($I_D = k(V_{GS}-V_T)^2$), IGBT, SCR / GTO / DIAC / TRIAC, Optokuplör, `78XX` / `LM317` regülatör, 1 Fazlı Trafo (İdeal + Eşdeğer Devre $R_1,X_1,R_c,X_m,R_2,X_2$ + Orta Uçlu CT) ve 1~ Asenkron Motor + Güç Faktörü Kompanzasyonu + Hibrit Kuplaj.
-  - **Gelişmiş Osiloskop Modları:** Osiloskop için **X–Y Modu (`V vs I` Curve Tracer)** ve **Frekans Spektrumu (FFT / Log Spectrum)** analiz ekranları.
+  - **Gelişmiş Osiloskop Modları:** Osiloskop için **X–Y Modu (`V vs I` Curve Tracer)** ve **Frekans Spektrumu (FFT / Log Spectrum)** analiz ekranları; 3 fazlı elemanlarda (`src_3ph`, 3 faz motor/trafo vb.) `Osiloskopta İzle` seçildiğinde, otomatik olarak yan yana 3 segment (`Q1-L1`, `Q1-L2`, `Q1-L3`) halinde 0° / -120° / +120° faz açılı dalgaların açılması.
 - **FAZ 4 (Sanal PLC — Siemens S7-200 CPU 224XP Standardı):**
   - 14 DI / 10 DO (`I0.0–I1.5`, `Q0.0–Q1.1`), 2 AI / 1 AQ (`AIW/AQW`), 2 analog pot (`SMB28/29`), gerçek PII→Program→PIQ tarama döngüsü, `RUN/TERM/STOP`, LAD editörü (`| |`, `|/|`, `|P|`, `|N|`, `( )`, çoklu bit `(S) N` / `(R) N`), `SM0.0–SM0.5` özel hafıza bitleri, S7-200 adres-çözünürlük tablolu `TON / TONR / TOF` (`T0–T255`) ve `CTU / CTD / CTUD` (`C0–C255`) blokları; ileride Modbus TCP / Siemens S7 gerçek PLC köprüsü.
 - **FAZ 5 (Otomatik 2D Pano Yerleşimi & BOM):** Tuvaldeki devreden tek tıkla DIN rayı üzerine otomatik pano yerleşimi ve dışa aktarılabilir Malzeme Listesi (BOM) üretimi.

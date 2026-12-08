@@ -50,19 +50,22 @@ func TestSingleMonotonicClockAcrossSpeedsShortsAndReset(t *testing.T) {
 			t.Fatalf("expected strictly increasing SimTime at step %d: prev=%v cur=%v", i, lastT, snap.SimTime)
 		}
 		lastT = snap.SimTime
-		samples := snap.ScopeSamples["c:res_r1"]
-		if len(samples) == 0 {
+		samples := snap.ScopeData["c:res_r1"]
+		if len(samples.T) == 0 {
 			t.Fatalf("expected scope samples at step %d", i)
 		}
-		prevS := -1.0
-		for _, s := range samples {
-			if s.T <= prevS {
-				t.Fatalf("non-monotonic sample T: prev=%v cur=%v", prevS, s.T)
-			}
-			prevS = s.T
+		if len(samples.T) > maxScopePacketPoints {
+			t.Fatalf("expected compressed scope packet <= %d points, got %d", maxScopePacketPoints, len(samples.T))
 		}
-		if math.Abs(samples[len(samples)-1].T-snap.SimTime) > 1e-7 {
-			t.Fatalf("clock mismatch: scope=%v vs SimTime=%v", samples[len(samples)-1].T, snap.SimTime)
+		prevS := -1.0
+		for _, s := range samples.T {
+			if s <= prevS {
+				t.Fatalf("non-monotonic sample T: prev=%v cur=%v", prevS, s)
+			}
+			prevS = s
+		}
+		if math.Abs(samples.T[len(samples.T)-1]-snap.SimTime) > 1e-7 {
+			t.Fatalf("clock mismatch: scope=%v vs SimTime=%v", samples.T[len(samples.T)-1], snap.SimTime)
 		}
 	}
 
@@ -84,8 +87,8 @@ func TestSingleMonotonicClockAcrossSpeedsShortsAndReset(t *testing.T) {
 	if resumeSnap.SimTime <= lastT {
 		t.Fatalf("expected monotonic continuation after short recovery: prev=%v cur=%v", lastT, resumeSnap.SimTime)
 	}
-	rSamples := resumeSnap.ScopeSamples["c:res_r1"]
-	if len(rSamples) == 0 || math.Abs(rSamples[len(rSamples)-1].T-resumeSnap.SimTime) > 1e-7 {
+	rSamples := resumeSnap.ScopeData["c:res_r1"]
+	if len(rSamples.T) == 0 || math.Abs(rSamples.T[len(rSamples.T)-1]-resumeSnap.SimTime) > 1e-7 {
 		t.Fatalf("expected synced scope clock after recovery")
 	}
 
@@ -105,23 +108,23 @@ func TestPreRollBufferCollectsPrunesAndResets(t *testing.T) {
 
 	for i := 0; i < 250; i++ { // 2.5s total -> exceeds 2.0s pre-roll window
 		snap := c.Step()
-		if len(snap.ScopeSamples) != 0 {
-			t.Fatalf("expected no live ScopeSamples when scope disabled")
+		if len(snap.ScopeData) != 0 {
+			t.Fatalf("expected no live ScopeData when scope disabled")
 		}
 	}
 
 	pre := c.GetScopePreRoll([]string{"c:res_r1", "w:w1"})
 	for _, k := range []string{"c:res_r1", "w:w1"} {
 		arr := pre[k]
-		if len(arr) < 1500 || len(arr) > 2000 {
-			t.Fatalf("expected pre-roll [%s] in 1500..2000 samples, got %d", k, len(arr))
+		if len(arr.T) < 512 || len(arr.T) > 1024 {
+			t.Fatalf("expected pre-roll [%s] in 512..1024 samples, got %d", k, len(arr.T))
 		}
-		if arr[len(arr)-1].T-arr[0].T > 2.05 {
-			t.Fatalf("expected <= 2.0s pre-roll window, got %.4fs", arr[len(arr)-1].T-arr[0].T)
+		if arr.T[len(arr.T)-1]-arr.T[0] > 2.05 {
+			t.Fatalf("expected <= 2.0s pre-roll window, got %.4fs", arr.T[len(arr.T)-1]-arr.T[0])
 		}
-		for i := 1; i < len(arr); i++ {
-			if arr[i].T <= arr[i-1].T {
-				t.Fatalf("non-monotonic pre-roll timestamp at %d: %v <= %v", i, arr[i].T, arr[i-1].T)
+		for i := 1; i < len(arr.T); i++ {
+			if arr.T[i] <= arr.T[i-1] {
+				t.Fatalf("non-monotonic pre-roll timestamp at %d: %v <= %v", i, arr.T[i], arr.T[i-1])
 			}
 		}
 	}
@@ -132,10 +135,10 @@ func TestPreRollBufferCollectsPrunesAndResets(t *testing.T) {
 	pTrim.Wires = []models.Wire{pTrim.Wires[1]}
 	c.SetProject(pTrim)
 	preTrim := c.GetScopePreRoll([]string{"c:res_r1", "w:w1", "w:w2"})
-	if len(preTrim["c:res_r1"]) != 0 || len(preTrim["w:w1"]) != 0 {
+	if len(preTrim["c:res_r1"].T) != 0 || len(preTrim["w:w1"].T) != 0 {
 		t.Fatalf("expected pruned component/wire removed from pre-roll")
 	}
-	if len(preTrim["w:w2"]) == 0 {
+	if len(preTrim["w:w2"].T) == 0 {
 		t.Fatalf("expected surviving wire w2 retained in pre-roll")
 	}
 

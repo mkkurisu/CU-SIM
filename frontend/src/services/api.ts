@@ -47,8 +47,8 @@ export const api = {
   setScopeWatch: (tabId: string, enabled: boolean, targetKeys: string[]): Promise<void> =>
     SetScopeWatch(tabId, enabled, targetKeys),
 
-  getScopePreRoll: (tabId: string, targetKeys: string[]): Promise<Record<string, import('../types/scope').ScopeSample[]> | null> =>
-    GetScopePreRoll(tabId, targetKeys) as unknown as Promise<Record<string, import('../types/scope').ScopeSample[]> | null>,
+  getScopePreRoll: (tabId: string, targetKeys: string[]): Promise<Record<string, import('../types/scope').ScopeSeries> | null> =>
+    GetScopePreRoll(tabId, targetKeys) as unknown as Promise<Record<string, import('../types/scope').ScopeSeries> | null>,
 
   setSourceCurrentPassive: (passive: boolean): Promise<void> =>
     SetSourceCurrentPassive(passive),

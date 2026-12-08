@@ -40,21 +40,22 @@ func pointOnSegment(px, py, x1, y1, x2, y2 float64) bool {
 }
 
 func pointOnSegmentEps(px, py, x1, y1, x2, y2, eps float64) bool {
-	minX, maxX := math.Min(x1, x2)-eps, math.Max(x1, x2)+eps
-	minY, maxY := math.Min(y1, y2)-eps, math.Max(y1, y2)+eps
-	if px < minX || px > maxX || py < minY || py > maxY {
-		return false
-	}
 	dx, dy := x2-x1, y2-y1
-	length := math.Hypot(dx, dy)
-	if length <= eps {
+	lenSq := dx*dx + dy*dy
+	if lenSq <= eps*eps {
 		return math.Hypot(px-x1, py-y1) <= eps
 	}
-	return (math.Abs((px-x1)*dy-(py-y1)*dx) / length) <= eps
+	t := ((px-x1)*dx + (py-y1)*dy) / lenSq
+	if t < 0 {
+		t = 0
+	} else if t > 1 {
+		t = 1
+	}
+	return math.Hypot(px-(x1+t*dx), py-(y1+t*dy)) <= eps
 }
 
 func computeLeadSeg(c models.Component, pinIdx int) leadSeg {
-	axis, sign, edge := leadExitSpec(c.Type, len(c.Pins), pinIdx)
+	axis, sign, edge := leadExitSpec(c, pinIdx)
 	if axis == 0 {
 		return leadSeg{}
 	}
@@ -76,7 +77,9 @@ func computeLeadSeg(c models.Component, pinIdx int) leadSeg {
 	return leadSeg{tipX: tx, tipY: ty, innerX: ix, innerY: iy, valid: true}
 }
 
-func leadExitSpec(compType string, pinCount, pinIdx int) (byte, float64, float64) {
+func leadExitSpec(c models.Component, pinIdx int) (byte, float64, float64) {
+	compType := c.Type
+	pinCount := len(c.Pins)
 	if pinIdx < 0 || pinIdx >= pinCount {
 		return 0, 0, 0
 	}
@@ -98,10 +101,18 @@ func leadExitSpec(compType string, pinCount, pinIdx int) (byte, float64, float64
 		switch pinIdx {
 		case 0:
 			return 'x', -1, 16
-		case 1:
-			return 'y', -1, 20
-		case 2:
-			return 'y', 1, 20
+		case 1, 2:
+			relY := c.Pins[pinIdx].RelY
+			sign := 1.0
+			if relY < 0 {
+				sign = -1.0
+			} else if relY == 0 {
+				isP := compType == "bjt_pnp" || compType == "mosfet_p"
+				if (pinIdx == 1 && !isP) || (pinIdx == 2 && isP) {
+					sign = -1.0
+				}
+			}
+			return 'y', sign, 20
 		}
 		return 0, 0, 0
 	}

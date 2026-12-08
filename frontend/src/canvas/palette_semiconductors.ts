@@ -8,6 +8,12 @@ const THREE_PIN_TRANSISTOR = (p0: string, p1: string, p2: string) => [
   { id: 'p3', name: p2, relX: 20, relY: 40 },
 ];
 
+const THREE_PIN_TRANSISTOR_TOP_REF = (p0: string, p1: string, p2: string) => [
+  { id: 'p1', name: p0, relX: -40, relY: 0 },
+  { id: 'p2', name: p1, relX: 20, relY: 40 },
+  { id: 'p3', name: p2, relX: 20, relY: -40 },
+];
+
 export const SEMICONDUCTOR_PALETTE_ITEMS: PaletteItem[] = [
   {
     type: 'zener_diode',
@@ -52,7 +58,7 @@ export const SEMICONDUCTOR_PALETTE_ITEMS: PaletteItem[] = [
     category: 'active',
     modules: ELEC_MODS,
     title: 'PNP BJT Transistör',
-    subtitle: 'B / C / E (β = 100)',
+    subtitle: 'B / E↑ / C↓ (β = 100)',
     defaultLabel: 'Q1',
     defaultProps: {
       presetId: 'bjt_textbook',
@@ -61,7 +67,7 @@ export const SEMICONDUCTOR_PALETTE_ITEMS: PaletteItem[] = [
       vceSat: 0.3,
       pcMax: 0.5,
     },
-    pins: THREE_PIN_TRANSISTOR('B', 'C', 'E'),
+    pins: THREE_PIN_TRANSISTOR_TOP_REF('B', 'C', 'E'),
   },
   {
     type: 'jfet_n',
@@ -118,7 +124,7 @@ export const SEMICONDUCTOR_PALETTE_ITEMS: PaletteItem[] = [
     category: 'active',
     modules: ELEC_MODS,
     title: 'P-Kanal MOSFET',
-    subtitle: 'G / D / S (E/D-MOSFET)',
+    subtitle: 'G / S↑ / D↓ (E/D-MOS)',
     defaultLabel: 'M1',
     defaultProps: {
       presetId: 'mos_textbook_p',
@@ -129,6 +135,6 @@ export const SEMICONDUCTOR_PALETTE_ITEMS: PaletteItem[] = [
       vp: 4.0,
       bodyDiode: false,
     },
-    pins: THREE_PIN_TRANSISTOR('G', 'D', 'S'),
+    pins: THREE_PIN_TRANSISTOR_TOP_REF('G', 'D', 'S'),
   },
 ];

@@ -117,9 +117,9 @@ export function appendSegmentTickSamples(
   let anyReset = false;
   for (const tr of seg.traces) {
     const key = `${tr.targetKind === 'component' ? 'c' : 'w'}:${tr.targetId}`;
-    const batch = snap.scopeSamples?.[key];
-    if (batch && batch.length > 0) {
-      if (tr.ring.ingestBatch(batch)) anyReset = true;
+    const series = snap.scopeData?.[key];
+    if (series && series.t?.length > 0) {
+      if (tr.ring.ingestSeries(series)) anyReset = true;
       continue;
     }
     let v = 0, cur = 0;

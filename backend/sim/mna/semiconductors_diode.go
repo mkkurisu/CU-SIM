@@ -201,8 +201,9 @@ func updateDiodeZenerNR(x []float64, el *Elem, iter int) bool {
 		_, _, nextReg = evalDiodeIV(*el, vRaw)
 		el.conducting = nextReg == 1
 	}
-	changed := prevReg != nextReg || math.Abs(vRaw-el.v1Op) > 1e-6
-	el.v1Op = vRaw
+	vClamped := math.Max(-1e4, math.Min(1e4, vRaw))
+	changed := prevReg != nextReg || math.Abs(vClamped-el.v1Op) > 1e-6
+	el.v1Op = vClamped
 	el.semiRegion = nextReg
 	return changed
 }

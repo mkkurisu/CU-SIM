@@ -247,14 +247,19 @@ export function syncScopeToolbarDom(
   triggerMode: ScopeTriggerMode
 ): void {
   const selName = selected ? selected.customLabel?.trim() || selected.label : '';
-  statusEl.textContent = selected
+  const statusTxt = selected
     ? `${segments.length} Segment • Seçili: ${selName} (${formatMsPerDiv(selected.msPerDiv)}ms/div)`
     : `${segments.length} Segment`;
-  triggerBtn.textContent = triggerMode === 'trigger' ? '⚡ Tetikleme' : '🌊 Serbest Akış';
+  if (statusEl.textContent !== statusTxt) statusEl.textContent = statusTxt;
+  const trigTxt = triggerMode === 'trigger' ? '⚡ Tetikleme' : '🌊 Serbest Akış';
+  if (triggerBtn.textContent !== trigTxt) triggerBtn.textContent = trigTxt;
   triggerBtn.classList.toggle('btn-active', triggerMode === 'trigger');
-  freezeBtn.textContent = selected?.frozen ? '▶ Devam Et' : '⏸ Durdur';
+  const freezeTxt = selected?.frozen ? '▶ Devam Et' : '⏸ Durdur';
+  if (freezeBtn.textContent !== freezeTxt) freezeBtn.textContent = freezeTxt;
   const hasSel = selected !== null;
-  (root.querySelector('#scope-zoom-in') as HTMLButtonElement).disabled = !hasSel;
-  (root.querySelector('#scope-zoom-out') as HTMLButtonElement).disabled = !hasSel;
-  freezeBtn.disabled = !hasSel;
+  const zIn = root.querySelector('#scope-zoom-in') as HTMLButtonElement | null;
+  const zOut = root.querySelector('#scope-zoom-out') as HTMLButtonElement | null;
+  if (zIn && zIn.disabled !== !hasSel) zIn.disabled = !hasSel;
+  if (zOut && zOut.disabled !== !hasSel) zOut.disabled = !hasSel;
+  if (freezeBtn.disabled !== !hasSel) freezeBtn.disabled = !hasSel;
 }

@@ -27,12 +27,12 @@ func parseFETParams(c models.Component, el *Elem) {
 		vpAbs := math.Max(0.1, math.Abs(el.vp))
 		el.k = el.idss / (vpAbs * vpAbs)
 		el.vtEff = -vpAbs
-		el.gGate = 1e-10
+		el.gGate = fetGateG
 		return
 	}
 	el.mosfetMode = propString(c, "mosfetMode", "enhancement")
 	el.bodyDiode = propBool(c, "bodyDiode", false)
-	el.gGate = 1e-11
+	el.gGate = fetGateG
 	if el.mosfetMode == "depletion" {
 		el.idss = propFloatPos(c, "idss", 0.008)
 		el.vp = propFloatAny(c, "vp", -4.0*el.pol)
@@ -53,6 +53,10 @@ type fetEval struct {
 	gdsTotal float64
 	iBody    float64
 	gBody    float64
+	iGS      float64
+	gGS      float64
+	iGD      float64
+	gGD      float64
 	reversed bool
 	vgsEff   float64
 	vdsEff   float64
@@ -70,23 +74,38 @@ func evalFET(el Elem, vgs, vds float64) fetEval {
 	res.vgsEff = vgsEff
 	res.vdsEff = vdsEff
 
-	vov := math.Min(100.0, vgsEff-el.vtEff)
+	vgsCh := vgsEff
+	clampedVgs := false
+	if isJFETType(el.compType) && vgsCh > jfetMaxVgs {
+		vgsCh = jfetMaxVgs
+		clampedVgs = true
+	}
+
+	vov := math.Min(100.0, vgsCh-el.vtEff)
 	if vov > 0 {
 		if vdsEff < vov {
 			res.region = "Ohmik"
 			res.iD = el.k * (2.0*vov*vdsEff - vdsEff*vdsEff)
-			res.gm = 2.0 * el.k * vdsEff
+			if !clampedVgs {
+				res.gm = 2.0 * el.k * vdsEff
+			}
 			res.gds = 2.0 * el.k * (vov - vdsEff)
 		} else {
 			res.region = "Doyum"
 			res.iD = el.k * vov * vov
-			res.gm = 2.0 * el.k * vov
+			if !clampedVgs {
+				res.gm = 2.0 * el.k * vov
+			}
 			res.gds = 0
 		}
 	}
 	res.gdsTotal = res.gds + fetChannelG0
 	if el.bodyDiode {
 		res.iBody, res.gBody = evalShockleyJunction(-vds, defaultIsSi, 1.0)
+	}
+	if isJFETType(el.compType) {
+		res.iGS, res.gGS = evalJFETGateDiode(vgs)
+		res.iGD, res.gGD = evalJFETGateDiode(vgs - vds)
 	}
 	return res
 }
@@ -111,6 +130,10 @@ func stampFETMatrix(a []float64, dim int, el Elem) {
 	if el.bodyDiode {
 		stampConductance(a, dim, nS, nD, ev.gBody)
 	}
+	if isJFETType(el.compType) {
+		stampConductance(a, dim, nG, nS, ev.gGS)
+		stampConductance(a, dim, nG, nD, ev.gGD)
+	}
 }
 
 func stampFETRHS(z []float64, el Elem) {
@@ -130,6 +153,11 @@ func stampFETRHS(z []float64, el Elem) {
 		vBody := -vds
 		iEqBody := el.pol * (ev.gBody*vBody - ev.iBody)
 		addCurrentSource(z, el.n2, el.n1, iEqBody)
+	}
+	if isJFETType(el.compType) {
+		vgd := vgs - vds
+		addCurrentSource(z, el.n0, el.n2, el.pol*(ev.gGS*vgs-ev.iGS))
+		addCurrentSource(z, el.n0, el.n1, el.pol*(ev.gGD*vgd-ev.iGD))
 	}
 }
 
@@ -156,6 +184,18 @@ func updateFETNR(x []float64, el *Elem, iter int) bool {
 	vdsRaw := el.pol * (nodeVolt(x, el.n1) - nodeVolt(x, el.n2))
 	vgsLim := clampDelta(vgsRaw, el.v1Op, 2.0)
 	vdsLim := clampDelta(vdsRaw, el.v2Op, 5.0)
+	if isJFETType(el.compType) {
+		vCrit := vtThermal * math.Log(vtThermal/(math.Sqrt2*defaultIsSi))
+		if vgsRaw > 0.5 {
+			vgsLim = pnjlim(vgsRaw, el.v1Op, vtThermal, vCrit)
+		}
+		vgdRaw := vgsRaw - vdsRaw
+		vgdOld := el.v1Op - el.v2Op
+		if vgdRaw > 0.5 {
+			vgdNew := pnjlim(vgdRaw, vgdOld, vtThermal, vCrit)
+			vdsLim = clampDelta(vgsLim-vgdNew, el.v2Op, 5.0)
+		}
+	}
 	if el.bodyDiode && -vdsRaw > 0.5 {
 		vCrit := vtThermal * math.Log(vtThermal/(math.Sqrt2*defaultIsSi))
 		vBodyNew := pnjlim(-vdsRaw, -el.v2Op, vtThermal, vCrit)
@@ -184,7 +224,12 @@ func commitFET(x []float64, el *Elem) {
 	el.v2Op = vdsPol
 
 	ev := evalFET(*el, vgsPol, vdsPol)
-	iG := el.gGate * (vG - vS)
+	iGSPhys, iGDPhys := 0.0, 0.0
+	if isJFETType(el.compType) {
+		iGSPhys = el.pol * ev.iGS
+		iGDPhys = el.pol * ev.iGD
+	}
+	iG := el.gGate*(vG-vS) + iGSPhys + iGDPhys
 	iChannel := ev.iD + fetChannelG0*ev.vdsEff
 	if ev.reversed {
 		iChannel = -iChannel
@@ -193,24 +238,32 @@ func commitFET(x []float64, el *Elem) {
 	if el.bodyDiode {
 		iBodySigned = -el.pol * ev.iBody
 	}
-	iD := el.pol*iChannel + iBodySigned
+	iD := el.pol*iChannel + iBodySigned - iGDPhys
 	iS := -(iG + iD)
 
-	vgs := vG - vS
-	vds := vD - vS
-	el.voltInst = vds
-	el.curInst = iD
-	el.powerInst = vds * iD
+	vgsRep := vG - vS
+	vdsRep := vD - vS
+	iDRep := iD
+	iSRep := -iS
+	if ev.reversed && ev.region != "Kesim" {
+		vgsRep = vG - vD
+		vdsRep = vS - vD
+		iDRep = el.pol * (ev.iD + fetChannelG0*ev.vdsEff)
+		iSRep = iDRep
+	}
+	el.voltInst = vdsRep
+	el.curInst = iDRep
+	el.powerInst = vdsRep * iDRep
 	el.pinCur = [3]float64{iG, iD, iS}
 	el.conducting = ev.region != "Kesim"
 	el.semiState = models.SemiState{
 		Region: ev.region,
-		V1:     vgs,
-		V2:     vds,
+		V1:     vgsRep,
+		V2:     vdsRep,
 		I1:     iG,
-		I2:     iD,
-		I3:     -iS,
+		I2:     iDRep,
+		I3:     iSRep,
 		Gm:     ev.gm,
-		Power:  math.Abs(vds * iD),
+		Power:  math.Abs(vdsRep * iDRep),
 	}
 }

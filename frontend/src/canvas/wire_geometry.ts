@@ -1,6 +1,6 @@
 import type { Component, Pin, Point, Wire } from '../types/circuit';
 
-const EPS = 1.0;
+const EPS = 2.0;
 
 export interface JunctionDot {
   x: number;
@@ -22,17 +22,12 @@ export interface LeadSegment {
 }
 
 export function pointOnSegCoords(px: number, py: number, x1: number, y1: number, x2: number, y2: number): boolean {
-  const minX = Math.min(x1, x2) - EPS;
-  const maxX = Math.max(x1, x2) + EPS;
-  const minY = Math.min(y1, y2) - EPS;
-  const maxY = Math.max(y1, y2) + EPS;
-  if (px < minX || px > maxX || py < minY || py > maxY) return false;
-
   const dx = x2 - x1;
   const dy = y2 - y1;
-  const len = Math.hypot(dx, dy);
-  if (len <= EPS) return Math.hypot(px - x1, py - y1) <= EPS;
-  return Math.abs((px - x1) * dy - (py - y1) * dx) / len <= EPS;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= EPS * EPS) return Math.hypot(px - x1, py - y1) <= EPS;
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)) <= EPS;
 }
 
 export function pointOnSegment(px: number, py: number, w: Wire): boolean {

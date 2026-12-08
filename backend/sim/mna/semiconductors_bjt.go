@@ -184,7 +184,7 @@ func commitBJT(x []float64, el *Elem) {
 
 	region := "Kesim"
 	if el.pol*iC > 1e-6 || el.pol*iB > 1e-7 {
-		if vcePol <= el.vceSat+0.15 {
+		if math.Abs(vce) <= el.vceSat+0.05 || (vcePol <= el.vceSat+0.15 && vbcPol >= el.vf-el.vceSat-0.04) {
 			region = "Doyum"
 		} else {
 			region = "Aktif"

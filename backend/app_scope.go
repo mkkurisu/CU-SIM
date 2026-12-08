@@ -18,7 +18,7 @@ func (a *App) SetScopeWatch(tabID string, enabled bool, targetKeys []string) {
 }
 
 // GetScopePreRoll returns recent background scope history for electronics targets.
-func (a *App) GetScopePreRoll(tabID string, targetKeys []string) map[string][]models.ScopeSample {
+func (a *App) GetScopePreRoll(tabID string, targetKeys []string) map[string]models.ScopeSeries {
 	defer recoverApp("GetScopePreRoll")
 	if ctrl := a.tabs.Get(tabID); ctrl != nil {
 		return ctrl.GetScopePreRoll(targetKeys)

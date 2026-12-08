@@ -317,13 +317,13 @@ export namespace models {
 	        this.triggeredLabels = source["triggeredLabels"];
 	    }
 	}
-	export class ScopeSample {
-	    t: number;
-	    v: number;
-	    i: number;
+	export class ScopeSeries {
+	    t: number[];
+	    v: number[];
+	    i: number[];
 	
 	    static createFrom(source: any = {}) {
-	        return new ScopeSample(source);
+	        return new ScopeSeries(source);
 	    }
 	
 	    constructor(source: any = {}) {
@@ -416,7 +416,7 @@ export namespace models {
 	    meterValues: Record<string, number>;
 	    switchPositions: Record<string, number>;
 	    semiStates?: Record<string, SemiState>;
-	    scopeSamples?: Record<string, Array<ScopeSample>>;
+	    scopeData?: Record<string, ScopeSeries>;
 	    shortCircuit?: ShortCircuitInfo;
 	    scenario?: ScenarioSnapshot;
 	
@@ -464,7 +464,7 @@ export namespace models {
 	        this.meterValues = source["meterValues"];
 	        this.switchPositions = source["switchPositions"];
 	        this.semiStates = this.convertValues(source["semiStates"], SemiState, true);
-	        this.scopeSamples = this.convertValues(source["scopeSamples"], Array<ScopeSample>, true);
+	        this.scopeData = this.convertValues(source["scopeData"], ScopeSeries, true);
 	        this.shortCircuit = this.convertValues(source["shortCircuit"], ShortCircuitInfo);
 	        this.scenario = this.convertValues(source["scenario"], ScenarioSnapshot);
 	    }

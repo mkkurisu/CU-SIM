@@ -40,7 +40,9 @@ func compLocalToWorld(c models.Component, lx, ly float64) (float64, float64) {
 	return c.X + lx*cos - ly*sin, c.Y + lx*sin + ly*cos
 }
 
-func pinExitSpec(compType string, pinCount, pinIdx int) (axis byte, sign float64, bodyEdge float64, ok bool) {
+func pinExitSpec(c models.Component, pinIdx int) (axis byte, sign float64, bodyEdge float64, ok bool) {
+	compType := c.Type
+	pinCount := len(c.Pins)
 	if pinIdx < 0 || pinIdx >= pinCount {
 		return 0, 0, 0, false
 	}
@@ -90,10 +92,18 @@ func pinExitSpec(compType string, pinCount, pinIdx int) (axis byte, sign float64
 			switch pinIdx {
 			case 0:
 				return 'x', -1, 16, true
-			case 1:
-				return 'y', -1, 20, true
-			case 2:
-				return 'y', 1, 20, true
+			case 1, 2:
+				relY := c.Pins[pinIdx].RelY
+				sign = 1.0
+				if relY < 0 {
+					sign = -1.0
+				} else if relY == 0 {
+					isP := compType == "bjt_pnp" || compType == "mosfet_p"
+					if (pinIdx == 1 && !isP) || (pinIdx == 2 && isP) {
+						sign = -1.0
+					}
+				}
+				return 'y', sign, 20, true
 			}
 		}
 		return 0, 0, 0, false
@@ -125,7 +135,7 @@ func pinExitSpec(compType string, pinCount, pinIdx int) (axis byte, sign float64
 }
 
 func pinLeadSegment(c models.Component, pinIdx int) (tipX, tipY, innerX, innerY float64, ok bool) {
-	axis, sign, bodyEdge, valid := pinExitSpec(c.Type, len(c.Pins), pinIdx)
+	axis, sign, bodyEdge, valid := pinExitSpec(c, pinIdx)
 	if !valid {
 		return 0, 0, 0, 0, false
 	}

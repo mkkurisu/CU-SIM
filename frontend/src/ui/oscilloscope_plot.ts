@@ -89,21 +89,21 @@ export function traceRingWaveform(
       pushPt(tk, pick(k), canConnect);
     }
   } else {
-    let curCol = -1, cFirst = 0, cMin = 0, cMax = 0, cLast = 0, colLastT = 0;
+    let curCol = -1, cMin = 0, cMax = 0, minIdx = 0, maxIdx = 0, colLastT = 0;
     const flush = () => {
       if (curCol < 0) return;
       const x = curCol + 0.5;
-      const aFirst = Math.abs(cFirst - cMin) <= Math.abs(cFirst - cMax) ? cMin : cMax;
-      const bSecond = aFirst === cMin ? cMax : cMin;
+      const firstVal = minIdx <= maxIdx ? cMin : cMax;
+      const secondVal = minIdx <= maxIdx ? cMax : cMin;
       if (!started) {
-        path.moveTo(x, toY(cFirst));
+        path.moveTo(x, toY(firstVal));
         started = true;
       } else {
-        path.lineTo(x, toY(cFirst));
+        path.lineTo(x, toY(firstVal));
       }
-      if (Math.abs(aFirst - cFirst) > 1e-12) path.lineTo(x, toY(aFirst));
-      if (Math.abs(bSecond - aFirst) > 1e-12) path.lineTo(x, toY(bSecond));
-      if (Math.abs(cLast - bSecond) > 1e-12) path.lineTo(x, toY(cLast));
+      if (Math.abs(secondVal - firstVal) > 1e-12) {
+        path.lineTo(x, toY(secondVal));
+      }
       lastT = colLastT;
     };
 
@@ -118,11 +118,10 @@ export function traceRingWaveform(
       if (col !== curCol) {
         flush();
         curCol = col;
-        cFirst = val; cMin = val; cMax = val; cLast = val;
+        cMin = val; cMax = val; minIdx = k; maxIdx = k;
       } else {
-        if (val < cMin) cMin = val;
-        if (val > cMax) cMax = val;
-        cLast = val;
+        if (val < cMin) { cMin = val; minIdx = k; }
+        if (val > cMax) { cMax = val; maxIdx = k; }
       }
       colLastT = tk;
     }

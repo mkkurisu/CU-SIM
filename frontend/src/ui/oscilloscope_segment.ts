@@ -31,11 +31,42 @@ export {
   splitScopeSegment,
 } from './oscilloscope_model';
 
+interface SegmentDomRefs {
+  canvas: HTMLCanvasElement | null;
+  liveBtn: HTMLButtonElement | null;
+  chips: Map<string, HTMLElement>;
+  lastChipText: Map<string, string | null>;
+  lastLiveHidden: boolean | null;
+  lastDomMs: number;
+  lastKey: string;
+}
+
 const canvasHits = new WeakMap<HTMLCanvasElement, ScopeCanvasTagHit[]>();
+const domRefsCache = new WeakMap<HTMLElement, SegmentDomRefs>();
 const metricsCache = new WeakMap<
   ScopeSegment,
   { atMs: number; msDiv: number; ringLen: number; lastT: number; frozen: boolean; followLive: boolean; viewEnd: number; m: ScopeMetrics }
 >();
+
+function getDomRefs(card: HTMLElement): SegmentDomRefs {
+  const existing = domRefsCache.get(card);
+  if (existing) return existing;
+  const chips = new Map<string, HTMLElement>();
+  card.querySelectorAll<HTMLElement>('.scope-metric-chip').forEach((el) => {
+    if (el.dataset.m) chips.set(el.dataset.m, el);
+  });
+  const refs: SegmentDomRefs = {
+    canvas: card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null,
+    liveBtn: card.querySelector('.scope-seg-live') as HTMLButtonElement | null,
+    chips,
+    lastChipText: new Map(),
+    lastLiveHidden: null,
+    lastDomMs: 0,
+    lastKey: '',
+  };
+  domRefsCache.set(card, refs);
+  return refs;
+}
 
 const METRIC_CHIPS: Array<{ key: string; tip: string }> = [
   { key: 'vRms', tip: 'Etkin Gerilim (Vrms) — AC/DC RMS gerilim değeri' },
@@ -47,7 +78,7 @@ const METRIC_CHIPS: Array<{ key: string; tip: string }> = [
   { key: 'freq', tip: 'Ölçülen Sinyal Frekansı (Hz) veya DC' },
   { key: 'duty', tip: 'Görev Döngüsü (Duty Cycle %) — Yüksek kalma yüzdesi' },
   { key: 'phase', tip: 'Faz Açısı (Phase °) — Gerilim ve akım arasındaki faz farkı' },
-  { key: 'msDiv', tip: 'Yatay Zaman Ölçeği (ms/div) — Ctrl+Tekerlek ile imlece yakınlaştır' },
+  { key: 'msDiv', tip: 'Yatay Zaman Ölçeği (ms/div) — Ctrl+Tekerlek ile yakınlaştır' },
   { key: 'paused', tip: 'Segment dalga kaydı duraklatıldı' },
 ];
 
@@ -150,6 +181,7 @@ export function buildScopeSegmentCard(seg: ScopeSegment, cb: SegmentCardCallback
 
   let panning = false;
   if (canvas) {
+    getDomRefs(card);
     bindScopeCanvasPan(canvas, cb.signal, () => seg.frozen, cb.onPan, (pState) => {
       panning = pState;
       if (pState) tooltipManager.hideManual();
@@ -173,40 +205,53 @@ export function drawScopeSegmentCard(
   card: HTMLElement,
   seg: ScopeSegment,
   panelTriggerMode: ScopeTriggerMode,
-  hoverRatio: number | null = null
+  hoverRatio: number | null = null,
+  forceDom = false
 ): void {
   normalizeSegmentTraces(seg);
-  const canvas = card.querySelector('.scope-seg-canvas') as HTMLCanvasElement | null;
-  if (!canvas) return;
+  const refs = getDomRefs(card);
+  if (!refs.canvas) return;
   const vp = resolveSegmentViewport(seg, panelTriggerMode);
   const m = getCachedMetrics(seg, vp);
   const p = seg.traces[0];
   const info = seg.info ?? DEFAULT_SCOPE_INFO;
   const anyP = seg.traces.some((t) => t.showP);
 
-  const liveBtn = card.querySelector('.scope-seg-live') as HTMLButtonElement | null;
-  if (liveBtn) liveBtn.hidden = seg.followLive !== false;
+  const liveHidden = seg.followLive !== false;
+  if (refs.liveBtn && refs.lastLiveHidden !== liveHidden) {
+    refs.liveBtn.hidden = liveHidden;
+    refs.lastLiveHidden = liveHidden;
+  }
 
-  const vals: Record<string, string | null> = {
-    vRms: p.showV && info.vRms ? `Vrms ${formatScopeVolt(m.vRms)}` : null,
-    vAvg: p.showV && info.vAvg ? `Vavg ${formatScopeVolt(m.vAvg)}` : null,
-    vPp: p.showV && info.vPp ? `Vpp ${formatScopeVolt(m.vPp)}` : null,
-    iRms: p.showI && info.iRms ? `Irms ${formatScopeAmp(m.iRms)}` : null,
-    iAvg: p.showI && info.iAvg ? `Iavg ${formatScopeAmp(m.iAvg)}` : null,
-    pAvg: (anyP || info.pAvg) && anyP ? `Pavg ${formatScopePower(m.pAvg)}` : null,
-    freq: info.freq ? formatScopeFreq(m.freqHz) : null,
-    duty: info.duty && m.dutyCyclePct !== null ? `Duty ${formatScopeDuty(m.dutyCyclePct)}` : null,
-    phase: info.phase && m.phaseDeg !== null ? `φ ${formatScopePhase(m.phaseDeg)}` : null,
-    msDiv: `${Number(seg.msPerDiv.toFixed(2))}ms/div`,
-    paused: seg.frozen ? 'DURAKLATILDI' : null,
-  };
-  card.querySelectorAll<HTMLElement>('.scope-metric-chip').forEach((chip) => {
-    const txt = vals[chip.dataset.m || ''] ?? null;
-    chip.hidden = txt === null;
-    if (txt !== null && chip.textContent !== txt) chip.textContent = txt;
-  });
+  const now = performance.now();
+  const domKey = `${seg.msPerDiv}|${seg.frozen}|${liveHidden}|${p.showV}|${p.showI}|${anyP}`;
+  if (forceDom || domKey !== refs.lastKey || now - refs.lastDomMs >= 110) {
+    refs.lastDomMs = now;
+    refs.lastKey = domKey;
+    const vals: Record<string, string | null> = {
+      vRms: p.showV && info.vRms ? `Vrms ${formatScopeVolt(m.vRms)}` : null,
+      vAvg: p.showV && info.vAvg ? `Vavg ${formatScopeVolt(m.vAvg)}` : null,
+      vPp: p.showV && info.vPp ? `Vpp ${formatScopeVolt(m.vPp)}` : null,
+      iRms: p.showI && info.iRms ? `Irms ${formatScopeAmp(m.iRms)}` : null,
+      iAvg: p.showI && info.iAvg ? `Iavg ${formatScopeAmp(m.iAvg)}` : null,
+      pAvg: (anyP || info.pAvg) && anyP ? `Pavg ${formatScopePower(m.pAvg)}` : null,
+      freq: info.freq ? formatScopeFreq(m.freqHz) : null,
+      duty: info.duty && m.dutyCyclePct !== null ? `Duty ${formatScopeDuty(m.dutyCyclePct)}` : null,
+      phase: info.phase && m.phaseDeg !== null ? `φ ${formatScopePhase(m.phaseDeg)}` : null,
+      msDiv: `${Number(seg.msPerDiv.toFixed(2))}ms/div`,
+      paused: seg.frozen ? 'DURAKLATILDI' : null,
+    };
+    refs.chips.forEach((chip, key) => {
+      const txt = vals[key] ?? null;
+      const prev = refs.lastChipText.get(key);
+      if (prev === txt) return;
+      refs.lastChipText.set(key, txt);
+      chip.hidden = txt === null;
+      if (txt !== null && chip.textContent !== txt) chip.textContent = txt;
+    });
+  }
 
-  canvasHits.set(canvas, drawScopeSegmentWaveform(canvas, seg, panelTriggerMode, hoverRatio, m, vp));
+  canvasHits.set(refs.canvas, drawScopeSegmentWaveform(refs.canvas, seg, panelTriggerMode, hoverRatio, m, vp));
 }
 
 function getCachedMetrics(seg: ScopeSegment, vp: ResolvedViewport): ScopeMetrics {
@@ -216,17 +261,18 @@ function getCachedMetrics(seg: ScopeSegment, vp: ResolvedViewport): ScopeMetrics
   const followLive = seg.followLive !== false;
   const now = performance.now();
   const cached = metricsCache.get(seg);
-  if (
-    cached &&
-    cached.msDiv === seg.msPerDiv &&
-    cached.ringLen === ringLen &&
-    cached.lastT === lastT &&
-    cached.frozen === seg.frozen &&
-    cached.followLive === followLive &&
-    Math.abs(cached.viewEnd - vp.viewEnd) < 1e-9 &&
-    (seg.frozen || !followLive || now - cached.atMs < 90)
-  ) {
-    return cached.m;
+  if (cached && cached.msDiv === seg.msPerDiv && cached.frozen === seg.frozen && cached.followLive === followLive) {
+    if (!seg.frozen && followLive && now - cached.atMs < 110) {
+      return cached.m;
+    }
+    if (
+      (seg.frozen || !followLive) &&
+      cached.ringLen === ringLen &&
+      cached.lastT === lastT &&
+      Math.abs(cached.viewEnd - vp.viewEnd) < 1e-9
+    ) {
+      return cached.m;
+    }
   }
 
   const i0 = ring.lowerBound(vp.viewStart);

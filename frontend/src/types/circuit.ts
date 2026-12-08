@@ -7,6 +7,7 @@ import type {
   ScopeSample,
   ScopeScaleMode,
   ScopeSegment,
+  ScopeSeries,
   ScopeTraceItem,
   ScopeTriggerMode,
 } from './scope';
@@ -20,6 +21,7 @@ export type {
   ScopeSample,
   ScopeScaleMode,
   ScopeSegment,
+  ScopeSeries,
   ScopeTraceItem,
   ScopeTriggerMode,
 };
@@ -245,7 +247,7 @@ export interface TickSnapshot {
   meterValues?: Record<string, number>;
   switchPositions?: Record<string, number>;
   semiStates?: Record<string, SemiState>;
-  scopeSamples?: Record<string, ScopeSample[]>;
+  scopeData?: Record<string, ScopeSeries>;
   shortCircuit: ShortCircuitInfo | null;
   scenario?: ScenarioSnapshot;
 }

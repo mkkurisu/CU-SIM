@@ -128,4 +128,3 @@ func (c *Controller) ScenarioAction(action string, value float64) (snap models.T
 	})
 	return snap
 }
-

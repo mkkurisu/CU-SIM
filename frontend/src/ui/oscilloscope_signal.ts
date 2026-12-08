@@ -1,5 +1,5 @@
 import type { Component, TickSnapshot } from '../types/circuit';
-import type { ScopeSample, ScopeSegment, ScopeTraceItem, ScopeTriggerMode } from '../types/scope';
+import type { ScopeSegment, ScopeSeries, ScopeTraceItem, ScopeTriggerMode } from '../types/scope';
 import {
   computeMaxZoomSpan,
   panViewport,
@@ -79,11 +79,11 @@ export function toggleSegmentFreeze(seg: ScopeSegment, panelTriggerMode: ScopeTr
   }
 }
 
-export function applySegmentPreRoll(seg: ScopeSegment, key: string, batch: ScopeSample[]): boolean {
-  if (batch.length === 0 || seg.frozen) return false;
+export function applySegmentPreRoll(seg: ScopeSegment, key: string, series: ScopeSeries): boolean {
+  if (!series?.t || series.t.length === 0 || seg.frozen) return false;
   const tr = seg.traces.find((t) => `${t.targetKind === 'component' ? 'c' : 'w'}:${t.targetId}` === key);
   if (!tr) return false;
-  tr.ring.prependPreRoll(batch);
+  tr.ring.prependPreRollSeries(series);
   if (seg.followLive !== false) {
     seg.viewEnd = tr.ring.lastT() ?? seg.viewEnd;
   }

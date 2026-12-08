@@ -83,18 +83,18 @@ func addCurrentSource(z []float64, nFrom, nTo int, val float64) {
 	}
 }
 
-func stampRHS(z []float64, dim, numNodes int, elems []Elem, t, subDt float64) {
+func stampRHS(z []float64, dim, numNodes int, elems []Elem, t, subDt, srcScale float64) {
 	for i := 0; i < dim; i++ {
 		z[i] = 0
 	}
 	for _, el := range elems {
 		switch el.compType {
 		case "dc_source":
-			z[numNodes+el.vBranchIdx] = el.voltage
+			z[numNodes+el.vBranchIdx] = el.voltage * srcScale
 		case "dc_current_source":
-			stampCurrentSourceRHS(z, el)
+			stampCurrentSourceRHS(z, el, srcScale)
 		case "ac_source":
-			z[numNodes+el.vBranchIdx] = el.vrms * math.Sqrt2 * math.Sin(2.0*math.Pi*el.freq*t+el.phaseRad)
+			z[numNodes+el.vBranchIdx] = srcScale * el.vrms * math.Sqrt2 * math.Sin(2.0*math.Pi*el.freq*t+el.phaseRad)
 		case "pwm_source":
 			tEval := math.Max(0, t-0.5*subDt)
 			phase := math.Mod(tEval*el.freq, 1.0)
@@ -105,7 +105,7 @@ func stampRHS(z []float64, dim, numNodes int, elems []Elem, t, subDt float64) {
 			if el.duty >= 1.0 || (el.duty > 0 && phase < el.duty) {
 				vOut = el.vHigh
 			}
-			z[numNodes+el.vBranchIdx] = vOut
+			z[numNodes+el.vBranchIdx] = vOut * srcScale
 		case "ammeter":
 			z[numNodes+el.vBranchIdx] = 0
 		case "capacitor":

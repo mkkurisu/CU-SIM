@@ -36,23 +36,24 @@ type StepResult struct {
 
 // Engine executes pure Go Modified Nodal Analysis with LU caching and transient companion models.
 type Engine struct {
-	mu          sync.Mutex
-	simTime     float64
-	netlist     *Netlist
-	flow        *flowSolver
-	flowSig     string
-	elems       []Elem
-	elemMem     map[string]elemMemory
-	numBranches int
-	lu          LUFactor
-	matKey      string
-	aBuf        []float64
-	zBuf        []float64
-	xBuf        []float64
+	mu                   sync.Mutex
+	simTime              float64
+	netlist              *Netlist
+	flow                 *flowSolver
+	flowSig              string
+	elems                []Elem
+	elemMem              map[string]elemMemory
+	numBranches          int
+	lu                   LUFactor
+	matKey               string
+	aBuf                 []float64
+	zBuf                 []float64
+	xBuf                 []float64
 	stats                *rollingStats
 	preRoll              *preRollBuffer
 	sourceCurrentPassive bool
 	nlFactorValid        bool
+	lastTopoHash         string
 	CacheHits            uint64
 	FactorCount          uint64
 }
@@ -81,7 +82,7 @@ func (e *Engine) SimTime() float64 {
 }
 
 // PreRoll returns recent background scope history for the requested target keys.
-func (e *Engine) PreRoll(keys []string) map[string][]models.ScopeSample {
+func (e *Engine) PreRoll(keys []string) map[string]models.ScopeSeries {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.preRoll.snapshotKeys(keys)
@@ -105,6 +106,7 @@ func (e *Engine) Reset() {
 	e.lu.Invalidate()
 	e.matKey = ""
 	e.nlFactorValid = false
+	e.lastTopoHash = ""
 	e.flow = nil
 	e.flowSig = ""
 	e.stats.clear()
@@ -139,6 +141,7 @@ func (e *Engine) PruneMissing(p models.Project) {
 	e.lu.Invalidate()
 	e.matKey = ""
 	e.nlFactorValid = false
+	e.lastTopoHash = ""
 	e.flow = nil
 	e.flowSig = ""
 }
@@ -189,6 +192,14 @@ func (e *Engine) Step(
 	if sc := detectDirectSourceShort(elems); sc != nil {
 		res.ShortCircuit = sc
 		return res
+	}
+	topoHash := buildCircuitTopoHash(nl, elems)
+	if topoHash != e.lastTopoHash {
+		resetNonlinearElems(elems, e.elemMem)
+		e.lu.Invalidate()
+		e.matKey = ""
+		e.nlFactorValid = false
+		e.lastTopoHash = topoHash
 	}
 	dim := nl.NumNodes + numBranches
 	if dim == 0 {

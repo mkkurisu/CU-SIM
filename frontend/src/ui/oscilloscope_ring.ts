@@ -1,4 +1,4 @@
-import type { ScopeRingLike, ScopeSample, ScopeWindowStats } from '../types/scope';
+import type { ScopeRingLike, ScopeSample, ScopeSeries, ScopeWindowStats } from '../types/scope';
 
 export const RING_CAPACITY = 65536;
 
@@ -78,41 +78,93 @@ export class ScopeRingBuffer implements ScopeRingLike {
     return didReset;
   }
 
+  ingestSeries(series: ScopeSeries): boolean {
+    const tArr = series?.t;
+    const vArr = series?.v;
+    const iArr = series?.i;
+    if (!tArr || !vArr || !iArr) return false;
+    const len = Math.min(tArr.length, vArr.length, iArr.length);
+    let didReset = false;
+    for (let k = 0; k < len; k++) {
+      if (this.push(tArr[k], vArr[k], iArr[k])) didReset = true;
+    }
+    return didReset;
+  }
+
   prependPreRoll(preRoll: ScopeSample[]): void {
     if (!preRoll || preRoll.length === 0) return;
+    const n = preRoll.length;
+    const tArr = new Float64Array(n);
+    const vArr = new Float64Array(n);
+    const iArr = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      const pt = preRoll[k];
+      tArr[k] = pt ? pt.t : NaN;
+      vArr[k] = pt ? pt.v : NaN;
+      iArr[k] = pt ? pt.i : NaN;
+    }
+    this.prependPreRollArrays(tArr, vArr, iArr);
+  }
+
+  prependPreRollSeries(series: ScopeSeries): void {
+    if (!series?.t || !series.v || !series.i) return;
+    this.prependPreRollArrays(series.t, series.v, series.i);
+  }
+
+  private prependPreRollArrays(tArr: ArrayLike<number>, vArr: ArrayLike<number>, iArr: ArrayLike<number>): void {
+    const len = Math.min(tArr.length, vArr.length, iArr.length);
+    if (len === 0) return;
     if (this.count === 0) {
-      this.ingestBatch(preRoll);
+      for (let k = 0; k < len; k++) this.push(tArr[k], vArr[k], iArr[k]);
       return;
     }
     const existingFirst = this.tBuf[this.head];
     const existingLast = this.tAt(this.count - 1);
-    const lastIncoming = preRoll[preRoll.length - 1];
-    if (!lastIncoming || !Number.isFinite(lastIncoming.t) || lastIncoming.t > existingLast + 1e-9) return;
+    const lastT = tArr[len - 1];
+    if (!Number.isFinite(lastT) || lastT > existingLast + 1e-9) return;
 
-    const older: ScopeSample[] = [];
+    const olderT: number[] = [];
+    const olderV: number[] = [];
+    const olderI: number[] = [];
     let prevT = -Infinity;
-    for (let k = 0; k < preRoll.length; k++) {
-      const pt = preRoll[k];
-      if (!pt || !Number.isFinite(pt.t) || !Number.isFinite(pt.v) || !Number.isFinite(pt.i)) continue;
-      if (pt.t >= existingFirst - 1e-9) break;
-      if (pt.t > prevT + 1e-9) {
-        older.push(pt);
-        prevT = pt.t;
+    for (let k = 0; k < len; k++) {
+      const t = tArr[k], v = vArr[k], cur = iArr[k];
+      if (!Number.isFinite(t) || !Number.isFinite(v) || !Number.isFinite(cur)) continue;
+      if (t >= existingFirst - 1e-9) break;
+      if (t > prevT + 1e-9) {
+        olderT.push(t);
+        olderV.push(v);
+        olderI.push(cur);
+        prevT = t;
       }
     }
-    if (older.length === 0) return;
+    if (olderT.length === 0) return;
 
-    const existing = this.toArray();
-    const combined = older.concat(existing);
-    const start = combined.length > this.capacity ? combined.length - this.capacity : 0;
-    this.clear();
-    for (let k = start; k < combined.length; k++) {
-      const s = combined[k];
-      this.tBuf[this.count] = s.t;
-      this.vBuf[this.count] = s.v;
-      this.iBuf[this.count] = s.i;
-      this.count++;
+    const total = olderT.length + this.count;
+    const drop = total > this.capacity ? total - this.capacity : 0;
+    const nextT = new Float64Array(this.capacity);
+    const nextV = new Float64Array(this.capacity);
+    const nextI = new Float64Array(this.capacity);
+    let outIdx = 0;
+    for (let k = drop; k < olderT.length; k++) {
+      nextT[outIdx] = olderT[k];
+      nextV[outIdx] = olderV[k];
+      nextI[outIdx] = olderI[k];
+      outIdx++;
     }
+    const existStart = Math.max(0, drop - olderT.length);
+    for (let k = existStart; k < this.count; k++) {
+      const s = this.slot(k);
+      nextT[outIdx] = this.tBuf[s];
+      nextV[outIdx] = this.vBuf[s];
+      nextI[outIdx] = this.iBuf[s];
+      outIdx++;
+    }
+    this.tBuf = nextT;
+    this.vBuf = nextV;
+    this.iBuf = nextI;
+    this.head = 0;
+    this.count = outIdx;
   }
 
   firstIndexAtOrAfter(targetT: number): number {

@@ -84,7 +84,7 @@ func stampCurrentSourceMatrix(a []float64, dim int, el Elem) {
 	stampConductance(a, dim, el.n0, el.n1, currentSourceG)
 }
 
-func stampCurrentSourceRHS(z []float64, el Elem) {
+func stampCurrentSourceRHS(z []float64, el Elem, srcScale float64) {
 	if el.openCircuit {
 		return
 	}
@@ -96,7 +96,7 @@ func stampCurrentSourceRHS(z []float64, el Elem) {
 		addCurrentSource(z, el.n0, el.n1, -currentSourceClampG*currentSourceComplianceV)
 		return
 	}
-	addCurrentSource(z, el.n0, el.n1, el.current)
+	addCurrentSource(z, el.n0, el.n1, el.current*srcScale)
 }
 
 func checkCurrentSourceCompliance(x []float64, elems []Elem) bool {

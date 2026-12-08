@@ -9,6 +9,7 @@ import {
 import { traceRingWaveform, type Path2DLike } from '../src/ui/oscilloscope_plot.ts';
 import { ScopeRingBuffer } from '../src/ui/oscilloscope_ring.ts';
 import {
+  computeLeftBaselineX,
   computeMaxZoomSpan,
   panViewport,
   resolveSegmentViewport,
@@ -62,31 +63,37 @@ function makeSegment(samples: ScopeSample[]): ScopeSegment {
   };
 }
 
-test('zoomAtCursor preserves tCursor pixel ratio and clamps within [tFirst, tLatest]', () => {
+test('zoomAtCursor locks to right edge in live mode and keeps viewEnd clamped in manual pan', () => {
   const oldStart = 1.0;
   const oldEnd = 1.1; // 100ms window
-  for (const r of [0.25, 0.5, 0.75]) {
-    const tCursor = oldStart + r * (oldEnd - oldStart);
-    const zoomedIn = zoomAtCursor({ viewStart: oldStart, viewEnd: oldEnd, followLive: false, frozen: true }, 0.02, r, 0.0, 2.0);
-    assert.equal(zoomedIn.followLive, false);
-    const ratioIn = (tCursor - zoomedIn.viewStart) / (zoomedIn.viewEnd - zoomedIn.viewStart);
-    assert.ok(Math.abs(ratioIn - r) < 1e-12, `zoom-in ratio mismatch for r=${r}: got ${ratioIn}`);
+  for (const r of [0.1, 0.5, 0.95]) {
+    // Live mode: always locks to right edge (tLatest = 1.1) and preserves followLive = true.
+    const liveZoom = zoomAtCursor({ viewStart: oldStart, viewEnd: oldEnd, followLive: true, frozen: false }, 0.02, r, 0.0, 1.1);
+    assert.equal(liveZoom.followLive, true);
+    assert.ok(Math.abs(liveZoom.viewEnd - 1.1) < 1e-12);
+    assert.ok(Math.abs(liveZoom.viewStart - 1.08) < 1e-12);
 
-    const zoomedOut = zoomAtCursor({ viewStart: zoomedIn.viewStart, viewEnd: zoomedIn.viewEnd, followLive: false, frozen: true }, 0.1, r, 0.0, 2.0);
-    const ratioOut = (tCursor - zoomedOut.viewStart) / (zoomedOut.viewEnd - zoomedOut.viewStart);
-    assert.ok(Math.abs(ratioOut - r) < 1e-12, `zoom-out ratio mismatch for r=${r}: got ${ratioOut}`);
+    // Panned mode: preserves right edge viewEnd clamped within [tFirst + span, tLatest].
+    const pannedIn = zoomAtCursor({ viewStart: oldStart, viewEnd: oldEnd, followLive: false, frozen: true }, 0.02, r, 0.0, 2.0);
+    assert.equal(pannedIn.followLive, false);
+    assert.ok(Math.abs(pannedIn.viewEnd - 1.1) < 1e-12);
+    assert.ok(Math.abs(pannedIn.viewStart - 1.08) < 1e-12);
   }
 
-  // Live zoom on left/center (r < 0.90) locks onto cursor and disables followLive.
-  const liveMid = zoomAtCursor({ viewStart: 1.0, viewEnd: 1.1, followLive: true, frozen: false }, 0.02, 0.5, 0.0, 1.1);
-  assert.equal(liveMid.followLive, false);
-  const tCurMid = 1.0 + 0.5 * 0.1;
-  assert.ok(Math.abs((tCurMid - liveMid.viewStart) / 0.02 - 0.5) < 1e-12);
+  // When dataSpan < span, panViewport keeps viewEnd <= tLatest (never pushes past tLatest).
+  const pShort = panViewport(0.02, 0.1, -500, 1000, 0.0, 0.02);
+  assert.ok(pShort.viewEnd <= 0.02 + 1e-12);
+  assert.ok(Math.abs(pShort.viewEnd - 0.02) < 1e-12);
 
-  // Live zoom near right edge (r >= 0.90) keeps followLive anchored to tLatest.
-  const liveRight = zoomAtCursor({ viewStart: 1.0, viewEnd: 1.1, followLive: true, frozen: false }, 0.02, 0.95, 0.0, 1.1);
-  assert.equal(liveRight.followLive, true);
-  assert.ok(Math.abs(liveRight.viewEnd - 1.1) < 1e-12);
+  // Left baseline X is > 0 when simulation history is shorter than the window span.
+  const segShort = makeSegment([
+    { t: 0.0, v: 5, i: 0.01 },
+    { t: 0.02, v: 5, i: 0.01 },
+  ]);
+  segShort.msPerDiv = 10; // span = 0.1s
+  const vpShort = resolveSegmentViewport(segShort, 'free');
+  const bx = computeLeftBaselineX(vpShort, 500);
+  assert.ok(Math.abs(bx - 400) < 1e-6, `expected 80ms empty left baseline = 400px, got ${bx}`);
 
   // Max zoom-out span guard prevents blanking 90% of screen.
   assert.equal(computeMaxZoomSpan(0.0, 0.1), 0.5);
@@ -111,7 +118,7 @@ test('panViewport shifts window proportionally and clamps strictly within [tFirs
   assert.ok(Math.abs(pRight.viewEnd - 10.0) < 1e-12);
 });
 
-test('ScopeRingBuffer monotonic reset clears ring and prependPreRoll prepends older history', () => {
+test('ScopeRingBuffer monotonic reset clears ring and prependPreRollSeries prepends older history', () => {
   const ring = new ScopeRingBuffer();
   const batch1: ScopeSample[] = [];
   for (let k = 0; k <= 50; k++) batch1.push({ t: k * 0.01, v: 5, i: 0.01 });
@@ -119,19 +126,24 @@ test('ScopeRingBuffer monotonic reset clears ring and prependPreRoll prepends ol
   assert.equal(ring.length, 51);
 
   // Timestamp went backward (simulation reset): ring must wipe before pushing t=0.01.
-  const didReset = ring.ingestBatch([{ t: 0.01, v: 2, i: 0.004 }]);
+  const didReset = ring.ingestSeries({ t: [0.01], v: [2], i: [0.004] });
   assert.equal(didReset, true);
   assert.equal(ring.length, 1);
   assert.equal(ring.firstT(), 0.01);
 
   const ringLive = new ScopeRingBuffer();
-  ringLive.ingestBatch([
-    { t: 0.51, v: 5, i: 0.01 },
-    { t: 0.52, v: 5, i: 0.01 },
-  ]);
-  const preRoll: ScopeSample[] = [];
-  for (let k = 0; k <= 50; k++) preRoll.push({ t: k * 0.01, v: k * 0.1, i: 0.001 });
-  ringLive.prependPreRoll(preRoll);
+  ringLive.ingestSeries({
+    t: [0.51, 0.52],
+    v: [5, 5],
+    i: [0.01, 0.01],
+  });
+  const preT: number[] = [], preV: number[] = [], preI: number[] = [];
+  for (let k = 0; k <= 50; k++) {
+    preT.push(k * 0.01);
+    preV.push(k * 0.1);
+    preI.push(0.001);
+  }
+  ringLive.prependPreRollSeries({ t: preT, v: preV, i: preI });
   assert.equal(ringLive.firstT(), 0);
   assert.equal(ringLive.lastT(), 0.52);
   assert.equal(ringLive.length, 53);

@@ -1,5 +1,5 @@
 import type { Component, TickSnapshot, Wire } from '../types/circuit';
-import type { ScopeLayoutRow, ScopeSample, ScopeSegment, ScopeTriggerMode } from '../types/scope';
+import type { ScopeLayoutRow, ScopeSegment, ScopeSeries, ScopeTriggerMode } from '../types/scope';
 import {
   applyDockDrop, buildScopeShellHtml, dockSegment, renderScopeSegmentsLayout,
   startSegmentDrag, syncLayoutRows, syncScopeToolbarDom, undockSegment, type DropZone,
@@ -40,9 +40,14 @@ export class OscilloscopePanel {
   private onResize: () => void;
   private onWatchChange?: (enabled: boolean, activeKeys: string[]) => void;
   private onSelectTarget?: (kind: 'component' | 'wire', id: string) => void;
-  private onRequestPreRoll?: (keys: string[]) => Promise<Record<string, ScopeSample[]> | null>;
+  private onRequestPreRoll?: (keys: string[]) => Promise<Record<string, ScopeSeries> | null>;
   private ac = new AbortController();
   private renderAc = new AbortController();
+  private rafId = 0;
+  private dirtyAll = false;
+  private dirtyIds = new Set<string>();
+  private cardMap = new Map<string, HTMLElement>();
+  private toolbarLastMs = 0;
 
   constructor(
     root: HTMLElement, floatHost: HTMLElement, onResize: () => void,
@@ -51,7 +56,7 @@ export class OscilloscopePanel {
     onWatchChange?: (enabled: boolean, activeKeys: string[]) => void,
     initialTriggerMode: ScopeTriggerMode = 'free',
     onSelectTarget?: (kind: 'component' | 'wire', id: string) => void,
-    onRequestPreRoll?: (keys: string[]) => Promise<Record<string, ScopeSample[]> | null>
+    onRequestPreRoll?: (keys: string[]) => Promise<Record<string, ScopeSeries> | null>
   ) {
     this.root = root; this.floatHost = floatHost; this.onResize = onResize;
     this.segments = initialSegments; this.segments.forEach(normalizeSegmentTraces);
@@ -75,6 +80,8 @@ export class OscilloscopePanel {
   }
 
   destroy(): void {
+    if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = 0; }
+    this.dirtyIds.clear(); this.cardMap.clear();
     this.renderAc.abort(); this.ac.abort();
     closeScopeContextMenu(); tooltipManager.hideManual(); this.floatHost.innerHTML = '';
   }
@@ -125,8 +132,8 @@ export class OscilloscopePanel {
   private hydratePreRoll(seg: ScopeSegment, key: string): void {
     if (!this.onRequestPreRoll) return;
     void this.onRequestPreRoll([key]).then((res) => {
-      const batch = res?.[key];
-      if (batch && this.segments.includes(seg) && applySegmentPreRoll(seg, key, batch)) this.drawSegment(seg);
+      const series = res?.[key];
+      if (series && this.segments.includes(seg) && applySegmentPreRoll(seg, key, series)) this.scheduleDraw(seg.id);
     }).catch(() => {});
   }
 
@@ -135,24 +142,30 @@ export class OscilloscopePanel {
     const compMap = new Map(components.map((c) => [c.id, c]));
     const wireMap = new Map(wires.map((w) => [w.id, w]));
     for (const seg of this.segments) appendSegmentTickSamples(seg, compMap, wireMap, snap);
-    this.syncToolbar(); this.drawAllSegments();
+    const now = performance.now();
+    if (now - this.toolbarLastMs >= 110) {
+      this.toolbarLastMs = now;
+      this.syncToolbar();
+    }
+    this.scheduleDraw();
   }
 
   private ensureOpen(): void {
     if (this.open) return;
     this.open = true; this.bodyEl.hidden = false; this.resizerEl.hidden = false; this.controlsEl.hidden = false;
     this.bodyEl.style.height = `${this.heightPx}px`; this.toggleBtn.textContent = '▼ Osiloskop';
-    requestAnimationFrame(() => { this.drawAllSegments(); this.onResize(); });
+    this.scheduleDraw();
+    requestAnimationFrame(() => this.onResize());
   }
 
   private getSelected(): ScopeSegment | null { return this.selectedId ? this.segments.find((s) => s.id === this.selectedId) ?? null : null; }
-  private applyZoom(seg: ScopeSegment, dir: -1 | 1, fine: boolean, cursorRatio: number): void { applySegmentZoom(seg, dir, fine, cursorRatio, this.triggerMode); this.syncToolbar(); this.drawSegment(seg); }
-  private applyPan(seg: ScopeSegment, deltaX: number, plotWidth: number): void { if (applySegmentPan(seg, deltaX, plotWidth, this.triggerMode)) this.drawSegment(seg); }
-  private toggleFreeze(seg: ScopeSegment): void { toggleSegmentFreeze(seg, this.triggerMode); this.notifyWatch(); this.syncToolbar(); this.drawSegment(seg); }
+  private applyZoom(seg: ScopeSegment, dir: -1 | 1, fine: boolean, cursorRatio: number): void { applySegmentZoom(seg, dir, fine, cursorRatio, this.triggerMode); this.syncToolbar(); this.scheduleDraw(seg.id); }
+  private applyPan(seg: ScopeSegment, deltaX: number, plotWidth: number): void { if (applySegmentPan(seg, deltaX, plotWidth, this.triggerMode)) this.scheduleDraw(seg.id); }
+  private toggleFreeze(seg: ScopeSegment): void { toggleSegmentFreeze(seg, this.triggerMode); this.notifyWatch(); this.syncToolbar(); this.scheduleDraw(seg.id); }
   private returnLive(seg: ScopeSegment): void {
     seg.followLive = true;
     if (seg.frozen) { seg.frozen = false; this.notifyWatch(); }
-    this.syncToolbar(); this.drawAllSegments();
+    this.syncToolbar(); this.scheduleDraw();
   }
 
   private bindControls(): void {
@@ -160,22 +173,22 @@ export class OscilloscopePanel {
       this.open = !this.open; this.bodyEl.hidden = !this.open; this.resizerEl.hidden = !this.open; this.controlsEl.hidden = !this.open;
       this.bodyEl.style.height = this.open ? `${this.heightPx}px` : '0px';
       this.toggleBtn.textContent = this.open ? '▼ Osiloskop' : '▲ Osiloskop';
-      this.notifyWatch(); requestAnimationFrame(() => { this.drawAllSegments(); this.onResize(); });
+      this.notifyWatch(); this.scheduleDraw(); requestAnimationFrame(() => this.onResize());
     });
     this.triggerBtn.addEventListener('click', () => {
       this.triggerMode = this.triggerMode === 'free' ? 'trigger' : 'free';
       for (const s of this.segments) s.triggerMode = this.triggerMode;
-      this.syncToolbar(); this.drawAllSegments();
+      this.syncToolbar(); this.scheduleDraw();
     });
     for (const [id, dir] of [['#scope-zoom-in', -1], ['#scope-zoom-out', 1]] as const) {
       this.root.querySelector(id)?.addEventListener('click', () => {
         const s = this.getSelected();
-        if (s) this.applyZoom(s, dir, false, s.frozen || s.followLive === false ? 0.5 : 1.0);
+        if (s) this.applyZoom(s, dir, false, 1.0);
       });
     }
     this.freezeBtn.addEventListener('click', () => { const s = this.getSelected(); if (s) this.toggleFreeze(s); });
     bindScopeResizer(this.resizerEl, this.ac.signal, () => this.heightPx, (h) => {
-      this.heightPx = h; this.bodyEl.style.height = `${h}px`; this.drawAllSegments(); this.onResize();
+      this.heightPx = h; this.bodyEl.style.height = `${h}px`; this.scheduleDraw(); this.onResize();
     });
   }
 
@@ -193,13 +206,14 @@ export class OscilloscopePanel {
       onClose: () => this.closeSegment(seg.id),
       onDock: () => { this.layoutRows = dockSegment(this.layoutRows, seg); this.ensureOpen(); this.refreshView(); },
       onReturnLive: () => this.returnLive(seg),
-      onToggleTrace: () => { this.syncToolbar(); this.drawAllSegments(); },
+      onToggleTrace: () => { this.syncToolbar(); this.scheduleDraw(); },
       onWheelZoom: (dir, fine, ratio) => this.applyZoom(seg, dir, fine, ratio),
       onPan: (dx, pw) => this.applyPan(seg, dx, pw),
-      onHover: (ratio) => { if (!this.floatingBusy) { this.hoverRatio = ratio; this.drawAllSegments(); } },
-      onHoverLeave: () => { this.hoverRatio = null; this.drawAllSegments(); },
+      onHover: (ratio) => { if (!this.floatingBusy) { this.hoverRatio = ratio; this.scheduleDraw(); } },
+      onHoverLeave: () => { this.hoverRatio = null; this.scheduleDraw(); },
       onContextMenu: (cx, cy) => this.openSegmentMenu(seg, cx, cy),
     });
+    this.cardMap.set(seg.id, card);
     const dragOrigin = seg.undocked ? card.querySelector('.scope-seg-header') : card.querySelector('.scope-drag-handle');
     (dragOrigin as HTMLElement | null)?.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
@@ -220,7 +234,7 @@ export class OscilloscopePanel {
     if (busy) {
       this.hoverRatio = null;
       tooltipManager.hideManual();
-      this.drawAllSegments();
+      this.scheduleDraw();
     }
   }
 
@@ -240,9 +254,9 @@ export class OscilloscopePanel {
         else this.layoutRows = undockSegment(this.layoutRows, seg, cx, cy);
         this.refreshView();
       },
-      onSetScaleMode: (mode) => { seg.scaleMode = mode; if (mode !== 'max') { seg.peakMaxV = 0; seg.peakMaxI = 0; seg.peakMaxP = 0; } this.drawAllSegments(); },
+      onSetScaleMode: (mode) => { seg.scaleMode = mode; if (mode !== 'max') { seg.peakMaxV = 0; seg.peakMaxI = 0; seg.peakMaxP = 0; } this.scheduleDraw(); },
       onToggleFreeze: () => this.toggleFreeze(seg),
-      onReset: () => { resetScopeSegment(seg); this.drawAllSegments(); },
+      onReset: () => { resetScopeSegment(seg); this.scheduleDraw(); },
       onExportCSV: () => { void exportScopeSegmentCSV(seg); },
       onOpenProperties: () => openScopePropertiesModal(seg, this.triggerMode, () => { this.renderSegments(); this.syncToolbar(); }),
       onClose: () => this.closeSegment(seg.id),
@@ -263,27 +277,39 @@ export class OscilloscopePanel {
   private renderSegments(): void {
     this.renderAc.abort();
     this.renderAc = new AbortController();
+    this.cardMap.clear();
     this.layoutRows = syncLayoutRows(this.layoutRows, this.segments);
     renderScopeSegmentsLayout(
       this.segmentsEl, this.floatHost, this.layoutRows, this.segments, this.renderAc.signal,
-      (seg, ref) => this.buildCard(seg, ref), () => this.drawAllSegments(), (seg) => this.drawSegment(seg), (busy) => this.setFloatingBusy(busy)
+      (seg, ref) => this.buildCard(seg, ref), () => this.scheduleDraw(), (seg) => this.scheduleDraw(seg.id), (busy) => this.setFloatingBusy(busy)
     );
-    this.drawAllSegments();
+    this.scheduleDraw();
   }
 
   private syncSelectedClass(): void {
-    for (const host of [this.segmentsEl, this.floatHost]) {
-      host.querySelectorAll<HTMLElement>('.scope-segment[data-seg-id]').forEach((el) => el.classList.toggle('selected', el.dataset.segId === this.selectedId));
+    for (const card of this.cardMap.values()) {
+      card.classList.toggle('selected', card.dataset.segId === this.selectedId);
     }
   }
 
-  private drawSegment(seg: ScopeSegment): void {
-    const sel = `.scope-segment[data-seg-id="${seg.id}"]`;
-    const card = this.segmentsEl.querySelector<HTMLElement>(sel) || this.floatHost.querySelector<HTMLElement>(sel);
-    if (card) drawScopeSegmentCard(card, seg, this.triggerMode, this.floatingBusy ? null : this.hoverRatio);
+  private scheduleDraw(segId?: string): void {
+    if (segId) this.dirtyIds.add(segId);
+    else this.dirtyAll = true;
+    if (this.rafId !== 0) return;
+    this.rafId = requestAnimationFrame(() => this.flushFrame());
   }
 
-  private drawAllSegments(): void {
-    for (const seg of this.segments) { if (this.open || seg.undocked) this.drawSegment(seg); }
+  private flushFrame(): void {
+    this.rafId = 0;
+    const drawAll = this.dirtyAll;
+    this.dirtyAll = false;
+    const ids = new Set(this.dirtyIds);
+    this.dirtyIds.clear();
+    const hover = this.floatingBusy ? null : this.hoverRatio;
+    for (const seg of this.segments) {
+      if ((!this.open && !seg.undocked) || (!drawAll && !ids.has(seg.id))) continue;
+      const card = this.cardMap.get(seg.id);
+      if (card) drawScopeSegmentCard(card, seg, this.triggerMode, hover);
+    }
   }
 }

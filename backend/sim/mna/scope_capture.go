@@ -7,8 +7,8 @@ import (
 )
 
 const (
-	maxDirectScopeSubsteps = 256
-	compressedScopeBins    = 128
+	maxDirectScopeSubsteps = 160
+	compressedScopeBins    = 76
 )
 
 type scopeBinAccum struct {

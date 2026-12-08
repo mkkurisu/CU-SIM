@@ -9,7 +9,7 @@ import (
 	"github.com/mkkurisu/cu-sim/backend/models"
 )
 
-const eps = 1.0
+const eps = 2.0
 
 // TopologyResult holds per-wire net colors, pre-bridge copper node IDs, pin net tags, net roots, and short status.
 type TopologyResult struct {
@@ -179,17 +179,18 @@ func wiresConnect(a, b models.Wire) bool {
 }
 
 func pointOnSegment(px, py, x1, y1, x2, y2 float64) bool {
-	minX, maxX := math.Min(x1, x2)-eps, math.Max(x1, x2)+eps
-	minY, maxY := math.Min(y1, y2)-eps, math.Max(y1, y2)+eps
-	if px < minX || px > maxX || py < minY || py > maxY {
-		return false
-	}
 	dx, dy := x2-x1, y2-y1
-	length := math.Hypot(dx, dy)
-	if length <= eps {
+	lenSq := dx*dx + dy*dy
+	if lenSq <= eps*eps {
 		return math.Hypot(px-x1, py-y1) <= eps
 	}
-	return (math.Abs((px-x1)*dy-(py-y1)*dx) / length) <= eps
+	t := ((px-x1)*dx + (py-y1)*dy) / lenSq
+	if t < 0 {
+		t = 0
+	} else if t > 1 {
+		t = 1
+	}
+	return math.Hypot(px-(x1+t*dx), py-(y1+t*dy)) <= eps
 }
 
 func sourceTagForPin(compType string, pin models.Pin) string {

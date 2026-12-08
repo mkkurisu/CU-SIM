@@ -33,9 +33,14 @@ export function clampViewEnd(viewEnd: number, span: number, tFirst: number, tLat
   if (dataSpan >= span) {
     return Math.max(tFirst + span, Math.min(tLatest, viewEnd));
   }
-  const minEnd = Math.min(tLatest, tFirst + span);
-  const maxEnd = Math.max(tLatest, tFirst + span);
-  return Math.max(minEnd, Math.min(maxEnd, viewEnd));
+  return tLatest;
+}
+
+export function computeLeftBaselineX(vp: ResolvedViewport, width: number): number {
+  if (vp.tFirst === null || vp.tLatest === null || vp.viewStart >= vp.tFirst || vp.span <= 0) {
+    return 0;
+  }
+  return Math.max(0, Math.min(width, ((vp.tFirst - vp.viewStart) / vp.span) * width));
 }
 
 export function computeMaxZoomSpan(tFirst: number | null, tLatest: number | null): number {
@@ -128,19 +133,15 @@ export function resolveSegmentViewport(
 export function zoomAtCursor(
   cur: ScopeViewportState,
   newSpan: number,
-  cursorRatio: number,
+  _cursorRatio: number,
   tFirst: number | null,
   tLatest: number | null
 ): { viewStart: number; viewEnd: number; followLive: boolean } {
-  const r = Math.max(0, Math.min(1, cursorRatio));
-  const oldSpan = Math.max(1e-9, cur.viewEnd - cur.viewStart);
-  const tCursor = cur.viewStart + r * oldSpan;
-
-  if (!cur.frozen && cur.followLive && r >= 0.9) {
+  if (cur.followLive) {
     const ve = tLatest ?? cur.viewEnd;
     return { viewStart: ve - newSpan, viewEnd: ve, followLive: true };
   }
-  let newViewEnd = tCursor + (1 - r) * newSpan;
+  let newViewEnd = cur.viewEnd;
   if (tFirst !== null && tLatest !== null) {
     newViewEnd = clampViewEnd(newViewEnd, newSpan, tFirst, tLatest);
   }

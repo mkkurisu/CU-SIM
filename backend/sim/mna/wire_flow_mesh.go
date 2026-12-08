@@ -7,13 +7,13 @@ type copperIsland struct {
 	edges     []netEdge // edges belonging to this island (referencing global u, v)
 	meshEdges []netEdge // localized u, v edges for Laplacian solve
 	isTree    bool
-	parent  []int // local parent index (-1 for root 0)
-	parEdge []int // index into island.edges (-1 for root 0)
-	order   []int // local BFS order
-	lu      LUFactor
-	aBuf    []float64
-	rhsBuf  []float64
-	phiBuf  []float64
+	parent    []int // local parent index (-1 for root 0)
+	parEdge   []int // index into island.edges (-1 for root 0)
+	order     []int // local BFS order
+	lu        LUFactor
+	aBuf      []float64
+	rhsBuf    []float64
+	phiBuf    []float64
 }
 
 func buildCopperIslands(numVerts int, edges []netEdge) []*copperIsland {

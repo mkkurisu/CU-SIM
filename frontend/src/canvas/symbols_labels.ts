@@ -2,7 +2,7 @@ import { t } from '../i18n';
 import type { Component, Language, SymbolStandard } from '../types/circuit';
 import { extractDisplayTag } from './id_utils';
 import type { ExtraDrawState } from './symbols_common';
-import { drawElectronicsSubLabel, formatAmpShort, formatVoltShort } from './symbols_elec_label';
+import { drawElectronicsSubLabel, drawSemiPinLetters, formatAmpShort, formatVoltShort } from './symbols_elec_label';
 
 export interface LinkedTimerInfo {
   kind: 'TON' | 'TOF';
@@ -71,6 +71,7 @@ export function drawSmartLabel(ctx: CanvasRenderingContext2D, comp: Component, o
   let valAlign: CanvasTextAlign = 'center';
 
   if (THREE_PIN_SEMI.has(comp.type)) {
+    drawSemiPinLetters(ctx, comp, opts.extra.isLight);
     if (rot === 0 || rot === 180) {
       const s = (rot === 0 ? 1 : -1) * fx;
       dx = 28 * s;

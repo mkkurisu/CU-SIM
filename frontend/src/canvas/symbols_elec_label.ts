@@ -165,3 +165,34 @@ function formatVal(v: number): string {
   const out = Number(n.toFixed(2));
   return (Object.is(out, -0) ? 0 : out).toString();
 }
+
+export function drawSemiPinLetters(ctx: CanvasRenderingContext2D, comp: Component, isLight: boolean): void {
+  if (comp.pins.length < 3) return;
+  const isBjt = comp.type === 'bjt_npn' || comp.type === 'bjt_pnp';
+  const fallback = isBjt ? ['B', 'C', 'E'] : ['G', 'D', 'S'];
+  const rot = ((comp.rotation % 360) + 360) % 360;
+  const rad = (rot * Math.PI) / 180;
+  const isOrtho = Math.abs(rot % 90) < 1e-4;
+  const cos = isOrtho ? Math.round(Math.cos(rad)) : Math.cos(rad);
+  const sin = isOrtho ? Math.round(Math.sin(rad)) : Math.sin(rad);
+  const fx = comp.props?.flipX ? -1 : 1;
+  const fy = comp.props?.flipY ? -1 : 1;
+
+  ctx.save();
+  ctx.font = '700 9.5px Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = isLight ? '#475569' : '#94a3b8';
+
+  for (let i = 0; i < 3; i++) {
+    const pin = comp.pins[i];
+    const lbl = pin.name || fallback[i];
+    const lx = i === 0 ? Math.min(-26, Math.max((pin.relX ?? -40) + 10, -32)) : 10;
+    const sign = (pin.relY ?? 0) < 0 ? -1 : 1;
+    const ly = i === 0 ? -9 : sign * 30;
+    const sx = lx * fx;
+    const sy = ly * fy;
+    ctx.fillText(lbl, comp.x + sx * cos - sy * sin, comp.y + sx * sin + sy * cos);
+  }
+  ctx.restore();
+}

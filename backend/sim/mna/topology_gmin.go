@@ -103,6 +103,16 @@ func computeNodeGMin(numNodes int, elems []Elem, inputs map[string]bool) ([]floa
 			nodeGMin[i] = gminFloat
 		}
 	}
+	// FET gates are anchored to their source via gGate (1e-8 S); keep gate nodes at gminLoop
+	// so gminFloat (1e-9 S) never drags a floating gate toward 0 V.
+	for _, el := range elems {
+		if el.isolated || !isFETType(el.compType) {
+			continue
+		}
+		if el.n0 > 0 && el.n0 <= numNodes && el.n2 >= 0 && el.n2 <= numNodes && reachable[el.n2] {
+			nodeGMin[el.n0] = gminLoop
+		}
+	}
 	return nodeGMin, inLoop
 }
 

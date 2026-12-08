@@ -85,12 +85,13 @@ export function getPinExitSpec(comp: Component, pinIdx: number): PinExitSpec | n
     case 'jfet_n':
     case 'jfet_p':
     case 'mosfet_n':
-    case 'mosfet_p':
-      return pinIdx === 0
-        ? { axis: 'x', sign: -1, minDist: 20, bodyEdge: 16 }
-        : pinIdx === 1
-        ? { axis: 'y', sign: -1, minDist: 40, bodyEdge: 20 }
-        : { axis: 'y', sign: 1, minDist: 40, bodyEdge: 20 };
+    case 'mosfet_p': {
+      if (pinIdx === 0) return { axis: 'x', sign: -1, minDist: 20, bodyEdge: 16 };
+      const relY = comp.pins[pinIdx]?.relY ?? 0;
+      const isP = comp.type === 'bjt_pnp' || comp.type === 'mosfet_p';
+      const sign: -1 | 1 = relY < 0 ? -1 : relY > 0 ? 1 : pinIdx === 1 ? (isP ? 1 : -1) : (isP ? -1 : 1);
+      return { axis: 'y', sign, minDist: 40, bodyEdge: 20 };
+    }
     default: {
       if (comp.pins.length !== 2) return null;
       const bodyEdge =

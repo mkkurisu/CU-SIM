@@ -8,6 +8,12 @@ export interface ScopeSample {
   i: number;
 }
 
+export interface ScopeSeries {
+  t: number[];
+  v: number[];
+  i: number[];
+}
+
 export interface ScopeWindowStats {
   vMin: number;
   vMax: number;
@@ -31,7 +37,9 @@ export interface ScopeRingLike {
   clear(): void;
   push(t: number, v: number, i: number): boolean;
   ingestBatch(incoming: ScopeSample[]): boolean;
+  ingestSeries(series: ScopeSeries): boolean;
   prependPreRoll(preRoll: ScopeSample[]): void;
+  prependPreRollSeries(series: ScopeSeries): void;
   firstIndexAtOrAfter(targetT: number): number;
   lastIndexAtOrBefore(targetT: number): number;
   lowerBound(targetT: number): number;
